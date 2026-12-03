@@ -5,12 +5,14 @@
             #{t("我的主页")}
         </a>
     </li>
+    #{if $config.business_state != '0'}
     <li class="layui-nav-item #{if active('/user/business/index')} layui-this #{/if}">
         <a href="/user/business/index">
             <i class="layui-icon">&#xe653;</i>
             #{t("我的店铺")}#{if $user.businessLevel}<span class="layui-badge layui-bg-pro">#{lang($user.businessLevel.name)}</span>#{/if}
         </a>
     </li>
+    #{/if}
     #{if $user.businessLevel and $user.businessLevel.supplier == 1}
     <li class="layui-nav-item #{if active('/user/category/index')} layui-this #{/if}">
         <a href="/user/category/index">
@@ -61,12 +63,14 @@
             #{t("硬币兑现")}
         </a>
     </li>
+    #{if $config.promote_state != '0' or $user.businessLevel}
     <li class="layui-nav-item #{if active('/user/agent/member')} layui-this #{/if}">
         <a href="/user/agent/member">
             <i class="layui-icon">&#xe612;</i>
             #{t("我的下级")}
         </a>
     </li>
+    #{/if}
     <li class="layui-nav-item #{if active('/user/bill/index')} layui-this #{/if}">
         <a href="/user/bill/index">
             <i class="layui-icon">&#xe63c;</i>

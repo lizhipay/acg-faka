@@ -298,6 +298,7 @@ class Commodity extends Manage
     {
         \App\Util\Schema::ensureCommodityControl();
         \App\Util\Schema::ensureCommoditySharedLeaveMessage();
+        \App\Util\Schema::ensureCommodityPromoteRatio();
         $map = $_POST;
         $get = new Get(\App\Model\Commodity::class);
         $get->setPaginate((int)$this->request->post("page"), (int)$this->request->post("limit"));
@@ -417,7 +418,7 @@ class Commodity extends Manage
             'draft_premium', 'inventory_hidden', 'leave_message', 'recommend', 'send_email', 'only_user',
             'purchase_count', 'widget', 'level_price', 'level_disable', 'minimum', 'maximum', 'shared_sync',
             'config', 'hide', 'stock', 'inventory_sync', 'shared_amount_sync', 'shared_config_sync', 'shared_leave_message_sync',
-            'tags', 'substation_disable',
+            'tags', 'substation_disable', 'promote_ratio',
             'pay_intercept',
             'dock_g_id', 'dock_mode', 'dock_mode_value', 'dock_lucky_decimal', 'dock_sync_price',
             'dock_sync_content', 'dock_sync_title', 'dock_sync_now',
@@ -525,6 +526,22 @@ class Commodity extends Manage
                 throw new JSONException('商品金额必须是大于等于 0 的有效数字');
             }
         }
+        //推广分成比例（#1207）：留空 = 跟随全站，要写成 NULL；0 = 不参与。setMap 会跳过空字符串，所以单独强制写入
+        $promoteRatio = false;
+        if (array_key_exists('promote_ratio', $map)) {
+            $raw = is_scalar($map['promote_ratio']) ? trim(rtrim(trim((string)$map['promote_ratio']), '%')) : '';
+            $promoteRatio = $raw === '' ? null : \App\Util\Promotion::normalizeRatio($raw);
+            if ($raw !== '' && $promoteRatio === null) {
+                throw new JSONException('推广分成比例要填 0 到 100 的数字，最多两位小数；留空跟随全站');
+            }
+            unset($map['promote_ratio']);
+            \App\Util\Schema::ensureCommodityPromoteRatio();
+            //补列失败（数据库账号没有 ALTER 权限）时不写这一列，别让整个商品保存失败
+            if (!\Illuminate\Database\Capsule\Manager::schema()->hasColumn('commodity', 'promote_ratio')) {
+                $promoteRatio = false;
+            }
+        }
+
         if (array_key_exists('stock', $map) && $map['stock'] !== '') {
             $stock = filter_var($map['stock'], FILTER_VALIDATE_INT, [
                 'options' => ['min_range' => 0, 'max_range' => 2147483647],
@@ -541,6 +558,9 @@ class Commodity extends Manage
         $save->setMap($map, $allowed);
         if (array_key_exists('config', $map)) {
             $save->addForceMap('config', $map['config'] ?? '');
+        }
+        if ($promoteRatio !== false) {
+            $save->addForceMap('promote_ratio', $promoteRatio);
         }
         $newCode = '';
         if ($id === 0) {

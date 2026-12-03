@@ -175,6 +175,11 @@
 
         const owner = assign?.owner ? assign?.owner.id : 0;
 
+        //推广分成比例（#1207）：只在「按成交金额比例」时生效；留空跟随全站，所以占位里写出全站比例
+        const promoteNode = document.getElementById('md-commodity-promote');
+        const promoteByRatio = promoteNode?.dataset.mode === 'ratio';
+        const promoteDefault = String(parseFloat(promoteNode?.dataset.ratio || '0') || 0);
+
         //加价模式：0=固定金额 1=百分比 2=套用加价模板。后两个字段（加价数额/加价模板）二选一显示。
         //radio 的 complete 只用来记住当前值——那会儿"对接平台"可能还是本地商品，整块本就该藏着。
         let sharedPremiumType = String(assign?.shared_premium_type ?? 0);
@@ -248,6 +253,16 @@
                             enterkeyhint: "next",
                             tips: "用来统计利润，需要给出真实成本价，如果商品有SKU，需要在配置参数中继续配置SKU的成本",
                             placeholder: "成本价"
+                        },
+                        {
+                            title: "推广分成比例(%)",
+                            name: "promote_ratio",
+                            type: "input",
+                            inputmode: "decimal",
+                            enterkeyhint: "next",
+                            placeholder: `${i18n('留空跟随全站')}（${promoteDefault}%）`,
+                            tips: i18n('留空跟随全站比例，填 0 这个商品不给推广分成，填 10 就是成交金额的 10%。')
+                                + (promoteByRatio ? '' : i18n('现在用的是按会员等级差价分成，要到「网站设置 → 其他设置 → 推广」改成按成交金额比例才生效。'))
                         },
                         {title: "排序", name: "sort", type: "input", inputmode: "numeric", enterkeyhint: "done", placeholder: "排序，越小越靠前"},
                         {title: "状态", name: "status", type: "switch", text: "启用"},

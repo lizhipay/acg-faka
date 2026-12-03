@@ -61,6 +61,7 @@ use Kernel\Exception\JSONException;
  * @property float $draft_premium
  * @property int $stock
  * @property string $tags
+ * @property string|null $promote_ratio 推广分成比例(%)：null=跟随全站，0=不参与
  */
 class Commodity extends Model
 {

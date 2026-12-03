@@ -220,6 +220,36 @@ class Sku
     }
 
     /**
+     * 只留现在还能卖出去的卡（#1203），与拉卡同口径：商品有种类时卡的种类必须是当前种类之一，
+     * 有规格时每个维度的取值都得是当前选项。规格改名或删掉后旧卡还留在卡池里，
+     * 总库存把它们算进去就会显示「有货」却哪个规格都买不到，对接的下游还会按这个数把商品重新上架。
+     *
+     * @param array $config 商品口径（selectionConfig）
+     */
+    public static function whereSellable(Builder $query, array $config): Builder
+    {
+        if (self::hasCategories($config)) {
+            $query->whereIn('race', array_map('strval', array_keys($config['category'])));
+        }
+        $dimensions = (isset($config['sku']) && is_array($config['sku'])) ? $config['sku'] : [];
+        foreach ($dimensions as $key => $options) {
+            //键名非法或没有选项的维度买家本来就选不了，跳过（拉卡那边同样会拦下）
+            if (!self::isValidKey((string)$key) || !is_array($options) || $options === []) {
+                continue;
+            }
+            $query->whereIn("sku->{$key}", array_map('strval', array_keys($options)));
+        }
+        return $query;
+    }
+
+    /** 商品现在能卖的卡数（自动发货的总库存） */
+    public static function sellableCount(Commodity $commodity): int
+    {
+        $query = Card::query()->where('commodity_id', (int)$commodity->id)->where('status', 0);
+        return self::whereSellable($query, self::selectionConfig($commodity))->count();
+    }
+
+    /**
      * 预选卡是否正是本单所选的种类与规格（估价、下单加锁、发货前复核共用）。
      * 除了与拉卡同口径的筛选，卡上带的、商品当前定义了选项的规格维度也必须都选了：
      * 少传一个维度，估价就会漏掉该维度的加价，把贵规格的卡按便宜价报出来。

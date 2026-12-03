@@ -212,7 +212,7 @@
     function _ShowCardContent(tradeNo, content, leaveMessage = null, files = null) {
         const $box = $(`.card-content-${tradeNo}`).html(`<div class="card-content">
           <div class="card-display">${esc(content)}</div>
-        </div>${leaveMessage ? `<div class="mt-3">${esc(leaveMessage)}</div>` : ""}`);
+        </div>${leaveMessage ? `<div class="mt-3" style="white-space:pre-line">${esc(leaveMessage)}</div>` : ""}`);
         _MountDelivery($box.find('.card-display'), content, files);
         $box.show();
     }

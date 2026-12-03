@@ -39,7 +39,7 @@ class UserCommodity extends Model
     /**
      * @var array
      */
-    protected $casts = ['id' => 'integer', 'user_id' => 'integer', 'commodity_id' => 'integer', 'status' => 'integer', 'premium' => 'integer', 'rounding' => 'integer'];
+    protected $casts = ['id' => 'integer', 'user_id' => 'integer', 'commodity_id' => 'integer', 'status' => 'integer', 'premium' => 'integer', 'rounding' => 'integer', 'premium_exempt' => 'integer'];
 
     /**
      * 对"加价后"的金额应用取整规则。入参出参都是两位小数的金额字符串，
@@ -86,6 +86,8 @@ class UserCommodity extends Model
     public const SOURCE_COMMODITY = 'commodity';
     public const SOURCE_CATEGORY = 'category';
     public const SOURCE_SHOP = 'shop';
+    //明确设成「不加价」（#1181）：商品自己或它所在分类，挡掉后面的分类规则 / 全店默认
+    public const SOURCE_EXEMPT = 'exempt';
 
     /**
      * 分站的加价规则（#975）：全店默认 + 各分类规则，一次查齐。列表页先取一次再逐商品 pick()。
@@ -101,33 +103,51 @@ class UserCommodity extends Model
         try {
             $rows = UserCategory::query()
                 ->where('user_id', $business->user_id)
-                ->where('premium', '>', 0)
-                ->get(['category_id', 'premium', 'rounding']);
+                ->where(fn($query) => $query->where('premium', '>', 0)->orWhere('premium_exempt', 1))
+                ->get(['category_id', 'premium', 'rounding', 'premium_exempt']);
         } catch (\Throwable) {
-            //补列失败（数据库账号没有 ALTER 权限）时当作没有分类规则，别让整个分站的价格页报错
-            $rows = [];
+            try {
+                //premium_exempt 补列失败（数据库账号没有 ALTER 权限）时退回只认加价百分比
+                $rows = UserCategory::query()
+                    ->where('user_id', $business->user_id)
+                    ->where('premium', '>', 0)
+                    ->get(['category_id', 'premium', 'rounding']);
+            } catch (\Throwable) {
+                //补列失败时当作没有分类规则，别让整个分站的价格页报错
+                $rows = [];
+            }
         }
         foreach ($rows as $row) {
-            $category[(int)$row->category_id] = ['premium' => (int)$row->premium, 'rounding' => (int)$row->rounding];
+            $category[(int)$row->category_id] = (int)($row->premium_exempt ?? 0) === 1
+                ? ['premium' => 0, 'rounding' => 0, 'exempt' => true]
+                : ['premium' => (int)$row->premium, 'rounding' => (int)$row->rounding];
         }
         return ['shop' => $shop, 'category' => $category];
     }
 
     /**
      * 一件商品在分站实际套用的加价：商品自己设了加价优先，其次它所在分类的规则，最后全店默认。
-     * 规则只作用于主站商品（owner=0），分站自营商品由分站自己定价。没有加价返回 null。
-     * @return array{premium:int, rounding:int, source:string}|null
+     * 规则只作用于主站商品（owner=0），分站自营商品由分站自己定价。没有加价返回 null；
+     * 商品或分类明确设成「不加价」时返回 source=exempt 的规则（加价为 0，scope 标出是谁设的），fromRule() 当作不加价。
+     * @return array{premium:int, rounding:int, source:string, scope?:string}|null
      */
     public static function pick(array $rules, int $owner, int $categoryId, ?UserCommodity $custom): ?array
     {
         if ($custom && (int)$custom->premium > 0) {
             return ['premium' => (int)$custom->premium, 'rounding' => (int)$custom->rounding, 'source' => self::SOURCE_COMMODITY];
         }
+        if ($custom && (int)($custom->premium_exempt ?? 0) === 1) {
+            return ['premium' => 0, 'rounding' => 0, 'source' => self::SOURCE_EXEMPT, 'scope' => self::SOURCE_COMMODITY];
+        }
         if ($owner !== 0) {
             return null;
         }
         if (isset($rules['category'][$categoryId])) {
-            return $rules['category'][$categoryId] + ['source' => self::SOURCE_CATEGORY];
+            $rule = $rules['category'][$categoryId];
+            if (!empty($rule['exempt'])) {
+                return ['premium' => 0, 'rounding' => 0, 'source' => self::SOURCE_EXEMPT, 'scope' => self::SOURCE_CATEGORY];
+            }
+            return $rule + ['source' => self::SOURCE_CATEGORY];
         }
         return $rules['shop'] !== null ? $rules['shop'] + ['source' => self::SOURCE_SHOP] : null;
     }
@@ -135,7 +155,7 @@ class UserCommodity extends Model
     /** 把 pick() 的结果包成一个不落库的实例，调用方照旧用 markup() */
     public static function fromRule(?array $rule): ?UserCommodity
     {
-        if ($rule === null) {
+        if ($rule === null || ($rule['source'] ?? '') === self::SOURCE_EXEMPT) {
             return null;
         }
         $markup = new self();

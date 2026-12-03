@@ -210,6 +210,7 @@ CREATE TABLE `__PREFIX__commodity`  (
                                         `ban` tinyint UNSIGNED NOT NULL DEFAULT 0 COMMENT '平台下架：0=否，1=是',
                                         `ban_reason` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL DEFAULT NULL COMMENT '平台下架原因',
                                         `shared_leave_message_sync` tinyint UNSIGNED NOT NULL DEFAULT 0 COMMENT '同步远端发货留言：0=关，1=开',
+                                        `promote_ratio` decimal(5, 2) NULL DEFAULT NULL COMMENT '推广分成比例(%)：NULL=跟随全站，0=不参与',
                                         PRIMARY KEY (`id`) USING BTREE,
                                         UNIQUE INDEX `code`(`code` ASC) USING BTREE,
                                         INDEX `owner`(`owner` ASC) USING BTREE,
@@ -487,7 +488,7 @@ CREATE TABLE `__PREFIX__price_template`  (
 DROP TABLE IF EXISTS `__PREFIX__pay`;
 CREATE TABLE `__PREFIX__pay`  (
                                   `id` int UNSIGNED NOT NULL AUTO_INCREMENT COMMENT '主键id',
-                                  `name` varchar(16) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NOT NULL COMMENT '支付名称',
+                                  `name` varchar(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NOT NULL COMMENT '支付名称',
                                   `icon` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL DEFAULT NULL COMMENT '图标',
                                   `code` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NOT NULL COMMENT '支付代码',
                                   `commodity` tinyint UNSIGNED NOT NULL DEFAULT 0 COMMENT '前台状态：0=停用，1=启用',
@@ -671,6 +672,7 @@ CREATE TABLE `__PREFIX__user_category`  (
                                             `status` tinyint UNSIGNED NOT NULL DEFAULT 0 COMMENT '状态：0=屏蔽，1=显示',
                                             `premium` int UNSIGNED NOT NULL DEFAULT 0 COMMENT '分类加价百分比：0=沿用全店规则',
                                             `rounding` tinyint UNSIGNED NOT NULL DEFAULT 0 COMMENT '分类加价取整：0=不取整，1=四舍五入到整元，2=向上取整到整元',
+                                            `premium_exempt` tinyint UNSIGNED NOT NULL DEFAULT 0 COMMENT '不加价：1=该分类不套全店默认加价',
                                             PRIMARY KEY (`id`) USING BTREE,
                                             UNIQUE INDEX `user_id`(`user_id` ASC, `category_id` ASC) USING BTREE,
                                             INDEX `status`(`status` ASC) USING BTREE,
@@ -688,6 +690,7 @@ CREATE TABLE `__PREFIX__user_commodity`  (
                                              `commodity_id` int UNSIGNED NOT NULL COMMENT '商品id',
                                              `premium` float(10, 2) UNSIGNED NULL DEFAULT 0.00 COMMENT '商品加价',
   `rounding` tinyint UNSIGNED NOT NULL DEFAULT 0 COMMENT '价格取整：0=不取整，1=四舍五入到整元，2=向上取整到整元',
+  `premium_exempt` tinyint UNSIGNED NOT NULL DEFAULT 0 COMMENT '不加价：1=不套分类规则与全店默认加价',
   `name` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL DEFAULT NULL COMMENT '自定义名称',
   `description` text CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL COMMENT '自定义商品介绍，NULL/空=沿用主站',
   `status` tinyint UNSIGNED NOT NULL DEFAULT 0 COMMENT '状态：0=隐藏，1=显示',

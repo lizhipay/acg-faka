@@ -90,6 +90,14 @@ class Cash extends Manage
             if ($status == 0) {
                 $cash->status = 1;
                 $cash->save();
+                //兑现到可消费余额（card==2）只有被风控挂起才会走到这里：提交时硬币已扣、余额没加，通过时补上入账，口径与自动到账一致
+                if ((int)$cash->card === 2 && (float)$cash->amount > 0) {
+                    $user = \App\Model\User::query()->lockForUpdate()->find($cash->user_id);
+                    if (!$user instanceof \App\Model\User) {
+                        throw new JSONException("用户不存在，无法入账");
+                    }
+                    \App\Model\Bill::create($user, (float)$cash->amount, \App\Model\Bill::TYPE_ADD, "硬币兑现到钱包", 0, true);
+                }
                 ManageLog::log($this->getManage(), "通过了用户ID($cash->user_id)的提现");
             } else {
                 $cash->status = 2;

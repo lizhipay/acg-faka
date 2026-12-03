@@ -24,6 +24,8 @@ class Store implements InterceptorInterface
 {
     public function handle(int $type): void
     {
+        (new StoreState())->handle($type);
+
         $var = Context::get(\App\Consts\User::SESSION);
         if (!$var->businessLevel) {
             $this->kick("您暂时没有权限使用该功能，请开通店铺后在使用该功能。", $type);

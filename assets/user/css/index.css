@@ -985,9 +985,10 @@ h4 {
     border: 1px solid var(--glass-border-soft);
 }
 
+/* 每一格跟着名称的宽度走，放得下就一行；只有比整行还宽的名称才换行 */
 .pay-list {
-    display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(136px, 1fr));
+    display: flex;
+    flex-wrap: wrap;
     gap: 8px;
 }
 
@@ -1148,8 +1149,8 @@ footer a {
     display: flex;
     align-items: center;
     gap: 9px;
-    width: 100%;
-    padding: 8px 11px;
+    max-width: 100%;
+    padding: 8px 13px 8px 11px;
     border-radius: 12px;
     background: var(--glass-bg-soft);
     border: 1px solid var(--glass-border-soft);

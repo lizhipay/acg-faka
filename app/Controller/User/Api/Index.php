@@ -123,19 +123,8 @@ class Index extends User
                 $commodity = $commodity->whereNotIn("id", $hideCommodity)->whereRaw("((`owner`=0 and `substation_disable`=0) or `owner`={$bus->user_id})");
             }
         } else {
-            //主站
-            if (Config::get("substation_display") == 1) {
-                $let = "(`owner`=0 or ";
-                //显示商家
-                $list = (array)json_decode(Config::get("substation_display_list"), true);
-                foreach ($list as $userId) {
-                    $let .= "`owner`={$userId} or ";
-                }
-                $let = trim(trim($let), "or") . ")";
-                $commodity = $commodity->whereRaw($let);
-            } else {
-                $commodity = $commodity->where("owner", 0);
-            }
+            //主站：自己的商品，加上后台勾选要展示的商家
+            $commodity = $commodity->whereIn("owner", \App\Util\Merchant::displayOwners());
         }
 
         $commodity = $commodity
@@ -196,7 +185,8 @@ class Index extends User
             $data[$key]['tags'] = Commodity::parseTags($val['tags'] ?? null);
 
             if ($val['delivery_way'] == 0 && !$val['shared_id']) {
-                $data[$key]['stock'] = Card::query()->where("status", 0)->where("commodity_id", $val['id'])->count();
+                //只算现在还能买到的卡：已删、已改名规格的旧卡不算库存（#1203）
+                $data[$key]['stock'] = \App\Util\Sku::sellableCount($commodity[$key]);
             }
 
             //如果登录后，则自动计算登录后的价格
@@ -576,6 +566,8 @@ class Index extends User
 
             if (!empty($item['password'])) {
                 $item['password'] = true;
+                // Behind the query password like the card itself: secret() hands out both.
+                unset($item['commodity']['leave_message'], $item['leave_message']);
                 unset($item['secret']);
             }
         }

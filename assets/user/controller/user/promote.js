@@ -11,6 +11,16 @@
         $qr.qrcode({width: 108, height: 108, text: $qr.data("url")});
     }
 
+    //分成算法跟着接口走（#1207）：按比例时没有「拿货价」，换成每个商品的分成比例
+    let promoteMode = 'level';
+    let ratioColumns = false;
+    const ratioBadge = _ => {
+        if (_ === null || _ === undefined || _ === '') {
+            return '-';
+        }
+        return format.badge(`${util.plainText(String(_))}%`, parseFloat(_) > 0 ? "a-badge-info" : "a-badge-dark");
+    };
+
     const table = new Table("/user/api/promote/data", "#promote-table");
     table.setColumns([
         {
@@ -35,6 +45,9 @@
             field: 'my_price', title: '我的拿货价', formatter: _ => `${format.currencySymbol()}${_}`
         }
         , {
+            field: 'ratio', title: '分成比例', visible: false, formatter: ratioBadge
+        }
+        , {
             field: 'profit', title: '预计收益', formatter: _ => format.money(_, parseFloat(_) < 0 ? "red" : "green")
         }
         , {
@@ -47,6 +60,18 @@
     table.setSearch([
         {title: "商品名称", name: "search-name", type: "input"}
     ]);
+    table.onResponse(res => {
+        promoteMode = res?.data?.mode === 'ratio' ? 'ratio' : 'level';
+    });
+    table.onComplete($table => {
+        if (promoteMode !== 'ratio' || ratioColumns) {
+            return;
+        }
+        ratioColumns = true;
+        $table.bootstrapTable('hideColumn', 'my_price');
+        $table.bootstrapTable('hideColumn', 'rate');
+        $table.bootstrapTable('showColumn', 'ratio');
+    });
     table.render();
 
     //SKU 明细弹层:每个选项的加价与收益影响
@@ -57,7 +82,8 @@
             const data = res.data;
             let html = `<div class="uc-skupop">`;
             html += `<div class="uc-skupop__meta">${i18n('基准')}${data.race ? `（${i18n('类别：')}${util.plainText(String(data.race))}）` : ''}${i18n('预计收益：')}<b>${format.currencySymbol()}${data.base_profit}</b></div>`;
-            html += `<table class="uc-skupop__table"><thead><tr><td>SKU</td><td>${i18n('选项')}</td><td>${i18n('加价')}</td><td>${i18n('游客价')}</td><td>${i18n('拿货价')}</td><td>${i18n('预计收益')}</td><td>${i18n('收益变化')}</td></tr></thead><tbody>`;
+            const byRatio = data.mode === 'ratio';
+            html += `<table class="uc-skupop__table"><thead><tr><td>SKU</td><td>${i18n('选项')}</td><td>${i18n('加价')}</td><td>${i18n('游客价')}</td><td>${i18n(byRatio ? '分成比例' : '拿货价')}</td><td>${i18n('预计收益')}</td><td>${i18n('收益变化')}</td></tr></thead><tbody>`;
             data.list.forEach(row => {
                 const delta = parseFloat(row.delta);
                 const deltaClass = delta > 0 ? 'up' : (delta < 0 ? 'down' : '');
@@ -66,7 +92,7 @@
                     <td>${util.plainText(row.option)}</td>
                     <td>+${format.currencySymbol()}${row.premium}</td>
                     <td>${format.currencySymbol()}${row.guest_price}</td>
-                    <td>${format.currencySymbol()}${row.my_price}</td>
+                    <td>${byRatio ? `${util.plainText(String(row.ratio ?? '-'))}%` : `${format.currencySymbol()}${row.my_price}`}</td>
                     <td><b>${format.currencySymbol()}${row.profit}</b></td>
                     <td><span class="uc-skupop__delta ${deltaClass}">${row.delta}</span></td>
                 </tr>`;

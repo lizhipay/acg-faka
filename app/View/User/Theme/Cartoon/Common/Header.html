@@ -81,6 +81,7 @@
                     </a>
                 </li>
 
+                #{if $config.business_state != '0'}
                 <li class="uc-has-sub">
                     <a class="uc-nav__item" href="javascript:;">
                         <span class="material-icons-outlined">storefront</span>#{t("店铺")}
@@ -110,6 +111,7 @@
                         #{/if}
                     </div>
                 </li>
+                #{/if}
 
                 <li class="uc-has-sub">
                     <a class="uc-nav__item" href="javascript:;">
@@ -132,6 +134,7 @@
                     </div>
                 </li>
 
+                #{if $config.promote_state != '0' or $user.businessLevel}
                 <li class="uc-has-sub">
                     <a class="uc-nav__item" href="javascript:;">
                         <span class="material-icons-outlined">campaign</span>#{t("推广")}
@@ -148,6 +151,7 @@
                         </a>
                     </div>
                 </li>
+                #{/if}
 
                 <!--start::HOOK-->
                 #{hook(\App\Consts\Hook::USER_VIEW_MENU)}
@@ -226,6 +230,7 @@
         <div class="uc-drawer__group">
             <a class="uc-drawer__link" href="/user/dashboard/index" data-match="/user/dashboard/index"><span class="material-icons-outlined">space_dashboard</span>#{t("我的主页")}</a>
         </div>
+        #{if $config.business_state != '0'}
         <div class="uc-drawer__group">
             <div class="uc-drawer__gtitle">#{t("店铺")}</div>
             <a class="uc-drawer__link" href="/user/business/index" data-match="/user/business/index"><span class="material-icons-outlined">store</span>#{t("我的店铺")}</a>
@@ -237,6 +242,7 @@
             <a class="uc-drawer__link" href="/user/order/index" data-match="/user/order/index"><span class="material-icons-outlined">receipt_long</span>#{t("商品订单")}</a>
             #{/if}
         </div>
+        #{/if}
         <div class="uc-drawer__group">
             <div class="uc-drawer__gtitle">#{t("财务")}</div>
             <a class="uc-drawer__link" href="/user/recharge/index" data-match="/user/recharge/index"><span class="material-icons-outlined">add_card</span>#{t("充值中心")}</a>
@@ -244,11 +250,13 @@
             <a class="uc-drawer__link" href="/user/personal/purchaseRecord" data-match="/user/personal/purchaseRecord"><span class="material-icons-outlined">shopping_bag</span>#{t("购买记录")}</a>
             <a class="uc-drawer__link" href="/user/bill/index" data-match="/user/bill/index"><span class="material-icons-outlined">description</span>#{t("我的账单")}</a>
         </div>
+        #{if $config.promote_state != '0' or $user.businessLevel}
         <div class="uc-drawer__group">
             <div class="uc-drawer__gtitle">#{t("推广")}</div>
             #{if $config.promote_state != '0'}<a class="uc-drawer__link" href="/user/agent/promote" data-match="/user/agent/promote"><span class="material-icons-outlined">share</span>#{t("推广中心")}</a>#{/if}
             <a class="uc-drawer__link" href="/user/agent/member" data-match="/user/agent/member"><span class="material-icons-outlined">groups</span>#{t("我的下级")}</a>
         </div>
+        #{/if}
         <div class="uc-drawer__group">
             <a class="uc-drawer__link" href="/user/security/personal" data-match="/user/security/personal"><span class="material-icons-outlined">badge</span>#{t("个人资料")}</a>
             <a class="uc-drawer__link" href="/user/security/password" data-match="/user/security/password"><span class="material-icons-outlined">password</span>#{t("修改密码")}</a>

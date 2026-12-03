@@ -123,6 +123,10 @@ final class UserSessionManager
             self::touch($session);
         }
 
+        if (!\App\Util\Merchant::enabled()) {
+            \App\Util\Merchant::conceal($user);
+        }
+
         return ['user' => $user, 'session' => $session];
     }
 

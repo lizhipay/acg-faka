@@ -40,7 +40,8 @@
     const safePay = item => {
         if (!item) return '-';
         const image = item.icon ? `<img src="${escapeHtml(item.icon)}" class="item-icon" alt="">` : '';
-        return `<span class="pay-item">${image}<span class="item-name">${escapeHtml(item.name || i18n('未知方式'))}</span></span>`;
+        const name = escapeHtml(item.name || i18n('未知方式'));
+        return `<span class="pay-item" title="${name}">${image}<span class="item-name">${name}</span></span>`;
     };
     const openSecret = map => {
         const secret = String(map && map.secret || '');

@@ -47,6 +47,9 @@ class Commodity extends Shared
     {
         $items = Category::query()->with(['children' => function (Relation $relation) {
             $relation->where("api_status", 1)->where("status", 1);
+            if (!\App\Util\Merchant::enabled()) {
+                $relation->where("owner", 0);
+            }
         }])->where("status", 1)->get();
 
         $userGroup = $this->getUserGroup();
@@ -74,9 +77,11 @@ class Commodity extends Shared
                     //有货商品报成 0 库存，下游只能全部判缺货下架。真实读数在 shared_stock
                     //缓存里（getItemStock 每次现拉后回写）。这里只读缓存不现拉：items()
                     //是整站商品的批量出口，逐个现拉会把一次请求放大成几百次上游 HTTP。
+                    //卡池商品只算还能买到的卡：已删、已改名规格的旧卡算进去，下游会看到「有货」
+                    //却哪个规格都买不到，自动货源还会按这个数把商品重新上架（#1203）
                     $row['stock'] = $commodity->shared_id
                         ? $this->sharedStockSnapshot($commodity)
-                        : Card::query()->where("status", 0)->where("commodity_id", $commodity->id)->count();
+                        : \App\Util\Sku::sellableCount($commodity);
                 }
 
                 $children[] = $row;
@@ -142,7 +147,7 @@ class Commodity extends Shared
 
         $commodity = \App\Model\Commodity::query()->where("code", $code)->first();
 
-        if (!$commodity) {
+        if (!$commodity || !\App\Util\Merchant::sells($commodity)) {
             throw new JSONException($notFound);
         }
 
@@ -277,12 +282,13 @@ class Commodity extends Shared
             //自动发货，库存检测
             if ($commodity->delivery_way == 0) {
                 $count = Card::query()->where("commodity_id", $commodity->id)->where("status", 0);
+                $selection = \App\Util\Sku::selectionConfig($commodity);
 
-                if ($race && \App\Util\Sku::hasCategories(\App\Util\Sku::selectionConfig($commodity))) {
+                if ($race && \App\Util\Sku::hasCategories($selection)) {
                     $count = $count->where("race", $race);
                 }
 
-                $count = $count->count();
+                $count = \App\Util\Sku::whereSellable($count, $selection)->count();
 
                 if ($count == 0 || $num > $count) {
                     throw new JSONException("库存不足");
@@ -336,7 +342,7 @@ class Commodity extends Shared
                 }
             }
 
-            $count = $count->count();
+            $count = \App\Util\Sku::whereSellable($count, \App\Util\Sku::selectionConfig($commodity))->count();
         }
 
         //去掉原来的成本，准备计算拿货价

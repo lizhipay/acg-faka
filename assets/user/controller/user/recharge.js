@@ -181,16 +181,33 @@
         return valid;
     }
 
+    //支付名称最长 64 个字：长名称整行显示、可以换行，不截断也不把格子撑破
+    function payLong(name) {
+        const width = Array.from(String(name || '')).reduce((sum, char) => sum + (char.charCodeAt(0) > 255 ? 1 : .55), 0);
+        if (width <= 12) {
+            return false;
+        }
+        if (!document.getElementById('acg-pay-long-style')) {
+            const style = document.createElement('style');
+            style.id = 'acg-pay-long-style';
+            style.textContent = '.pay-list .acg-pay-long{grid-column:1/-1;height:auto!important;max-height:none!important}' +
+                '.uc-topup-methods .acg-pay-long{padding-inline-end:38px!important}' +
+                '.pay-list .acg-pay-long,.pay-list .acg-pay-long>span,.pay-list .acg-pay-long .acg-pay-name{white-space:normal!important;overflow-wrap:anywhere;text-overflow:clip}';
+            document.head.appendChild(style);
+        }
+        return true;
+    }
+
     function _GetPayList() {
         util.post({
             url: '/user/api/recharge/pay',
             loader: false,
             done: res => {
                 res?.data?.forEach(item => {
-                    const limit = payLimit(item), name = esc(i18n(item.name));
+                    const limit = payLimit(item), name = esc(i18n(item.name)), long = payLong(i18n(item.name)) ? ' acg-pay-long' : '';
                     limit && (_limits[String(item.id)] = limit);
                     // recharge.js 同时服务 Cartoon 与 MountFuji：注入标记结构必须保持不变；有限额的通道才把名称和限额说明包一层。
-                    $('.pay-list').append(`<a class="button-click btn-pay${limit ? ' acg-pay-limited' : ''}" data-id="${esc(item.id)}" role="button" tabindex="0" aria-pressed="false" style="line-height: 22px;color: #db66ac;"> <img src="${esc(item.icon)}" class="pay-icon"> ${limit ? `<span class="acg-pay-label"><span class="acg-pay-name">${name}</span><small class="acg-pay-limit"></small></span>` : name}</a>`);
+                    $('.pay-list').append(`<a class="button-click btn-pay${limit ? ' acg-pay-limited' : ''}${long}" data-id="${esc(item.id)}" role="button" tabindex="0" aria-pressed="false" style="line-height: 22px;color: #db66ac;"> <img src="${esc(item.icon)}" class="pay-icon"> ${limit ? `<span class="acg-pay-label"><span class="acg-pay-name">${name}</span><small class="acg-pay-limit"></small></span>` : name}</a>`);
                 });
                 Object.keys(_limits).length > 0 && payLimitStyle();
 

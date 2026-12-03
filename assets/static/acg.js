@@ -11,6 +11,34 @@ function acgT(text) {
     return typeof i18n === 'function' ? i18n(text) : text;
 }
 
+//请求没拿到正常响应（服务器出错、断网）时的统一结果（#1196）：服务端回了 JSON 就用它的提示
+function acgHttpFailure(xhr) {
+    var status = xhr && xhr.status ? xhr.status : 0;
+    var json = xhr && xhr.responseJSON;
+    if (json && typeof json.msg === 'string' && json.msg !== '') {
+        return {code: typeof json.code === 'number' ? json.code : status, msg: json.msg, data: null};
+    }
+    if (status === 0) {
+        return {code: 0, msg: acgT("网络连接失败，请检查网络后重试"), data: null};
+    }
+    if (status >= 200 && status < 300) {
+        return {code: status, msg: acgT("服务器数据返回错误，可通过F12查看浏览器错误并且反馈给维护人员"), data: null};
+    }
+    return {code: status, msg: acgT("服务器出错了，请稍后重试；如果一直这样，请联系站长查看错误日志") + " (HTTP " + status + ")", data: null};
+}
+
+//以前请求失败时加载层不会关闭，页面一直转圈；现在关掉加载层并提示（#1196）
+function acgRequestFailed(loaderIndex, error) {
+    return function (xhr, status) {
+        layer.close(loaderIndex);
+        if (status === 'abort') {
+            return;
+        }
+        var res = acgHttpFailure(xhr);
+        typeof error === 'function' ? error(res) : layer.msg(res.msg);
+    };
+}
+
 //单笔限额（#1129）：min/max 为 0 或缺省（旧版服务端、本地缓存的旧支付列表）即不限，两头都不限的返回 null
 function acgPayLimit(item) {
     const amount = v => Number.isFinite(+v) && +v > 0 ? +v : 0;
@@ -255,7 +283,7 @@ let acg = {
             }
 
             typeof done === 'function' && done(res.data, res);
-        });
+        }).fail(acgRequestFailed(loaderIndex, error));
     }, $get(url, done, error = null, cache = 0, cache_expire = 0) {
         if (cache == 1) {
             let cacheRes = acg.getCache(url);
@@ -278,7 +306,7 @@ let acg = {
             }
 
             typeof done === 'function' && done(res.data, res);
-        });
+        }).fail(acgRequestFailed(loaderIndex, error));
     }, Util: {
         arrayToObject(serializeArray) {
             let paramsToJSONObject = {};
@@ -352,6 +380,7 @@ let acg = {
                     return;
                 }
                 typeof opt.success === 'function' && opt.success(res);
+                acgQueryNote(opt.orderId, res.leave_message);
                 typeof opt.yes === 'function' && opt.yes(res);
             }, opt.error);
         }, query(opt) {
@@ -1070,7 +1099,7 @@ let acg = {
    而且长得像个输入框；买家想复制只能自己拖选。这里重做成：
    等宽代码块 + 复制/下载按钮 + 独立的「使用说明」区块，高度自适应。
    配色全部用 currentColor 和中性灰 rgba(127,127,127,x)，明暗两种模板皮肤下都成立。 */
-function acgSecretPopup(res) {
+function acgSecretStyle() {
     if (!document.getElementById('acg-secret-style')) {
         var st = document.createElement('style');
         st.id = 'acg-secret-style';
@@ -1099,22 +1128,42 @@ function acgSecretPopup(res) {
             '.acg-secret__btn:focus-visible{outline:2px solid currentColor;outline-offset:2px;}';
         document.head.appendChild(st);
     }
+}
+
+//发货留言是商家富文本，与购买记录页/查询页一致原样渲染；没配就整块不出现
+function acgSecretNote(message) {
+    var ICON_INFO = '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/></svg>';
+    return message
+        ? '<div class="acg-secret__note"><div class="acg-secret__note-title">' + ICON_INFO + '<span>' +
+          acgT('使用说明') + '</span></div><div class="acg-secret__note-body">' + message + '</div></div>'
+        : '';
+}
+
+// Orders with a query password get the leave message only together with the card, while these themes
+// print the one from the order list: show it above the card box.
+function acgQueryNote(orderId, message) {
+    var order = acg.property.cache.order[orderId];
+    var view = $('.cardInfoView-' + orderId);
+    view.children('.acg-secret__note').remove();
+    if (message && !(order && order.leave_message)) {
+        acgSecretStyle();
+        view.prepend($(acgSecretNote(message)).css('margin', '6px 0 10px'));
+    }
+}
+
+function acgSecretPopup(res) {
+    acgSecretStyle();
 
     var secret = res.secret == null ? '' : String(res.secret);
     var esc = secret.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
     var ICON_COPY = '<svg viewBox="0 0 24 24"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/></svg>';
     var ICON_DOWN = '<svg viewBox="0 0 24 24"><path d="M12 3v12m0 0 4-4m-4 4-4-4"/><path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></svg>';
     var ICON_TEXT = '<svg viewBox="0 0 24 24"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h4"/></svg>';
-    var ICON_INFO = '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/></svg>';
     var button = function (act, icon, label) {
         return '<button type="button" class="acg-secret__btn" data-acg-act="' + act + '">' + icon + '<span>' + acgT(label) + '</span></button>';
     };
 
-    //发货留言是商家富文本，与购买记录页/查询页一致原样渲染；没配就整块不出现
-    var note = res.leave_message
-        ? '<div class="acg-secret__note"><div class="acg-secret__note-title">' + ICON_INFO + '<span>' +
-          acgT('使用说明') + '</span></div><div class="acg-secret__note-body">' + res.leave_message + '</div></div>'
-        : '';
+    var note = acgSecretNote(res.leave_message);
 
     // File cards (needs ready.js): one row per file; "copy all" = text lines + clean links and the
     // .txt is only offered, as "下载文本", while text lines remain.

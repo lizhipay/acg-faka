@@ -6,7 +6,8 @@
     <meta name="keywords" content="#{$config.keywords}"/>
     <meta name="description" content="#{$config.description}"/>
     <link href="#{$favicon}?v=#{$app.version}" rel="icon">
-    <title>#{$title} - #{$config.shop_name}</title>
+    #{* 商城首页只用后台「网站标题」（#1188），其它页是「页面名 - 店名」 *}
+    <title>#{if ($homePage|default:0) == 1 && ($config.title|default:'') != ''}#{$config.title}#{else}#{$title} - #{$config.shop_name}#{/if}</title>
     #{css(
     [
     "/assets/common/css/bootstrap.min.css",

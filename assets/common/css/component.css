@@ -1974,6 +1974,13 @@ space {
     text-shadow: 1px 1px 2px pink;
 }
 
+/* 支付名称最长 64 个字：表格里单行省略，完整名称在 title */
+.pay-item .item-name {
+    max-width: 16em;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
 .common-item {
     display: inline-flex;
     align-items: center;

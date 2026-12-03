@@ -140,4 +140,74 @@
         }
         sync();
     }
+
+    // Back from a gateway payment (?tradeNo=): open the card once, the way balance payment does.
+    // The gateway notify can land after the buyer's redirect, so an unpaid order is polled until it settles.
+    const returnNo = String(util.getParam('tradeNo') ?? '').trim();
+    if (/^\d{1,32}$/.test(returnNo)) {
+        const shownKey = `acg:secret-shown:${returnNo}`;
+        const tableEl = document.querySelector('#bill-table');
+        const alive = () => !!tableEl && document.body.contains(tableEl);
+        let settled = false;
+        let polling = false;
+        try {
+            settled = sessionStorage.getItem(shownKey) === '1';
+        } catch (e) {
+        }
+
+        const poll = (attempt) => {
+            if (settled || attempt >= 40 || !alive()) {
+                polling = false;
+                return;
+            }
+            setTimeout(() => {
+                if (settled || !alive()) {
+                    polling = false;
+                    return;
+                }
+                const retry = () => poll(attempt + 1);
+                util.post({
+                    url: '/user/api/order/state',
+                    data: {tradeNo: returnNo},
+                    loader: false,
+                    done: res => {
+                        if (Number(res?.data?.status) !== 1) {
+                            retry();
+                            return;
+                        }
+                        polling = false;
+                        table.refresh(true);
+                    },
+                    error: retry,
+                    fail: retry
+                });
+            }, 3000);
+        };
+
+        table.onComplete(() => {
+            if (settled) {
+                return;
+            }
+            const row = table.getRows().find(item => String(item?.trade_no ?? '') === returnNo);
+            if (!row) {
+                return;
+            }
+            if (Number(row.status) === 1) {
+                settled = true;
+                if (row.secret) {
+                    try {
+                        sessionStorage.setItem(shownKey, '1');
+                    } catch (e) {
+                    }
+                    openSecret(row);
+                }
+                return;
+            }
+            if (!polling) {
+                polling = true;
+                message.info('正在确认付款结果，到账后会自动显示卡密');
+                poll(0);
+            }
+        });
+    }
 }();

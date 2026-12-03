@@ -188,6 +188,103 @@
         });
     };
 
+    const alertNothingApplicable = (total, baseLabel) => {
+        if (Number(total) <= 0) {
+            message.alert(i18n('当前范围内没有可应用的商品'), 'warning');
+            return;
+        }
+        message.alert(`${i18n('命中')} ${Number(total)} ${i18n('个商品，但它们的')}${escapeHtml(baseLabel || '')}${i18n('都是 0，套用后价格会变成 0，已全部跳过。请先补齐')}${escapeHtml(baseLabel || '')}${i18n('，或改用其他加价基准。')}`, 'warning');
+    };
+
+    const renderApplyProgress = state => {
+        const container = typeof Swal.getHtmlContainer === 'function' ? Swal.getHtmlContainer() : null;
+        const view = container ? container.querySelector('.md-price-apply-progress') : null;
+        if (!view) return;
+        const total = Math.max(state.total, state.processed);
+        const percent = total > 0 ? Math.min(100, Math.round(state.processed / total * 100)) : 0;
+        view.querySelector('[data-role="count"]').textContent = `${state.processed} / ${total}`;
+        view.querySelector('.progress-bar').style.width = `${percent}%`;
+        view.querySelector('.progress').setAttribute('aria-valuenow', String(percent));
+    };
+
+    const openApplyProgress = state => {
+        Swal.fire({
+            title: i18n('正在应用加价模板'),
+            html: `<div class="md-price-apply-progress" style="text-align:left;">
+                <div class="d-flex justify-content-between mb-2"><span>${i18n('正在应用…')}</span><span aria-live="polite">${i18n('已处理')} <b data-role="count">0 / 0</b></span></div>
+                <div class="progress h-6px" role="progressbar" aria-label="${escapeHtml(i18n('应用进度'))}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div class="progress-bar bg-primary" style="width:0%;"></div></div>
+                <div class="mt-3 text-gray-600 fs-7">${i18n('请勿关闭或刷新页面，完成后会自动提示。')}</div>
+            </div>`,
+            allowOutsideClick: false,
+            allowEscapeKey: false,
+            showConfirmButton: false,
+            didOpen: () => renderApplyProgress(state)
+        });
+    };
+
+    const leaveGuard = event => {
+        event.preventDefault();
+        event.returnValue = '';
+    };
+
+    /**
+     * 分批应用（#1178）：服务端每批单独提交，这里带着 after_id 串行续批直到 done。
+     * 切走页面也继续跑完剩下的批次，免得停在一半；出错时保留进度，可从中断处继续。
+     */
+    const runApply = (data, index, state) => {
+        openApplyProgress(state);
+        window.addEventListener('beforeunload', leaveGuard);
+
+        const interrupted = (reason, uncertain = false) => {
+            window.removeEventListener('beforeunload', leaveGuard);
+            const total = Math.max(state.total, state.processed);
+            message.ask(`<div style="text-align:left;line-height:1.8;">
+                <div>${i18n('应用在中途停止：已处理')} <b>${state.processed}</b> / ${total}${i18n('，其中已改价')} <b>${state.applied}</b> ${i18n('个商品')}</div>
+                <div class="text-danger">${escapeHtml(reason)}</div>
+                ${uncertain ? `<div class="text-warning">${i18n('没有收到服务器响应，无法确认最后一批是否已生效；按「当前售价」加价的模板继续后，这一批可能会被再加一次价。')}</div>` : ''}
+                <div class="mt-2">${i18n('从中断处继续，已处理的商品不会再改动；如果从头重新应用，按「当前售价」加价的模板会在已完成的商品上再加一次价。')}</div>
+            </div>`, () => runApply(data, index, state), i18n('加价模板没有全部应用'), i18n('从中断处继续'));
+        };
+
+        const finish = msg => {
+            window.removeEventListener('beforeunload', leaveGuard);
+            Swal.close();
+            if (state.applied === 0) {
+                alertNothingApplicable(state.processed, state.base_label);
+                return;
+            }
+            message.success(msg || `${i18n('已应用到')} ${state.applied} ${i18n('个商品')}`);
+            layer.close(index);
+        };
+
+        const step = () => {
+            util.post({
+                url: '/admin/api/priceTemplate/apply',
+                data: Object.assign({}, data, {chunk: 1, after_id: state.after_id, applied: state.applied}),
+                loader: false,
+                done: res => {
+                    const chunk = res.data || {};
+                    const processed = Number(chunk.processed || 0);
+                    const afterId = Number(chunk.after_id || 0);
+                    //没往前推进却说没完：再请求只会原地打转
+                    if (chunk.done !== true && (processed <= 0 || afterId <= state.after_id)) {
+                        interrupted(i18n('服务器返回的进度无效'));
+                        return;
+                    }
+                    state.applied += Number(chunk.count || 0);
+                    state.processed += processed;
+                    state.after_id = Math.max(state.after_id, afterId);
+                    state.total = Number(chunk.total ?? state.total) || state.total;
+                    renderApplyProgress(state);
+                    chunk.done === true ? finish(res.msg) : step();
+                },
+                error: res => interrupted(res?.msg || i18n('应用失败')),
+                fail: () => interrupted(i18n('网络异常'), true)
+            });
+        };
+        step();
+    };
+
     /**
      * 应用弹窗：选范围 -> 预览命中数量与前几条价格变化 -> 确认执行。
      */
@@ -250,11 +347,7 @@
                         return;
                     }
                     if (affected === 0) {
-                        message.alert(`${i18n('命中')} ${total} ${i18n('个商品，但它们的')}${escapeHtml(impact.base_label || '')}${i18n('都是 0，套用后价格会变成 0，已全部跳过。请先补齐')}${escapeHtml(impact.base_label || '')}${i18n('，或改用其他加价基准。')}`, 'warning');
-                        return;
-                    }
-                    if (impact.exceeded) {
-                        message.alert(`${i18n('命中')} ${total} ${i18n('个商品，超过单次上限')} ${Number(impact.limit)} ${i18n('个，请缩小范围后分批应用')}`, 'warning');
+                        alertNothingApplicable(total, impact.base_label);
                         return;
                     }
 
@@ -311,11 +404,7 @@
                     </div>`;
 
                     message.ask(detail, () => {
-                        util.post('/admin/api/priceTemplate/apply', data, done => {
-                            if (!controllerActive) return;
-                            message.success(done.msg || i18n('已应用'));
-                            layer.close(index);
-                        });
+                        runApply(data, index, {after_id: 0, applied: 0, processed: 0, total: total, base_label: impact.base_label});
                     }, i18n('确认应用加价模板？'), i18n('确认应用'), {
                         width: 'min(92vw, 860px)',
                         //style.bundle.css 给所有 Swal 的正文区写死了 max-height:200px，

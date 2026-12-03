@@ -19,6 +19,7 @@ use App\Util\CallbackIpWhitelist;
 use App\Util\CardFile\Policy as CardFilePolicy;
 use App\Util\Client;
 use App\Util\LinkDomainGuard;
+use App\Util\Promotion;
 use App\Util\Date;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Relations\Relation;
@@ -107,6 +108,7 @@ class Config extends Manage
         'username',
         'from',
         'password',
+        'delivery_footer',
     ];
 
     private const OTHER_REQUEST_FIELDS = [
@@ -117,7 +119,11 @@ class Config extends Manage
         'cname',
         'substation_display',
         'force_login',
+        'business_state',
         'promote_state',
+        'promote_mode',
+        'promote_ratio',
+        'promote_trigger',
         'recharge_min',
         'recharge_max',
         'recharge_welfare',
@@ -1112,7 +1118,13 @@ class Config extends Manage
             $currency['currency_decimals'] = $currencyDecimals;
         }
 
-        $settings = $currency + [
+        $business = [];
+        if (array_key_exists('business_state', $map)) {
+            //缺键不动：升级前打开、没刷新的旧页面没有这一项，不能当成关闭
+            $business['business_state'] = $this->configBoolean($map, 'business_state', '店铺功能开关');
+        }
+
+        $settings = $currency + $business + $this->promoteSettings($map) + [
             'callback_domain' => $this->configHttpUrl($map, 'callback_domain', '自定义支付回调域名', false, true),
             CallbackIpWhitelist::RULES_CONFIG => $callbackIpWhitelistRules,
             'domain' => $this->configDomainList($map, 'domain', '主站域名', true),
@@ -1145,6 +1157,38 @@ class Config extends Manage
 
         ManageLog::log($this->getManage(), "修改了其他设置");
         return $this->json(200, '保存成功');
+    }
+
+    /**
+     * 推广分成算法（#1207）。只收表单带来的键：升级前打开、没刷新的旧页面不会把已选的按比例冲回默认。
+     * @throws JSONException
+     */
+    private function promoteSettings(array $map): array
+    {
+        $settings = [];
+        if (array_key_exists('promote_mode', $map)) {
+            $mode = is_scalar($map['promote_mode']) ? trim((string)$map['promote_mode']) : '';
+            if (!in_array($mode, [Promotion::MODE_LEVEL, Promotion::MODE_RATIO], true)) {
+                throw new JSONException('分成算法只能选按会员等级差价或按成交金额比例');
+            }
+            $settings['promote_mode'] = $mode;
+        }
+        if (array_key_exists('promote_ratio', $map)) {
+            $raw = is_scalar($map['promote_ratio']) ? trim(rtrim(trim((string)$map['promote_ratio']), '%')) : '';
+            $ratio = $raw === '' ? '0.00' : Promotion::normalizeRatio($raw);
+            if ($ratio === null) {
+                throw new JSONException('全站分成比例要填 0 到 100 的数字，最多两位小数');
+            }
+            $settings['promote_ratio'] = $ratio;
+        }
+        if (array_key_exists('promote_trigger', $map)) {
+            $trigger = is_scalar($map['promote_trigger']) ? trim((string)$map['promote_trigger']) : '';
+            if (!in_array($trigger, [Promotion::TRIGGER_EVERY, Promotion::TRIGGER_FIRST], true)) {
+                throw new JSONException('分成次数只能选每单都给或只给首单');
+            }
+            $settings['promote_trigger'] = $trigger;
+        }
+        return $settings;
     }
 
     #[Interceptor(Owner::class, Interceptor::TYPE_API)]
@@ -1286,9 +1330,13 @@ class Config extends Manage
         if ($from !== '' && !PHPMailer::validateAddress($from)) {
             throw new JSONException('发件人邮箱格式不正确');
         }
+        //发货邮件附加内容（#1184）：纯文字，发送时再转义；旧页面没有这一栏时保留原值
+        $deliveryFooter = array_key_exists('delivery_footer', $map)
+            ? str_replace(["\r\n", "\r"], "\n", $this->configString($map, 'delivery_footer', 1000, '发货邮件附加内容'))
+            : (isset($stored['delivery_footer']) && is_scalar($stored['delivery_footer']) ? (string)$stored['delivery_footer'] : '');
         $config = [
             'smtp' => $smtp,
-            'secure' => $this->configInteger($map, 'secure', 0, 1, 'SMTP 加密方式'),
+            'secure' => $this->configInteger($map, 'secure', 0, 2, 'SMTP 加密方式'),
             'port' => $this->configInteger($map, 'port', 1, 65535, 'SMTP 端口'),
             'username' => $this->configString($map, 'username', 320, 'SMTP 用户名', true),
             'from' => $from,
@@ -1297,6 +1345,7 @@ class Config extends Manage
                 'password',
                 $this->configSecret($map, 'password', 1024, 'SMTP 授权码')
             ),
+            'delivery_footer' => $deliveryFooter,
         ];
         if ($config['password'] === '') {
             throw new JSONException('SMTP 授权码尚未配置，请输入授权码');
@@ -1363,12 +1412,25 @@ class Config extends Manage
         } elseif (str_contains($lower, 'connect') || str_contains($lower, 'timed out') || str_contains($lower, 'timeout') || str_contains($lower, 'refused')) {
             $hint = '连不上 SMTP 服务器。请确认服务器可对外访问该端口（云厂商常默认封禁 25/465），以及服务器地址与端口填写正确。';
         } elseif (str_contains($lower, 'ssl') || str_contains($lower, 'tls') || str_contains($lower, 'starttls') || str_contains($lower, 'handshake')) {
-            $hint = '加密方式与端口不匹配。常见对应关系：465 端口用 SSL、587 端口用 TLS。';
+            $hint = '加密方式与端口不匹配。常见对应关系：465 端口用 SSL、587 端口用 TLS、25 端口用不加密。';
         }
 
-        if (($port === 465 && $secure === 1) || ($port === 587 && $secure === 0)) {
-            $expect = $port === 465 ? 'SSL' : 'TLS';
-            $hint = "当前是 {$port} 端口 + " . ($secure === 0 ? 'SSL' : 'TLS') . " 的组合，通常不可用，{$port} 端口请改用 {$expect}。" . $hint;
+        //常见对应关系：465 用 SSL、587 用 TLS、25 用不加密（邮件服务商支持时也可用 TLS）
+        $expect = match (true) {
+            $port === 465 && $secure !== \App\Service\Bind\Email::SECURE_SSL => 'SSL',
+            $port === 587 && $secure !== \App\Service\Bind\Email::SECURE_TLS => 'TLS',
+            $port === 25 && $secure === \App\Service\Bind\Email::SECURE_SSL => '不加密',
+            default => '',
+        };
+        if ($expect !== '') {
+            $current = match ($secure) {
+                \App\Service\Bind\Email::SECURE_SSL => 'SSL',
+                \App\Service\Bind\Email::SECURE_NONE => '不加密',
+                default => 'TLS',
+            };
+            $hint = "当前是 {$port} 端口 + {$current} 的组合，通常不可用，{$port} 端口请改用 {$expect}。" . $hint;
+        } elseif ($secure === \App\Service\Bind\Email::SECURE_NONE && preg_match('/authenticate|starttls|encryption required|\b(?:530|538)\b/', $lower) === 1) {
+            $hint .= '很多邮件服务商不允许不加密登录，账号和授权码确认无误的话，请改用 TLS 或 SSL。';
         }
 
         return '发送失败：' . $error . ($hint !== '' ? "（{$hint}）" : '');

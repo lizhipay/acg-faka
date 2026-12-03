@@ -27,8 +27,7 @@ abstract class UserPlugin extends \App\Controller\Base\User
                 $data['config']['background_url'] = $data['config']['background_mobile_url'];
             }
 
-            $domain = Client::getDomain();
-            $business = Business::query()->where("subdomain", $domain)->first() ?? Business::query()->where("topdomain", $domain)->first();
+            $business = Business::get();
             if ($business) {
                 $data['config']['shop_name'] = $business->shop_name;
                 $data['config']['title'] = $business->title;

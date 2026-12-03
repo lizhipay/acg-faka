@@ -80,6 +80,32 @@
         rules.required = enabled;
     }
 
+    //手机版按「.row.mb-6 后面还有没有 .row.mb-6」判断一组卡片到哪里收圆角，收起的行要一起拿掉 mb-6
+    function toggleRow(row, visible) {
+        row.hidden = !visible;
+        row.classList.toggle('mb-6', visible);
+        row.setAttribute('aria-hidden', visible ? 'false' : 'true');
+    }
+
+    function syncBusinessState() {
+        const toggle = document.getElementById('business-state');
+        if (!toggle) return;
+        const enabled = toggle.checked;
+        document.querySelectorAll('#data-form [data-business-only]').forEach(row => toggleRow(row, enabled));
+        //表格在隐藏的行里量不到宽度，显示出来要重排一次
+        if (enabled) $('#substation_display_list').bootstrapTable?.('resetView');
+    }
+
+    function syncPromoteMode() {
+        const select = document.getElementById('promote-mode');
+        if (!select) return;
+        const ratio = select.value === 'ratio';
+        document.querySelectorAll('#data-form [data-promote-ratio-only]').forEach(row => toggleRow(row, ratio));
+        document.querySelectorAll('#data-form [data-promote-help]').forEach(help => {
+            help.hidden = help.getAttribute('data-promote-help') !== select.value;
+        });
+    }
+
     function updateSubstationVisibility(row, type) {
         const id = row?.user?.id;
         const key = String(id ?? '');
@@ -202,8 +228,12 @@
             emitFormState('admin:mobile:form-dirty');
         })
         .on('change' + namespace, 'input[name="callback_ip_whitelist"]', syncCallbackIpRules)
+        .on('change' + namespace, 'input[type="checkbox"][name="business_state"]', syncBusinessState)
+        .on('change' + namespace, 'select[name="promote_mode"]', syncPromoteMode)
         .on('input' + namespace, 'input[name="currency_code"]', syncCurrencyPresetSelection);
     syncCallbackIpRules();
+    syncBusinessState();
+    syncPromoteMode();
 
     //全站数据换算：切币种 + 按汇率一次性改写全站金额（余额/账单/历史订单/商品定价…），不可逆
     let convertInFlight = false;

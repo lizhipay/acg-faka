@@ -29,8 +29,11 @@ use Kernel\Waf\Filter;
 #[Interceptor([ManageSession::class, Owner::class], Interceptor::TYPE_API)]
 class PriceTemplate extends Manage
 {
-    /** 单次最多处理的商品数，防止一次请求跑太久 */
+    /** 一次性应用（不分批的旧接口）最多处理的商品数，防止一次请求跑太久 */
     private const MAX_APPLY = 2000;
+
+    /** 分批应用时每批处理的商品数（issue #1178） */
+    private const APPLY_CHUNK = 500;
 
     #[Inject]
     private Query $query;
@@ -154,30 +157,33 @@ class PriceTemplate extends Manage
         $skipped = 0;
         $preview = [];
 
-        //逐条判断能否套用：种类商品的基准价在 config 里，单看 factory_price/price 会误判
-        foreach ((clone $query)->orderBy('id')->get() as $commodity) {
-            $computed = $this->computePrice($template, $commodity);
-            if (!$computed['applicable']) {
-                $skipped++;
-                continue;
+        //逐条判断能否套用：种类商品的基准价在 config 里，单看 factory_price/price 会误判；
+        //分批读取，绑定几千个商品时不必一次全部载入内存
+        (clone $query)->chunkById(self::APPLY_CHUNK, function ($rows) use ($template, &$skipped, &$preview): void {
+            foreach ($rows as $commodity) {
+                $computed = $this->computePrice($template, $commodity);
+                if (!$computed['applicable']) {
+                    $skipped++;
+                    continue;
+                }
+                if (count($preview) < 5) {
+                    $preview[] = [
+                        'name' => (string)$commodity->name,
+                        'base' => $computed['base'],
+                        'old_price' => sprintf('%.2f', (float)$commodity->price),
+                        'new_price' => $computed['price'],
+                        'old_user_price' => sprintf('%.2f', (float)$commodity->user_price),
+                        'new_user_price' => $computed['user_price'],
+                        'level_count' => count($computed['levels']),
+                        'category_count' => $computed['category_count'],
+                        //基准来源 + 前几个种类价的前后值：让预览把「种类商品单价为何不动 / 种类价变了多少」说清楚
+                        'base_source' => $computed['base_source'],
+                        'category_changes' => $computed['category_changes'],
+                        'category_changed' => $computed['category_changed'],
+                    ];
+                }
             }
-            if (count($preview) < 5) {
-                $preview[] = [
-                    'name' => (string)$commodity->name,
-                    'base' => $computed['base'],
-                    'old_price' => sprintf('%.2f', (float)$commodity->price),
-                    'new_price' => $computed['price'],
-                    'old_user_price' => sprintf('%.2f', (float)$commodity->user_price),
-                    'new_user_price' => $computed['user_price'],
-                    'level_count' => count($computed['levels']),
-                    'category_count' => $computed['category_count'],
-                    //基准来源 + 前几个种类价的前后值：让预览把「种类商品单价为何不动 / 种类价变了多少」说清楚
-                    'base_source' => $computed['base_source'],
-                    'category_changes' => $computed['category_changes'],
-                    'category_changed' => $computed['category_changed'],
-                ];
-            }
-        }
+        });
 
         return $this->json(data: [
             'template' => $template->name,
@@ -185,8 +191,10 @@ class PriceTemplate extends Manage
             'affected' => $total - $skipped,
             'skipped' => $skipped,
             'base_label' => $template->base === TemplateModel::BASE_FACTORY ? '成本价' : '当前售价',
+            //limit/exceeded 只约束不分批的旧接口；后台已改为分批应用（chunk=1），不受此上限
             'limit' => self::MAX_APPLY,
             'exceeded' => $total > self::MAX_APPLY,
+            'chunk' => self::APPLY_CHUNK,
             'preview' => $preview,
         ]);
     }
@@ -199,6 +207,10 @@ class PriceTemplate extends Manage
     public function apply(): array
     {
         [$template, $query] = $this->resolveApplyTarget();
+        if ((string)($_POST['chunk'] ?? '') === '1') {
+            return $this->applyChunk($template, $query);
+        }
+
         $total = (clone $query)->count();
         if ($total > self::MAX_APPLY) {
             throw new JSONException('单次最多处理 ' . self::MAX_APPLY . ' 个商品，请缩小范围后分批应用');
@@ -208,21 +220,7 @@ class PriceTemplate extends Manage
         DB::transaction(function () use ($query, $template, &$updated): void {
             //逐条计算：每个商品的基准价不同，无法用一条 SQL 批量算
             foreach ((clone $query)->lockForUpdate()->get() as $commodity) {
-                $computed = $this->computePrice($template, $commodity);
-                //没有可用基准价的商品一律跳过：否则价格会被算成 0，等于批量制造 0 元购
-                if (!$computed['applicable']) {
-                    continue;
-                }
-                $commodity->price = $computed['price'];
-                $commodity->user_price = $computed['user_price'];
-                $commodity->config = $computed['config'];
-                $commodity->level_price = $this->mergeLevelPrice(
-                    (string)$commodity->level_price,
-                    $computed['levels'],
-                    $template->rounding,
-                    $template->base === TemplateModel::BASE_FACTORY
-                );
-                if ($commodity->save()) {
+                if ($this->applyTemplate($template, $commodity)) {
                     $updated++;
                 }
             }
@@ -235,6 +233,79 @@ class PriceTemplate extends Manage
 
         ManageLog::log($this->getManage(), "应用加价模板({$template->name})，影响商品：{$updated}");
         return $this->json(200, "（＾∀＾）已应用到 {$updated} 个商品", ['count' => $updated]);
+    }
+
+    /**
+     * 分批应用（issue #1178）：按 id 顺序每次处理一批，前端带上一批返回的 after_id 循环调用直到 done。
+     * 每批单独提交，中途出错从 after_id 续上即可，已处理的商品不会重复加价；applied 只用于最后一批写日志。
+     * @param TemplateModel $template
+     * @param Builder $query
+     * @return array
+     */
+    private function applyChunk(TemplateModel $template, Builder $query): array
+    {
+        $afterId = max(0, (int)($_POST['after_id'] ?? 0));
+        $applied = max(0, (int)($_POST['applied'] ?? 0));
+        $total = (clone $query)->count();
+
+        $updated = 0;
+        $processed = 0;
+        $lastId = $afterId;
+        $done = true;
+        DB::transaction(function () use ($query, $template, $afterId, &$updated, &$processed, &$lastId, &$done): void {
+            $rows = (clone $query)->where('id', '>', $afterId)->orderBy('id')->limit(self::APPLY_CHUNK)->lockForUpdate()->get();
+            foreach ($rows as $commodity) {
+                $processed++;
+                $lastId = (int)$commodity->id;
+                if ($this->applyTemplate($template, $commodity)) {
+                    $updated++;
+                }
+            }
+            //在事务里判断是否还有下一批：提交之后再报错，前端会以为这批没生效而重跑
+            $done = $processed < self::APPLY_CHUNK || !(clone $query)->where('id', '>', $lastId)->exists();
+        });
+
+        $overall = $applied + $updated;
+        if ($done && $overall > 0) {
+            try {
+                ManageLog::log($this->getManage(), "应用加价模板({$template->name})，影响商品：{$overall}");
+            } catch (\Throwable $e) {
+                //价格已提交，日志写失败不能让前端误判为这批没生效
+            }
+        }
+
+        return $this->json(200, $done && $overall > 0 ? "（＾∀＾）已应用到 {$overall} 个商品" : null, [
+            'count' => $updated,
+            'processed' => $processed,
+            'after_id' => $lastId,
+            'done' => $done,
+            'total' => $total,
+        ]);
+    }
+
+    /**
+     * 按模板改写单个商品的价格并保存
+     * @param TemplateModel $template
+     * @param Commodity $commodity
+     * @return bool 是否改写
+     */
+    private function applyTemplate(TemplateModel $template, Commodity $commodity): bool
+    {
+        $computed = $this->computePrice($template, $commodity);
+        //没有可用基准价的商品一律跳过：否则价格会被算成 0，等于批量制造 0 元购
+        if (!$computed['applicable']) {
+            return false;
+        }
+        $commodity->price = $computed['price'];
+        $commodity->user_price = $computed['user_price'];
+        $commodity->config = $computed['config'];
+        $commodity->level_price = $this->mergeLevelPrice(
+            (string)$commodity->level_price,
+            $computed['levels'],
+            $template->rounding,
+            $template->base === TemplateModel::BASE_FACTORY
+        );
+        return (bool)$commodity->save();
     }
 
     /**

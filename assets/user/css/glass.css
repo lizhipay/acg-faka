@@ -1017,7 +1017,8 @@
 :root[data-theme] .uc-topup-bonus b { color: var(--md-secondary); font-weight: 800; }
 
 /* 支付方式网格：仅取样式，不改变 recharge.js 注入结构 */
-:root[data-theme] .uc-card .pay-list.uc-topup-methods { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 9px; margin-top: 0; }
+:root[data-theme] .uc-card .pay-list.uc-topup-methods { display: flex; flex-wrap: wrap; gap: 9px; margin-top: 0; }
+:root[data-theme] .uc-card .pay-list.uc-topup-methods .btn-pay { margin: 0; padding-inline-end: 40px; max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
 :root[data-theme] .uc-topup-methods .btn-pay {
   position: relative; display: grid; grid-template-columns: 34px minmax(0, 1fr); align-items: center; gap: 9px;
   min-width: 0; min-height: 56px; padding: 9px 34px 9px 10px; box-sizing: border-box; overflow: hidden;
@@ -1119,7 +1120,6 @@
   :root[data-theme] .uc-topup-grid .uc-card__body { padding: 18px 17px; }
   :root[data-theme] .uc-topup-presets { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   :root[data-theme] .uc-topup-amount > input.layui-input { height: 58px !important; font-size: 22px !important; }
-  :root[data-theme] .uc-card .pay-list.uc-topup-methods { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   :root[data-theme] .uc-topup-submit { align-items: stretch; flex-direction: column; }
   :root[data-theme] .uc-topup-submit .payButton { width: 100%; }
   :root[data-theme] .uc-topup-growth__current { display: none; }

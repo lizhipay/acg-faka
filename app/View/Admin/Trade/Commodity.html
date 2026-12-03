@@ -8,6 +8,9 @@
     <div class="post d-flex flex-column-fluid">
         <!--begin::Container-->
         <div id="kt_content_container" class="container-fluid">
+            <span id="md-commodity-promote" hidden
+                  data-mode="#{$config.promote_mode|default:'level'|escape:'html'}"
+                  data-ratio="#{$config.promote_ratio|default:'0'|escape:'html'}"></span>
             <!--begin::Row-->
             <h2 class="admin-mobile-only-section">#{t("商品概览")}</h2>
             <div class="md-stat-grid" data-admin-mobile-stats="mini" role="region" aria-label="#{t('商品数据概览')}">
@@ -72,5 +75,5 @@
 #{ready("/assets/admin/controller/trade/category-actions.js?rev=2")}
 #{ready("/assets/admin/controller/trade/category-tree.js?rev=manage-1")}
 #{ready("/assets/admin/controller/trade/card-file-upload.js?rev=1")}
-#{ready("/assets/admin/controller/trade/commodity.js?rev=1159-batch-template-3")}
+#{ready("/assets/admin/controller/trade/commodity.js?rev=1207-promote-1")}
 #{include file="../Footer.html"}

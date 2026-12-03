@@ -1000,7 +1000,8 @@ class Form {
                         if (form.clearToZero === true && !obj.hasOwnProperty(form.name)) {
                             obj[form.name] = 0;
                         }
-                        (this.opt.hasOwnProperty("assign") && this.opt.assign.id == obj[form.name]) && (delete obj[form.name]);
+                        //不能按"值等于当前记录 id"丢弃：商品 id 和分类 id 是两套编号，撞号时换分类会被静默吞掉(#1186)。
+                        //分类把自己选成父级由后端 save() 明确拒绝。
                         break;
                     case 'switch':
                         !obj.hasOwnProperty(form.name) && (obj[form.name] = 0);

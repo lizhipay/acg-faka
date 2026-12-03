@@ -686,7 +686,7 @@ class Order implements \App\Service\Order
         }
 
         $substation = Business::get();
-        if ($substation && !$substation->sells($commodity)) {
+        if (($substation && !$substation->sells($commodity)) || !\App\Util\Merchant::sells($commodity)) {
             throw new JSONException("商品不存在");
         }
 
@@ -736,6 +736,11 @@ class Order implements \App\Service\Order
         if (!$user) {
             if (mb_strlen($contact) < 3) {
                 throw new JSONException("联系方式不能低于3个字符");
+            }
+
+            //与 acg_order.contact 的 varchar(32) 一致：超长在严格模式下会变成数据库异常（500），而不是正常的提示
+            if (mb_strlen(trim($contact)) > 32) {
+                throw new JSONException("联系方式不能超过32个字符");
             }
 
             if ($commodity->contact_type != 0) {
@@ -827,8 +832,22 @@ class Order implements \App\Service\Order
             }
         }
 
+        $x_user = null;
         if ($from > 0 && $commodity->owner != $from && $owner != $from && (!$business || $business->user_id != $from)) {
             $x_user = User::query()->find($from);
+        }
+
+        if (!$x_user) {
+            //推广人不存在（cookie 是客户端带来的）、或是商品主/买家自己/分站站长：这单没有推广人
+            $from = 0;
+        } elseif (\App\Util\Promotion::mode() === \App\Util\Promotion::MODE_RATIO) {
+            //按比例（#1207）：与推广人等级无关；只给首单时，游客单和付过款的会员都不给（付款时还会再核一次）
+            $x_divideAmount = '0.00';
+            if (!\App\Util\Promotion::firstOnly() || ($owner > 0 && !\App\Util\Promotion::hasPaidOrder((int)$owner))) {
+                $x_divideAmount = \App\Util\Promotion::commission($amount, \App\Util\Promotion::ratioFor($commodity));
+            }
+            [$divideAmount, $rebate] = \App\Util\Promotion::split($x_divideAmount, $amount, $rebate, $rent);
+        } else {
             $x_userGroup = UserGroup::get($x_user->recharge);
 
             $x_amount = $this->valuation($commodity, $num, $race, $sku, $cardId, $coupon, $x_userGroup);
@@ -844,8 +863,6 @@ class Order implements \App\Service\Order
             } else {
                 $divideAmount = (new Decimal($amount))->sub($x_amount)->getAmount();
             }
-        } else {
-            $from = 0;
         }
 
         if ($commodity->shared) {
@@ -933,7 +950,8 @@ class Order implements \App\Service\Order
             if (!empty($race)) $order->race = $race;
             if (!empty($sku)) $order->sku = $sku;
             if ($lockedCommodity->draft_status == 1 && $cardId != 0) $order->card_id = $cardId;
-            if ($password != "") $order->password = $password;
+            //商品没开查询密码时不收（#1185）：直接调下单接口塞进来的密码不落库；对接下游会照常带上自己订单的密码，所以是忽略而不是拒单
+            if ($password != "" && (int)$commodity->password_status === 1) $order->password = $password;
             if ($business) $order->substation_user_id = $business->user_id;
             if ($rebate > 0) $order->rebate = $rebate;
             if ($from > 0) $order->from = $from;
@@ -1063,7 +1081,10 @@ class Order implements \App\Service\Order
 
             hook(Hook::USER_API_ORDER_TRADE_AFTER, $lockedCommodity, $order, $pay);
 
-            return ['url' => $url, 'amount' => $order->amount, 'tradeNo' => $order->trade_no, 'secret' => $secret, 'leave_message' => \App\Model\Order::resolveLeaveMessage($order->leave_message, null)];
+            // Same rule as the order query: shown only once paid, and a gateway order is still unpaid here.
+            $leaveMessage = (int)$order->status === 1 ? \App\Model\Order::resolveLeaveMessage($order->leave_message, null) : null;
+
+            return ['url' => $url, 'amount' => $order->amount, 'tradeNo' => $order->trade_no, 'secret' => $secret, 'leave_message' => $leaveMessage];
         });
         $result["stock"] = $shopService->getItemStock($commodity, $race, $sku);
         return $this->presentDelivery($result);
@@ -1243,6 +1264,9 @@ class Order implements \App\Service\Order
             }
         }
 
+        //只给首单时：同时开了几单的，只有最先付款的那单给分成（#1207）
+        \App\Util\Promotion::settle($order);
+
         if ($order->from > 0 && $order->divide_amount > 0) {
             Bill::create($order->from, $order->divide_amount, Bill::TYPE_ADD, "推广分成[$order->trade_no]", 1);
         }
@@ -1396,6 +1420,12 @@ class Order implements \App\Service\Order
                 $leaveMessage = \App\Model\Order::resolveLeaveMessage($order->leave_message, $commodity->leave_message);
                 if ($leaveMessage !== null) {
                     $content .= "<br><br>发货留言：<br>" . nl2br(htmlspecialchars($leaveMessage, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'));
+                }
+                //邮件设置里的「发货邮件附加内容」（#1184），所有商品通用，附在最后
+                $emailConfig = json_decode((string)Config::get("email_config"), true);
+                $footer = is_array($emailConfig) && is_scalar($emailConfig['delivery_footer'] ?? null) ? trim((string)$emailConfig['delivery_footer']) : '';
+                if ($footer !== '') {
+                    $content .= "<br><br>" . nl2br(htmlspecialchars($footer, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'));
                 }
                 $this->email->send($order->contact, "【发货提醒】您购买的卡密发货啦", $content);
             } catch (\Exception|\Error $e) {

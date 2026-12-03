@@ -306,17 +306,33 @@
         }
     }
 
+    //支付名称最长 64 个字：长名称整行显示、可以换行，不截断也不把格子撑破
+    function _PayLong(name) {
+        const width = Array.from(String(name || '')).reduce((sum, char) => sum + (char.charCodeAt(0) > 255 ? 1 : .55), 0);
+        if (width <= 12) {
+            return false;
+        }
+        if (!document.getElementById('acg-pay-long-style')) {
+            const style = document.createElement('style');
+            style.id = 'acg-pay-long-style';
+            style.textContent = '.pay-list .acg-pay-long{grid-column:1/-1;height:auto!important;max-height:none!important}' +
+                '.pay-list .acg-pay-long,.pay-list .acg-pay-long>span,.pay-list .acg-pay-long .acg-pay-name{white-space:normal!important;overflow-wrap:anywhere;text-overflow:clip}';
+            document.head.appendChild(style);
+        }
+        return true;
+    }
+
     function _SetPayList() {
         const $payList = $(`.pay-list`);
         util.post({
             url: `/user/api/index/pay?itemId=${_item.id}`,
             done: res => {
                 res.data.forEach(item => {
-                    const limit = _PayLimit(item), name = esc(i18n(item.name));
+                    const limit = _PayLimit(item), name = esc(i18n(item.name)), long = _PayLong(i18n(item.name)) ? ' acg-pay-long' : '';
                     limit && (_payLimits[String(item.id)] = limit);
                     $(limit
-                        ? `<a class="pay acg-pay-limited" data-id="${esc(item.id)}" role="button" tabindex="0"><img src="${esc(item.icon)}"><span class="acg-pay-label"><span class="acg-pay-name">${name}</span><small class="acg-pay-limit"></small></span></a>`
-                        : `<a class="pay" data-id="${esc(item.id)}" role="button" tabindex="0"><img src="${esc(item.icon)}"><span>${name}</span></a>`
+                        ? `<a class="pay acg-pay-limited${long}" data-id="${esc(item.id)}" role="button" tabindex="0"><img src="${esc(item.icon)}"><span class="acg-pay-label"><span class="acg-pay-name">${name}</span><small class="acg-pay-limit"></small></span></a>`
+                        : `<a class="pay${long}" data-id="${esc(item.id)}" role="button" tabindex="0"><img src="${esc(item.icon)}"><span>${name}</span></a>`
                     ).on("keydown", _PayKey).appendTo($payList);
                 });
                 if (Object.keys(_payLimits).length > 0) {

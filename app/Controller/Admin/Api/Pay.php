@@ -4,6 +4,7 @@ declare(strict_types=1);
 namespace App\Controller\Admin\Api;
 
 
+use App\Consts\Hook;
 use App\Controller\Base\API\Manage;
 use App\Entity\PayEntity;
 use App\Entity\Query\Get;
@@ -42,6 +43,8 @@ class Pay extends Manage
     private const MAX_BATCH_COUNT = 100;
     //拨测会在网关那边产生真实待支付订单，金额封顶
     private const MAX_TEST_AMOUNT = 100;
+    private const NAME_MAX = 64;
+
     private const SAVE_FIELDS = [
         'name', 'icon', 'code', 'commodity', 'recharge', 'handle', 'pay_config_id', 'sort', 'equipment', 'cost', 'cost_type',
         'min_amount', 'max_amount',
@@ -134,10 +137,11 @@ class Pay extends Manage
     /**
      * @param array $raw
      * @param PayModel|null $existing
+     * @param int $nameCapacity 数据库现在能存多少个字的支付名称
      * @return array
      * @throws JSONException
      */
-    private function paymentSaveMap(array $raw, ?PayModel $existing): array
+    private function paymentSaveMap(array $raw, ?PayModel $existing, int $nameCapacity): array
     {
         $allowed = array_merge(['id'], self::SAVE_FIELDS);
         foreach (array_keys($raw) as $field) {
@@ -164,8 +168,11 @@ class Pay extends Manage
         if (array_key_exists('name', $raw)) {
             $name = $this->scalarString($raw['name'], '支付名称');
             $length = function_exists('mb_strlen') ? mb_strlen($name, 'UTF-8') : preg_match_all('/./us', $name);
-            if ($name === '' || $length === false || $length > 16 || preg_match('/[\x00-\x1F\x7F<>]/u', $name)) {
-                throw new JSONException('支付名称必须是 1–16 个不含 HTML 的字符');
+            if ($name === '' || $length === false || $length > self::NAME_MAX || preg_match('/[\x00-\x1F\x7F<>]/u', $name)) {
+                throw new JSONException('支付名称必须是 1–64 个不含 HTML 的字符');
+            }
+            if ($length > $nameCapacity) {
+                throw new JSONException('数据库里的支付名称还只能存 16 个字，自动放宽没有成功，请检查数据库账号有没有修改表结构的权限');
             }
             $map['name'] = $name;
         }
@@ -430,6 +437,7 @@ class Pay extends Manage
         //支付接口名是站长自己填的，前台结账页已走 i18n，这里一并翻译保持两端一致
         if (isset($data['list']) && is_array($data['list'])) {
             $data['list'] = \Kernel\Util\Lang::transList($data['list'], ['name']);
+            hook(Hook::ADMIN_API_PAY_LIST, $data['list']);
         }
 
         return $this->json(data: $data);
@@ -447,8 +455,10 @@ class Pay extends Manage
         $raw = (array)$request->post(flags: Filter::NORMAL);
         $id = $this->paymentId($raw['id'] ?? null);
         $created = $id === 0;
+        //DDL 会隐式提交，必须在事务外
+        $nameCapacity = array_key_exists('name', $raw) ? \App\Util\Schema::ensurePayNameLength() : self::NAME_MAX;
 
-        $payment = DB::transaction(function () use ($raw, $id, $created): PayModel {
+        $payment = DB::transaction(function () use ($raw, $id, $created, $nameCapacity): PayModel {
             $payment = $created
                 ? new PayModel()
                 : PayModel::query()->lockForUpdate()->find($id);
@@ -456,7 +466,11 @@ class Pay extends Manage
                 throw new JSONException('支付接口不存在');
             }
 
-            $map = $this->paymentSaveMap($raw, $created ? null : $payment);
+            $post = $raw;
+            $existing = $created ? null : $payment;
+            hook(Hook::ADMIN_API_PAY_SAVE_BEFORE, $raw, $existing, $created);
+
+            $map = $this->paymentSaveMap($raw, $existing, $nameCapacity);
             foreach ($map as $field => $value) {
                 $payment->$field = $value;
             }
@@ -466,6 +480,7 @@ class Pay extends Manage
             if (!$payment->save()) {
                 throw new JSONException('保存失败，请检查信息填写是否完整');
             }
+            hook(Hook::ADMIN_API_PAY_SAVE_AFTER, $payment, $created, $post);
             return $payment;
         });
 
@@ -509,6 +524,8 @@ class Pay extends Manage
                 if ($deleted !== count($impact['delete_ids'])) {
                     throw new JSONException('支付接口状态或历史引用已变化，未执行操作，请重新预览');
                 }
+                $deletedIds = $impact['delete_ids'];
+                hook(Hook::ADMIN_API_PAY_DELETE_AFTER, $deletedIds);
             }
             if ($impact['archive_ids'] !== []) {
                 $archived = PayModel::query()

@@ -132,6 +132,7 @@
                             </a>
                         </div>
 
+                        #{if $config.business_state != '0'}
                         <div class="menu-item">
                             <a class="menu-link  #{active('/admin/user/businessLevel')}"
                                href="/admin/user/businessLevel">
@@ -139,6 +140,7 @@
                                 <span class="menu-title">#{t("商户等级")}</span>
                             </a>
                         </div>
+                        #{/if}
 
                         <div class="menu-item">
                             <a class="menu-link  #{active('/admin/cash/index')}" href="/admin/cash/index">

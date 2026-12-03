@@ -1,4 +1,12 @@
 #{include file="../Header.html"}
+<style>
+    /* 一组只剩一行时（店铺功能关闭）上下都要收圆角 */
+    @media (max-width: 991.98px) {
+        html[data-admin-layout="mobile"][data-theme][data-admin-mobile-recipe="admin-config-other"] .md-settings .card-body > .row.mb-6:not(.row.mb-6 + .row.mb-6):not(:has(+ .row.mb-6)) {
+            border-radius: 20px;
+        }
+    }
+</style>
 <textarea id="md-config-substation-source" hidden aria-hidden="true">#{$config.substation_display_list|escape:'html'}</textarea>
 <!--begin::Content-->
 <div class="content d-flex flex-column flex-column-fluid" id="kt_content">
@@ -26,6 +34,8 @@
                     <form id="data-form" method="post" class="form" data-admin-mobile-settings-page="other">
                         <nav class="admin-mobile-settings-nav" aria-label="#{t('其他设置分区')}">
                             <a href="#mobile-other-domain">#{t("域名与主站")}</a>
+                            <a href="#mobile-other-business">#{t("店铺与分站")}</a>
+                            <a href="#mobile-other-promote">#{t("推广")}</a>
                             <a href="#mobile-other-currency">#{t("货币")}</a>
                             <a href="#mobile-other-recharge">#{t("充值")}</a>
                             <a href="#mobile-other-support">#{t("客服")}</a>
@@ -36,7 +46,7 @@
                         <div class="card-body p-9">
 
                             <h2 class="admin-mobile-settings-section-title" id="mobile-other-domain"
-                                data-admin-mobile-description="设置支付回调、主站域名、DNS 解析和主站商家展示。">#{t("域名与主站")}</h2>
+                                data-admin-mobile-description="设置支付回调、主站域名和下单登录要求。">#{t("域名与主站")}</h2>
                             <!--begin::Input group-->
                             <div class="row mb-6">
                                 <!--begin::Label-->
@@ -130,22 +140,6 @@
                             <!--begin::Input group-->
                             <div class="row mb-6">
                                 <!--begin::Label-->
-                                <label class="col-lg-4 col-form-label required fw-bold fs-6">#{t("DNS-CNAME(域名解析)")}</label>
-                                <!--end::Label-->
-                                <!--begin::Col-->
-                                <div class="col-lg-8 fv-row">
-                                    <input type="text" name="cname"
-                                           inputmode="url"
-                                           class="form-control form-control-lg form-control-solid"
-                                           placeholder="#{t('CNAME域名')}" value="#{$config.cname|escape:'html'}"/>
-                                </div>
-                                <!--end::Col-->
-                            </div>
-                            <!--end::Input group-->
-
-                            <!--begin::Input group-->
-                            <div class="row mb-6">
-                                <!--begin::Label-->
                                 <label class="col-lg-4 col-form-label fw-bold fs-6" for="force-login">#{t("游客下单强制登录")}</label>
                                 <!--end::Label-->
                                 <!--begin::Col-->
@@ -163,22 +157,42 @@
                             </div>
                             <!--end::Input group-->
 
-                            <div class="row mb-6">
-                                <label class="col-lg-4 col-form-label fw-bold fs-6" for="promote-state">#{t("推广功能")}</label>
+                            <h2 class="admin-mobile-settings-section-title" id="mobile-other-business"
+                                data-admin-mobile-description="设置店铺功能开关、分站域名解析和主站商家展示。">#{t("店铺与分站")}</h2>
+                            <div class="row mb-6" style="grid-column: 1 / -1;">
+                                <label class="col-lg-4 col-form-label fw-bold fs-6" for="business-state">#{t("店铺功能")}</label>
                                 <div class="col-lg-8 d-flex align-items-center">
                                     <div class="form-check form-check-solid form-switch fv-row">
+                                        <!--没勾选时由它带上 0：缺这个键（升级前打开没刷新的旧页面）不会被当成关闭-->
+                                        <input type="hidden" name="business_state" value="0"/>
                                         <input class="form-check-input w-45px h-30px" type="checkbox"
-                                               id="promote-state"
-                                               name="promote_state"
-                                               value="1" #{if $config.promote_state != '0'} checked #{/if}/>
-                                        <label class="form-check-label" for="promote-state"></label>
+                                               id="business-state"
+                                               name="business_state"
+                                               value="1" #{if $config.business_state != '0'} checked #{/if}/>
+                                        <label class="form-check-label" for="business-state"></label>
                                     </div>
-                                    <div class="form-text ms-4 mt-0">#{t("关闭后，会员中心不再显示推广中心，推广链接不再记录来源，新订单不再产生推广分成；已有的上下级关系和历史分成不受影响。")}</div>
+                                    <div class="form-text ms-4 mt-0">#{t("关闭后，会员不能开通和管理店铺，会员中心不再显示店铺；分站域名打开就是主站，商户自己上架的商品不显示也不能购买。店铺资料都保留，重新打开就恢复；已付款的订单不受影响，商户没发完的货请在后台商品订单里发。")}</div>
                                 </div>
                             </div>
 
                             <!--begin::Input group-->
-                            <div class="row mb-6">
+                            <div class="row #{if $config.business_state != '0'}mb-6#{/if}" data-business-only #{if $config.business_state == '0'}hidden#{/if}>
+                                <!--begin::Label-->
+                                <label class="col-lg-4 col-form-label required fw-bold fs-6">#{t("DNS-CNAME(域名解析)")}</label>
+                                <!--end::Label-->
+                                <!--begin::Col-->
+                                <div class="col-lg-8 fv-row">
+                                    <input type="text" name="cname"
+                                           inputmode="url"
+                                           class="form-control form-control-lg form-control-solid"
+                                           placeholder="#{t('CNAME域名')}" value="#{$config.cname|escape:'html'}"/>
+                                </div>
+                                <!--end::Col-->
+                            </div>
+                            <!--end::Input group-->
+
+                            <!--begin::Input group-->
+                            <div class="row #{if $config.business_state != '0'}mb-6#{/if}" data-business-only #{if $config.business_state == '0'}hidden#{/if}>
                                 <!--begin::Label-->
                                 <label class="col-lg-4 col-form-label fw-bold fs-6 required">#{t("主站显示其他商家商品")}</label>
                                 <!--begin::Label-->
@@ -197,7 +211,7 @@
 
 
                             <!--begin::Input group-->
-                            <div class="row mb-6">
+                            <div class="row #{if $config.business_state != '0'}mb-6#{/if}" data-business-only #{if $config.business_state == '0'}hidden#{/if}>
                                 <!--begin::Label-->
                                 <label class="col-lg-4 col-form-label fw-bold fs-6">#{t("你想要显示那些供货商到主站")}</label>
                                 <!--begin::Label-->
@@ -209,6 +223,65 @@
                             </div>
                             <!--end::Input group-->
 
+
+                            <h2 class="admin-mobile-settings-section-title" id="mobile-other-promote"
+                                data-admin-mobile-description="设置推广功能开关，以及推广人每单分成怎么算。">#{t("推广")}</h2>
+                            <div class="row mb-6">
+                                <label class="col-lg-4 col-form-label fw-bold fs-6" for="promote-state">#{t("推广功能")}</label>
+                                <div class="col-lg-8 d-flex align-items-center">
+                                    <div class="form-check form-check-solid form-switch fv-row">
+                                        <input class="form-check-input w-45px h-30px" type="checkbox"
+                                               id="promote-state"
+                                               name="promote_state"
+                                               value="1" #{if $config.promote_state != '0'} checked #{/if}/>
+                                        <label class="form-check-label" for="promote-state"></label>
+                                    </div>
+                                    <div class="form-text ms-4 mt-0">#{t("关闭后，会员中心不再显示推广中心，没开店铺的会员也不再显示我的下级；推广链接不再记录来源，新订单不再产生推广分成。已有的上下级关系和历史分成不受影响。")}</div>
+                                </div>
+                            </div>
+
+                            <div class="row mb-6">
+                                <label class="col-lg-4 col-form-label fw-bold fs-6" for="promote-mode">#{t("分成算法")}</label>
+                                <div class="col-lg-8 fv-row">
+                                    <select id="promote-mode" name="promote_mode"
+                                            class="form-select form-select-solid form-select-lg"
+                                            data-control="select2" data-hide-search="true"
+                                            aria-describedby="promote-mode-help">
+                                        <option value="level" #{if $config.promote_mode != 'ratio'}selected#{/if}>#{t("按会员等级差价")}</option>
+                                        <option value="ratio" #{if $config.promote_mode == 'ratio'}selected#{/if}>#{t("按成交金额比例")}</option>
+                                    </select>
+                                    <div class="form-text" id="promote-mode-help">
+                                        <span data-promote-help="level" #{if $config.promote_mode == 'ratio'}hidden#{/if}>#{t("分成 = 成交价 − 推广人按自己会员等级的拿货价。推广人的等级没有折扣时，分成就是 0。")}</span>
+                                        <span data-promote-help="ratio" #{if $config.promote_mode != 'ratio'}hidden#{/if}>#{t("分成 = 商品实付金额（扣完优惠券，不含支付手续费）× 比例。普通会员分享链接就能拿，与会员等级无关。")}</span>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div class="row #{if $config.promote_mode == 'ratio'}mb-6#{/if}" id="promote-ratio-row" data-promote-ratio-only #{if $config.promote_mode != 'ratio'}hidden#{/if}>
+                                <label class="col-lg-4 col-form-label fw-bold fs-6" for="promote-ratio">#{t("全站分成比例（%）")}</label>
+                                <div class="col-lg-8 fv-row">
+                                    <input type="text" id="promote-ratio" name="promote_ratio"
+                                           inputmode="decimal" enterkeyhint="done" autocomplete="off"
+                                           class="form-control form-control-lg form-control-solid"
+                                           placeholder="#{t('例如 5，表示 5%')}" aria-describedby="promote-ratio-help"
+                                           value="#{$config.promote_ratio|default:'0'|escape:'html'}"/>
+                                    <div class="form-text" id="promote-ratio-help">#{t("填 0 到 100，最多两位小数。商品可以在编辑页单独设置：留空跟随这里，填 0 不参与。")}<br>#{t("分站和商户的商品，分成从他们那份收入里扣，扣完没剩就不给；主站商品的分成不超过这单的毛利（售价减成本价），不会倒贴。")}</div>
+                                </div>
+                            </div>
+
+                            <div class="row #{if $config.promote_mode == 'ratio'}mb-6#{/if}" id="promote-trigger-row" data-promote-ratio-only #{if $config.promote_mode != 'ratio'}hidden#{/if}>
+                                <label class="col-lg-4 col-form-label fw-bold fs-6" for="promote-trigger">#{t("分成次数")}</label>
+                                <div class="col-lg-8 fv-row">
+                                    <select id="promote-trigger" name="promote_trigger"
+                                            class="form-select form-select-solid form-select-lg"
+                                            data-control="select2" data-hide-search="true"
+                                            aria-describedby="promote-trigger-help">
+                                        <option value="every" #{if $config.promote_trigger != 'first'}selected#{/if}>#{t("每单都给")}</option>
+                                        <option value="first" #{if $config.promote_trigger == 'first'}selected#{/if}>#{t("只给首单")}</option>
+                                    </select>
+                                    <div class="form-text" id="promote-trigger-help">#{t("只给首单：被推广的会员在本站第一笔付款的订单才给分成，之后的订单不再给；游客订单认不出是谁，不给。")}</div>
+                                </div>
+                            </div>
 
                             <h2 class="admin-mobile-settings-section-title" id="mobile-other-currency"
                                 data-admin-mobile-description="设置站点货币、符号与对人民币的汇率，汇率只在提交支付时换算。">#{t("货币")}</h2>

@@ -5,6 +5,7 @@ namespace App\Controller\User\Api;
 
 
 use App\Controller\Base\API\User;
+use App\Interceptor\StoreState;
 use App\Interceptor\UserSession;
 use App\Interceptor\Waf;
 use App\Model\Bill;
@@ -20,7 +21,7 @@ use Kernel\Exception\JSONException;
 use Kernel\Exception\RuntimeException;
 use Kernel\Waf\Filter;
 
-#[Interceptor([Waf::class, UserSession::class], Interceptor::TYPE_API)]
+#[Interceptor([Waf::class, UserSession::class, StoreState::class], Interceptor::TYPE_API)]
 class Business extends User
 {
 

@@ -8,12 +8,20 @@ use App\Model\Config as CFG;
 use Kernel\Exception\JSONException;
 use Kernel\Util\Session;
 use PHPMailer\PHPMailer\PHPMailer;
+use PHPMailer\PHPMailer\SMTP;
 
 class Email implements \App\Service\Email
 {
+    //通信加密方式（email_config.secure）
+    public const SECURE_SSL = 0;
+    public const SECURE_TLS = 1;
+    public const SECURE_NONE = 2;
+
     private const BCC_BATCH_SIZE = 50;
 
     private string $lastError = '';
+
+    private string $smtpError = '';
 
     public function getLastError(): string
     {
@@ -124,6 +132,7 @@ class Email implements \App\Service\Email
                     $batchReady = true;
                     $deliveryResults = [];
 
+                    $this->smtpError = '';
                     try {
                         $mail->clearAllRecipients();
                         foreach ($batch as $recipient) {
@@ -157,7 +166,7 @@ class Email implements \App\Service\Email
                             };
                             $sent = $mail->Send();
                             if (!$sent) {
-                                $this->recordError((string)$mail->ErrorInfo);
+                                $this->recordError($this->smtpError ?: (string)$mail->ErrorInfo);
                             }
                         }
                     } catch (\Throwable $e) {
@@ -283,11 +292,24 @@ class Email implements \App\Service\Email
         $mail = new PHPMailer();
         $mail->CharSet = 'UTF-8';
         $mail->IsSMTP();
-        $mail->SMTPDebug = 0;
+        //PHPMailer 的 ErrorInfo 在登录失败时只剩「连接失败」，真正的原因（服务器回的 535 等）只出现在调试输出里：
+        //只留错误行给后台测试发信看，其它一律丢弃，不输出、不写日志
+        $mail->SMTPDebug = SMTP::DEBUG_CLIENT;
+        $mail->Debugoutput = function (string $line): void {
+            if ($this->smtpError === '' && preg_match('/^SMTP ERROR: /i', $line) === 1) {
+                $this->smtpError = mb_substr(trim((string)preg_replace('/\s+/', ' ', $line)), 0, 500);
+            }
+        };
         $mail->SMTPAuth = true;
         $mail->SMTPKeepAlive = true;
-        $secure = isset($config['secure']) && is_scalar($config['secure']) ? (int)$config['secure'] : 0;
-        $mail->SMTPSecure = $secure === 0 ? 'ssl' : 'tls';
+        $secure = isset($config['secure']) && is_scalar($config['secure']) ? (int)$config['secure'] : self::SECURE_SSL;
+        if ($secure === self::SECURE_NONE) {
+            //PHPMailer 默认看到服务器支持就自动升级 TLS，自签证书的内网邮件服务器会因此发不出去
+            $mail->SMTPSecure = '';
+            $mail->SMTPAutoTLS = false;
+        } else {
+            $mail->SMTPSecure = $secure === self::SECURE_SSL ? 'ssl' : 'tls';
+        }
         $mail->Host = trim((string)$config['smtp']);
         $mail->Port = $port;
         $mail->Username = trim((string)$config['username']);

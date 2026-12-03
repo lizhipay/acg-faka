@@ -558,7 +558,8 @@
                             name: "name",
                             required: true,
                             type: "input",
-                            placeholder: "请输入支付方式名称"
+                            placeholder: "请输入支付方式名称",
+                            tips: "最多 64 个字"
                         },
                         {
                             title: "支付插件",
@@ -733,7 +734,7 @@
                     const icon = escapeHtml(safeImageUrl(__.icon));
                     const name = escapeHtml(__.name ?? '');
                     const archivedBadge = Number(__.archived) === 1 ? `<span class="a-badge a-badge-warning" style="margin-left:8px;">${i18n('已归档')}</span>` : '';
-                    return `<div class="md-pay"><img src="${icon}" class="md-pay__icon" alt=""><span class="md-pay__name">${name}</span>${archivedBadge}</div>`;
+                    return `<div class="md-pay"><img src="${icon}" class="md-pay__icon" alt=""><span class="md-pay__name"${String(__.name ?? '').length > 10 ? ' style="min-width:15em"' : ''}>${name}</span>${archivedBadge}</div>`;
                 }
             }
         , {

@@ -574,16 +574,8 @@ class Ticket implements \App\Service\Ticket
                         ->orWhere(fn(Builder $master) => $master->where('owner', 0)->where('substation_disable', 0));
                 });
             }
-        } elseif ((int)Config::get('substation_display') === 1) {
-            $owners = [0];
-            foreach ((array)json_decode((string)Config::get('substation_display_list'), true) as $owner) {
-                if ((int)$owner > 0) {
-                    $owners[] = (int)$owner;
-                }
-            }
-            $query->whereIn('owner', array_values(array_unique($owners)));
         } else {
-            $query->where('owner', 0);
+            $query->whereIn('owner', \App\Util\Merchant::displayOwners());
         }
 
         $categoryIds = [];

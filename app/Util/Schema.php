@@ -403,6 +403,14 @@ final class Schema
         });
     }
 
+    /** 商品自己的推广分成比例（#1207，3.8.7）：NULL=跟随全站，0=不参与，单位是百分数 */
+    public static function ensureCommodityPromoteRatio(): void
+    {
+        self::ensureColumn('commodity', 'promote_ratio', static function (Blueprint $table): void {
+            $table->decimal('promote_ratio', 5, 2)->nullable()->comment('推广分成比例(%)：NULL=跟随全站，0=不参与');
+        });
+    }
+
     /** 对接商品「远端发货留言同步」：开启后接入与同步时把上游的发货留言写进本地商品（#972，3.8.6） */
     public static function ensureCommoditySharedLeaveMessage(): void
     {
@@ -425,6 +433,13 @@ final class Schema
         });
         self::ensureColumn('user_category', 'rounding', static function (Blueprint $table): void {
             $table->unsignedTinyInteger('rounding')->default(0)->comment('分类加价取整：0=不取整，1=四舍五入到整元，2=向上取整到整元');
+        });
+        //加价列都是无符号，0 又被占作「跟随规则」：「不加价」只能另起一列（#1181，3.8.7）
+        self::ensureColumn('user_category', 'premium_exempt', static function (Blueprint $table): void {
+            $table->unsignedTinyInteger('premium_exempt')->default(0)->comment('不加价：1=该分类不套全店默认加价');
+        });
+        self::ensureColumn('user_commodity', 'premium_exempt', static function (Blueprint $table): void {
+            $table->unsignedTinyInteger('premium_exempt')->default(0)->comment('不加价：1=不套分类规则与全店默认加价');
         });
     }
 
@@ -465,6 +480,49 @@ final class Schema
         self::ensureColumn('pay', 'max_amount', static function (Blueprint $table): void {
             $table->decimal('max_amount', 10, 2)->unsigned()->default(0)->comment('单笔最高支付金额(含手续费)：0=不限');
         });
+    }
+
+    /**
+     * 支付名称放宽到 64 个字（原来 16，3.8.7）。返回列现在能存多少个字。
+     * 列没放宽时 MySQL 非严格模式会静默截断，所以调用方要拿返回值卡长度，不能只靠入库报错。
+     */
+    public static function ensurePayNameLength(): int
+    {
+        $mark = self::MARK_DIR . '/pay_name_64';
+        if (is_file($mark)) {
+            return 64;
+        }
+
+        try {
+            $connection = Manager::connection();
+            if ($connection->getDriverName() !== 'mysql') {
+                return 64;
+            }
+            $table = $connection->getTablePrefix() . 'pay';
+            $length = self::varcharLength($table, 'name');
+            if ($length < 64) {
+                Manager::statement("ALTER TABLE `{$table}` MODIFY COLUMN `name` varchar(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NOT NULL COMMENT '支付名称'");
+                $length = self::varcharLength($table, 'name');
+            }
+            if ($length >= 64) {
+                if (!is_dir(self::MARK_DIR)) {
+                    @mkdir(self::MARK_DIR, 0755, true);
+                }
+                @file_put_contents($mark, (string)time());
+                return 64;
+            }
+            return $length;
+        } catch (\Throwable $e) {
+            //没有 ALTER 权限等：按旧长度处理，下次再试
+            return 16;
+        }
+    }
+
+    /** 表名、列名只能传代码里写死的值 */
+    private static function varcharLength(string $table, string $column): int
+    {
+        $row = (array)(Manager::select("SHOW COLUMNS FROM `{$table}` LIKE '{$column}'")[0] ?? []);
+        return preg_match('/^varchar\((\d+)\)/i', (string)($row['Type'] ?? ''), $match) === 1 ? (int)$match[1] : 0;
     }
 
     /** 手动发货商品「付款即发货」：付款后直接把发货信息作为卡密发出、订单即为已发货（3.8.3） */

@@ -304,6 +304,11 @@ class Config extends Model
         if (Context::get(self::CONTEXT_REPAIRED) === true) {
             return null;
         }
+        //数据库还没接上（Request 构造期就要读 IP 获取方式）：这次修不了，也不能算修过，
+        //不然缓存刚被清空时，本次请求后面读的功能开关全都会当成默认值
+        if (self::getConnectionResolver() === null) {
+            return null;
+        }
         Context::set(self::CONTEXT_REPAIRED, true);
 
         try {

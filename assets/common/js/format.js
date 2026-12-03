@@ -235,7 +235,8 @@ const format = new class Format {
         if (!item) {
             return '-';
         }
-        return `<span class="pay-item"><img src="${item.icon}" class="item-icon"><span class="item-name">${i18n(item.name)}</span></span>`;
+        const name = String(i18n(item.name) ?? '');
+        return `<span class="pay-item" title="${name.replace(/"/g, '&quot;')}"><img src="${item.icon}" class="item-icon"><span class="item-name">${name}</span></span>`;
     }
 
     customer(item, all) {

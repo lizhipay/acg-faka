@@ -64,17 +64,7 @@ class Shop implements \App\Service\Shop
                 $category = $category->whereNotIn("id", $hideCategory)->whereRaw("(`owner`=0 or `owner`={$bus->user_id})");
             }
         } else {
-            if (Config::get("substation_display") == 1) {
-                $list = (array)json_decode(Config::get("substation_display_list"), true);
-                $let = "(`owner`=0 or ";
-                foreach ($list as $userId) {
-                    $let .= "`owner`={$userId} or ";
-                }
-                $let = trim(trim($let), "or") . ")";
-                $category = $category->whereRaw($let);
-            } else {
-                $category = $category->where("owner", 0);
-            }
+            $category = $category->whereIn("owner", \App\Util\Merchant::displayOwners());
         }
 
         $category = $category->get();
@@ -156,7 +146,7 @@ class Shop implements \App\Service\Shop
         }
 
         $substation = Business::get();
-        if ($substation && !$substation->sells($commodity)) {
+        if (($substation && !$substation->sells($commodity)) || !\App\Util\Merchant::sells($commodity)) {
             throw new JSONException("商品不存在");
         }
 
@@ -177,8 +167,8 @@ class Shop implements \App\Service\Shop
                 }
             }
         } else if ($commodity->delivery_way == 0) {
-            $commodity->stock = Card::query()->where("commodity_id", $commodity->id)->where("status", 0)->count();
-
+            //已删、已改名规格的旧卡不算库存（#1203）；对接下游的 item() 也读这个数
+            $commodity->stock = \App\Util\Sku::sellableCount($commodity);
         }
 
         try {
@@ -283,8 +273,11 @@ class Shop implements \App\Service\Shop
             return $this->getSharedStock($commodity, $race, $sku);
         } else if ($commodity->delivery_way == 0) {
             $card = Card::query()->where("commodity_id", $commodity->id)->where("status", 0);
+            $selection = \App\Util\Sku::selectionConfig($commodity);
             //和拉卡同口径：商品现在没有种类时，卡上残留的旧种类不算数
-            if ($race && \App\Util\Sku::hasCategories(\App\Util\Sku::selectionConfig($commodity))) $card = $card->where("race", $race);
+            if ($race && \App\Util\Sku::hasCategories($selection)) $card = $card->where("race", $race);
+            //没指定种类/规格时（总库存、对接下游的 stock 查询）也只算还能买到的卡（#1203）
+            \App\Util\Sku::whereSellable($card, $selection);
             if (!empty($sku)) {
                 foreach ($sku as $k => $v) {
                     //$k 来自客户端，拼进 JSON 路径 sku->{$k}；非法键会触发坏 JSON 路径→500。按 SKU 键名规则校验。

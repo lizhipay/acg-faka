@@ -314,9 +314,41 @@ const util = new class Util {
             },
             error: (xhr, status, error) => {
                 Loading.hide();
-                typeof fail === 'function' && fail(xhr, status, error);
+                if (typeof fail === 'function') {
+                    fail(xhr, status, error);
+                    return;
+                }
+                //服务器出错（500/502）或断网：以前什么都不提示，按钮按了像没反应（#1196）。
+                //只管带加载动画的前台操作，后台轮询（loader:false）保持安静；交给 error 回调或默认弹窗
+                if (loader.enable && status !== 'abort') {
+                    reject(util.httpFailure(xhr));
+                }
             }
         });
+    }
+
+    /**
+     * 请求没拿到正常响应时给调用方的统一结果：服务端回了 JSON 就用它的提示，否则按状态码给通用提示
+     * @param xhr
+     * @returns {{code: number, msg: string, data: null}}
+     */
+    httpFailure(xhr) {
+        const status = xhr && xhr.status ? xhr.status : 0;
+        const json = xhr && xhr.responseJSON;
+        if (json && typeof json.msg === 'string' && json.msg !== '') {
+            return {code: typeof json.code === 'number' ? json.code : status, msg: json.msg, data: null};
+        }
+        if (status === 0) {
+            return {code: 0, msg: i18n("网络连接失败，请检查网络后重试"), data: null};
+        }
+        if (status >= 200 && status < 300) {
+            return {code: status, msg: i18n("服务器数据返回错误，可通过F12查看浏览器错误并且反馈给维护人员"), data: null};
+        }
+        return {
+            code: status,
+            msg: i18n("服务器出错了，请稍后重试；如果一直这样，请联系站长查看错误日志") + " (HTTP " + status + ")",
+            data: null
+        };
     }
 
     /**
@@ -606,12 +638,12 @@ const util = new class Util {
             + '.fv-err{max-height:0;overflow:hidden;opacity:0;color:var(--fv-danger);font-size:13px;text-align:center;transition:max-height .2s ease,opacity .2s ease,margin .2s ease}'
             + '.fv-err.is-show{max-height:40px;opacity:1;margin-top:10px}'
             + '.fv-acts{display:flex;gap:12px;margin-top:20px}'
-            + '.fv-btn{flex:1;height:46px;border:0;border-radius:14px;font-size:15px;font-weight:600;cursor:pointer;transition:transform .15s ease,filter .2s ease,background-color .2s ease;font-family:inherit}'
+            + '.fv-btn{flex:1;display:inline-flex;align-items:center;justify-content:center;min-width:0;height:46px;margin:0;padding:0 14px;text-align:center;border:0;border-radius:14px;font-size:15px;font-weight:600;cursor:pointer;transition:transform .15s ease,filter .2s ease,background-color .2s ease;font-family:inherit}'
             + '.fv-btn:active{transform:scale(.97)}.fv-btn:focus-visible{outline:2px solid var(--fv-accent);outline-offset:2px}'
             + '.fv-btn--ghost{background:var(--fv-ghost);color:var(--fv-fg)}.fv-btn--ghost:hover{background:color-mix(in srgb,var(--fv-fg) 12%,transparent)}'
             + '.fv-btn--primary{position:relative;background:var(--fv-accent);color:var(--fv-on-accent,#fff);box-shadow:0 10px 22px -10px var(--fv-accent)}.fv-btn--primary:hover{filter:brightness(.94)}'
             + '.fv-card[data-on-accent="dark"] .fv-btn--primary:hover{filter:brightness(1.06)}'
-            + '.fv-btn--primary.is-loading{color:transparent;pointer-events:none}'
+            + '.fv-btn--primary.is-loading{color:transparent!important;pointer-events:none}'
             + '.fv-btn--primary.is-loading::after{content:"";position:absolute;top:50%;left:50%;width:18px;height:18px;margin:-9px 0 0 -9px;border:2px solid color-mix(in srgb,var(--fv-on-accent,#fff) 40%,transparent);border-top-color:var(--fv-on-accent,#fff);border-radius:50%;animation:fv-spin .7s linear infinite}'
             + '@keyframes fv-spin{to{transform:rotate(360deg)}}'
             + '@keyframes fv-shake{10%,90%{transform:translateX(-1px)}30%,70%{transform:translateX(-4px)}50%{transform:translateX(4px)}}'

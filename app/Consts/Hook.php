@@ -142,6 +142,36 @@ interface Hook
      */
     const USER_API_RECHARGE_PAY_LIST = 0x58;
 
+    /** 支付接口列表的工具栏（3.8.7）。返回或输出按钮 HTML */
+    const ADMIN_VIEW_PAY_TOOLBAR = 0x901;
+
+    /**
+     * 后台支付接口列表（/admin/api/pay/data）输出之前（3.8.7）。传参 array &$list
+     *
+     * 每项是一行支付接口，订阅方可以往行里补自己的字段，配合 HACK_ROUTE_TABLE_COLUMNS 加列。
+     */
+    const ADMIN_API_PAY_LIST = 0x902;
+
+    /**
+     * 支付接口保存之前（3.8.7）。传参 array &$map, ?\App\Model\Pay $payment, bool $created
+     *
+     * 跑在保存事务里、字段白名单校验之前。用 HACK_SUBMIT_FORM / HACK_SUBMIT_TAB 往支付接口表单里加的字段，
+     * 必须在这里从 $map 里 unset 掉，否则核心会以「未授权字段」拒绝保存。抛 JSONException 可以拦下保存。
+     * 列表里的行内开关也走这个接口，只带改动的字段：没带自己的字段就不要动自己的数据。
+     * 新建时 $payment 是 null。事务里不能执行 DDL。
+     */
+    const ADMIN_API_PAY_SAVE_BEFORE = 0x903;
+
+    /**
+     * 支付接口已写入、事务提交之前（3.8.7）。传参 \App\Model\Pay $payment, bool $created, array $post
+     *
+     * $post 是 ADMIN_API_PAY_SAVE_BEFORE 之前的原始提交，插件在这里落自己的字段；抛异常会让整次保存回滚。
+     */
+    const ADMIN_API_PAY_SAVE_AFTER = 0x904;
+
+    /** 支付接口被物理删除、事务提交之前（归档不触发，3.8.7）。传参 int[] $ids */
+    const ADMIN_API_PAY_DELETE_AFTER = 0x905;
+
     const USER_VIEW_HEADER_NAV = 0x88;
 
     const USER_VIEW_QUERY_TRADE_NO = 0x89;

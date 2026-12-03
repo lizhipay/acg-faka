@@ -14,8 +14,18 @@
                     <div class="uc-promo__rule">
                         <span class="material-icons-outlined">auto_awesome</span>
                         <div>
+                            #{if $promote_mode|default:'' == 'ratio'}
+                                #{if $promote_trigger|default:'' == 'first'}
+                                    #{if $promote_ratio|default:'0' != '0'}#{t("好友通过你的链接注册后，他在本站第一笔付款的订单，你可获得商品实付金额 {ratio}% 的分成，以硬币入账。")|replace:"{ratio}":$promote_ratio}#{else}#{t("好友通过你的链接注册后，他在本站第一笔付款的订单，你可按商品实付金额的一定比例获得分成，以硬币入账。")}#{/if}<br>
+                                    #{t("之后的订单和游客订单不再给分成，每个商品的比例见下表。")}
+                                #{else}
+                                    #{if $promote_ratio|default:'0' != '0'}#{t("好友通过你的链接下单（或注册成为你的下级）后，每笔订单你可获得商品实付金额 {ratio}% 的分成，以硬币入账。")|replace:"{ratio}":$promote_ratio}#{else}#{t("好友通过你的链接下单（或注册成为你的下级）后，每笔订单你可按商品实付金额的一定比例获得分成，以硬币入账。")}#{/if}<br>
+                                    #{t("分成与你的会员等级无关，每个商品的比例见下表。")}
+                                #{/if}
+                            #{else}
                             #{t("好友通过链接购买（或注册成为你的下级）后，每笔订单你都会获得分成，以硬币入账。")}<br>
                             #{t("分成 = 成交价 − 你的拿货价")}#{if $group}#{t("，你当前等级")} <b>#{lang($group.name)}</b> #{t("的拿货价见下表")}#{/if}。
+                            #{/if}
                         </div>
                     </div>
                 </div>

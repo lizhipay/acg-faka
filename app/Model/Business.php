@@ -44,6 +44,10 @@ class Business extends Model
      */
     public static function get(): ?Business
     {
+        //店铺功能关闭：分站域名当主站访问
+        if (!\App\Util\Merchant::enabled()) {
+            return null;
+        }
         $domain = Client::getDomain();
         return self::query()->where("subdomain", $domain)->first() ?? self::query()->where("topdomain", $domain)->first();
     }
@@ -53,6 +57,9 @@ class Business extends Model
      */
     public static function state(): bool
     {
+        if (!\App\Util\Merchant::enabled()) {
+            return false;
+        }
         $domain = Client::getDomain();
         return self::query()->where("subdomain", $domain)->exists() || self::query()->where("topdomain", $domain)->exists();
     }

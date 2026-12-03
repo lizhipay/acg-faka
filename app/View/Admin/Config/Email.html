@@ -102,9 +102,11 @@
                                     <select name="secure" class="form-select form-select-solid form-select-lg"
                                             data-control="select2" data-hide-search="true">
                                         <option value="0" #{if $email.secure == 0} selected #{/if}>SSL</option>
-                                        <option value="1" #{if $email.secure == 1} selected #{/if}>TLS</option>  
+                                        <option value="1" #{if $email.secure == 1} selected #{/if}>TLS</option>
+                                        <option value="2" #{if $email.secure == 2} selected #{/if}>#{t("不加密")}</option>
                                     </select>
                                     <!--end::Input-->
+                                    <div class="form-text">#{t("常见搭配：SSL 用 465 端口，TLS 用 587 端口，不加密用 25 端口。不加密时邮箱账号、密码和邮件内容都是明文传输，能用加密就别选它。")}</div>
                                 </div>
                                 <!--end::Col-->
                             </div>
@@ -176,6 +178,18 @@
                                            placeholder="#{t('留空则保留现有授权码')}" value=""/>
                                 </div>
                                 <!--end::Col-->
+                            </div>
+                            <!--end::Input group-->
+
+                            <!--begin::Input group-->
+                            <div class="row mb-6">
+                                <label class="col-lg-4 col-form-label fw-bold fs-6">#{t("发货邮件附加内容")}</label>
+                                <div class="col-lg-8 fv-row">
+                                    <textarea name="delivery_footer" rows="4" maxlength="1000"
+                                              class="form-control form-control-lg form-control-solid"
+                                              placeholder="#{t('例如：卡密使用方法、售后规则、客服联系方式')}">#{$email.delivery_footer|default:''}</textarea>
+                                    <div class="form-text">#{t("附在每封自动发卡邮件的卡密和发货留言后面，所有商品通用；只支持纯文字，可换行，最多 1000 字，留空则不附加。")}</div>
+                                </div>
                             </div>
                             <!--end::Input group-->
 

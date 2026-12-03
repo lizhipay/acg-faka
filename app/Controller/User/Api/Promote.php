@@ -12,6 +12,7 @@ use App\Model\Commodity;
 use App\Model\UserCategory;
 use App\Model\UserCommodity;
 use App\Model\UserGroup;
+use App\Util\Promotion;
 use Illuminate\Database\Eloquent\Builder;
 use Kernel\Annotation\Inject;
 use Kernel\Annotation\Interceptor;
@@ -40,7 +41,8 @@ class Promote extends User
 
     /**
      * 商品预计收益表(推广者视角,口径与下单结算一致):
-     * 预计收益 = 游客成交价 - 按我的会员等级计算的拿货价;类别(race)单独成行,SKU 走明细接口。
+     * 预计收益 = 游客成交价 - 按我的会员等级计算的拿货价;按比例分成时 = 游客成交价 × 商品生效比例(#1207);
+     * 类别(race)单独成行,SKU 走明细接口。
      * @return array
      */
     public function data(): array
@@ -84,7 +86,13 @@ class Promote extends User
         $total = count($rows);
         $rows = array_slice($rows, ($page - 1) * $limit, $limit);
 
-        return $this->json(data: ["total" => $total, "list" => $rows]);
+        return $this->json(data: [
+            "total" => $total,
+            "list" => $rows,
+            "mode" => Promotion::mode(),
+            "trigger" => Promotion::trigger(),
+            "ratio" => Promotion::display(Promotion::defaultRatio()),
+        ]);
     }
 
     /**
@@ -125,6 +133,7 @@ class Promote extends User
                 $premium = is_numeric($premium) ? (string)$premium : "0";
                 $profit = round($quote['profit'], 2);
                 $list[] = [
+                    "ratio" => $quote['ratio'],
                     "group" => (string)$groupName,
                     "option" => (string)$optionName,
                     "premium" => sprintf("%.2f", (float)($custom ? $custom->markup($premium) : $premium)),
@@ -136,7 +145,7 @@ class Promote extends User
             }
         }
 
-        return $this->json(data: ["race" => $race, "base_profit" => sprintf("%.2f", $baseProfit), "list" => $list]);
+        return $this->json(data: ["race" => $race, "base_profit" => sprintf("%.2f", $baseProfit), "mode" => Promotion::mode(), "list" => $list]);
     }
 
     /**
@@ -159,6 +168,7 @@ class Promote extends User
             "my_price" => sprintf("%.2f", $quote['mine']),
             "profit" => sprintf("%.2f", $profit),
             "rate" => $quote['guest'] > 0 ? round($profit / $quote['guest'] * 100, 1) : 0,
+            "ratio" => $quote['ratio'],
         ];
     }
 
@@ -180,7 +190,13 @@ class Promote extends User
             }
         }
 
-        if ((float)$rebate > 0) {
+        $ratio = null;
+        if (Promotion::mode() === Promotion::MODE_RATIO) {
+            //与 Order::trade() 同一套：按比例算，分站/商户的单从他们那份里扣，主站的单不超过毛利（这里用本地成本价估算）
+            $ratio = Promotion::ratioFor($commodity);
+            $cost = (float)$rebate > 0 ? "0" : $this->order->getCost($commodity, 1, $race, $sku);
+            [$profit] = Promotion::split(Promotion::commission($guest, $ratio), $guest, $rebate, $cost);
+        } elseif ((float)$rebate > 0) {
             $custom && $mine = $custom->markup($mine);
             $divide = (new Decimal($guest))->sub($mine)->getAmount();
             $profit = (float)$rebate > (float)$divide ? $divide : "0";
@@ -192,12 +208,20 @@ class Promote extends User
             $profit = "0";
         }
 
-        return ["guest" => (float)$guest, "mine" => (float)$mine, "profit" => (float)$profit];
+        //按比例时没有「拿货价」：给旧主题留一个 游客价 − 收益，表格上的加减关系照样成立
+        $ratio !== null && $mine = (new Decimal($guest))->sub($profit)->getAmount();
+
+        return [
+            "guest" => (float)$guest,
+            "mine" => (float)$mine,
+            "profit" => (float)$profit,
+            "ratio" => $ratio === null ? null : Promotion::display($ratio),
+        ];
     }
 
     private function assertEnabled(): void
     {
-        if (!\App\Util\Promotion::enabled()) {
+        if (!Promotion::enabled()) {
             throw new JSONException("推广功能已关闭");
         }
     }

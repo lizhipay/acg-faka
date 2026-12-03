@@ -93,12 +93,15 @@ class Master extends User
 
         //分类加价规则（#975）：0 = 沿用全店默认；只作用于直接归属这个分类、且没单独设置加价的商品
         $fields = ['name', 'status'];
-        if (array_key_exists('premium', $map)) {
+        if (array_key_exists('premium', $map) || array_key_exists('premium_mode', $map)) {
             \App\Util\Schema::ensureSubstationPremiumRules();
-            $map['premium'] = $this->premiumPercent($map['premium']);
+            [$map['premium'], $map['premium_exempt']] = $this->premiumChoice($map['premium_mode'] ?? null, $this->premiumPercent($map['premium'] ?? 0));
             $map['rounding'] = $this->premiumRounding($map['rounding'] ?? UserCommodity::ROUNDING_NONE);
             $fields[] = 'premium';
             $fields[] = 'rounding';
+            if (self::exemptReady('user_category')) {
+                $fields[] = 'premium_exempt';
+            }
         }
 
         $save = new Save(UserCategory::class);
@@ -253,11 +256,21 @@ class Master extends User
             }
         }
 
+        $fields = ['name', 'description', 'premium', 'status', 'rounding'];
+        if (array_key_exists('premium', $map) || array_key_exists('premium_mode', $map)) {
+            \App\Util\Schema::ensureSubstationPremiumRules();
+            $premium = isset($map['premium']) && $map['premium'] !== '' ? (float)$map['premium'] : 0;
+            [$map['premium'], $map['premium_exempt']] = $this->premiumChoice($map['premium_mode'] ?? null, $premium);
+            if (self::exemptReady('user_commodity')) {
+                $fields[] = 'premium_exempt';
+            }
+        }
+
         $save = new Save(UserCommodity::class);
         $save->setId($id);
         //description 走的是普通 post()，WAF 已经用 HTMLPurifier 过滤过一遍，
         //分站主是普通用户不是管理员，这里刻意不像后台那样取 unsafePost 原文(#805)
-        $save->setMap($map, ['name', 'description', 'premium', 'status', 'rounding']);
+        $save->setMap($map, $fields);
         if ($id == 0) {
             //白名单会把 user_id/commodity_id 一起滤掉，新建记录必须强制写入，否则 NOT NULL 列让 INSERT 直接报错(#922)
             $save->addForceMap("user_id", $userId);
@@ -347,6 +360,11 @@ class Master extends User
         $categoryId = (int)($_POST['category_id'] ?? 0);
         $premium = $this->premiumPercent($_POST['premium'] ?? 0);
         $rounding = $this->premiumRounding($_POST['rounding'] ?? UserCommodity::ROUNDING_NONE);
+        //全店默认填 0 本来就是不加价；分类规则才需要分清「沿用全店」和「不加价」（#1181）
+        $exempt = 0;
+        if ($categoryId !== 0) {
+            [$premium, $exempt] = $this->premiumChoice($_POST['premium_mode'] ?? null, $premium);
+        }
         //旧版页面不带 override：保持原来「范围内的商品统一改成这个加价」的效果
         $override = !array_key_exists('override', $_POST) || (string)$_POST['override'] === '1';
         $userId = $this->getUser()->id;
@@ -361,14 +379,14 @@ class Master extends User
 
         //#975 以前是给「当下已有」的每件商品写一条加价，之后新上架的商品不加价；现在存成规则：
         //不选分类 = 全店默认，选了分类 = 分类规则，新商品自动套用。覆盖 = 清掉范围内商品各自的加价，让规则统一生效
-        DB::transaction(function () use ($business, $categoryId, $premium, $rounding, $override, $userId): void {
+        DB::transaction(function () use ($business, $categoryId, $premium, $rounding, $exempt, $override, $userId): void {
             if ($categoryId === 0) {
                 $business->premium = $premium;
                 $business->premium_rounding = $rounding;
                 $business->save();
                 if ($override) {
-                    UserCommodity::query()->where("user_id", $userId)->where("premium", ">", 0)->update(['premium' => 0, 'rounding' => 0]);
-                    UserCategory::query()->where("user_id", $userId)->where("premium", ">", 0)->update(['premium' => 0, 'rounding' => 0]);
+                    self::clearPremium(UserCommodity::query()->where("user_id", $userId), 'user_commodity');
+                    self::clearPremium(UserCategory::query()->where("user_id", $userId), 'user_category');
                 }
                 return;
             }
@@ -382,15 +400,19 @@ class Master extends User
                 $userCategory->status = 1;
             }
             $userCategory->premium = $premium;
-            $userCategory->rounding = $rounding;
+            $userCategory->rounding = $exempt ? UserCommodity::ROUNDING_NONE : $rounding;
+            if (self::exemptReady('user_category')) {
+                $userCategory->premium_exempt = $exempt;
+            }
             $userCategory->save();
 
             if ($override) {
-                UserCommodity::query()
-                    ->where("user_id", $userId)
-                    ->where("premium", ">", 0)
-                    ->whereIn("commodity_id", \App\Model\Commodity::query()->where("owner", 0)->where("category_id", $categoryId)->pluck("id")->all())
-                    ->update(['premium' => 0, 'rounding' => 0]);
+                self::clearPremium(
+                    UserCommodity::query()
+                        ->where("user_id", $userId)
+                        ->whereIn("commodity_id", \App\Model\Commodity::query()->where("owner", 0)->where("category_id", $categoryId)->pluck("id")->all()),
+                    'user_commodity'
+                );
             }
         });
 
@@ -409,6 +431,47 @@ class Master extends User
             'premium' => (int)($business?->premium ?? 0),
             'rounding' => (int)($business?->premium_rounding ?? 0),
         ]);
+    }
+
+    /**
+     * 加价方式（#1181）：0=跟随规则，1=不加价，2=自定义百分比。加价列无符号、0 已占作「跟随规则」，
+     * 「不加价」另存在 premium_exempt。旧页面不带 premium_mode：照旧按百分比，0 即跟随规则。
+     * @return array{0:int|float, 1:int} [加价百分比, 是否不加价]
+     * @throws JSONException
+     */
+    private function premiumChoice(mixed $mode, int|float $premium): array
+    {
+        if ($mode === null || $mode === '') {
+            return [$premium, 0];
+        }
+        return match (is_scalar($mode) ? (string)$mode : '') {
+            '0' => [0, 0],
+            '1' => [0, 1],
+            '2' => $premium > 0 ? [$premium, 0] : throw new JSONException("请填写大于 0 的加价百分比"),
+            default => throw new JSONException("加价方式不正确"),
+        };
+    }
+
+    /** 补列失败（数据库账号没有 ALTER 权限）时别把 premium_exempt 写进 SQL，否则连改名、改状态都存不了 */
+    private static function exemptReady(string $table): bool
+    {
+        static $ready = [];
+        try {
+            return $ready[$table] ??= DB::schema()->hasColumn($table, 'premium_exempt');
+        } catch (\Throwable) {
+            return false;
+        }
+    }
+
+    /** 「统一覆盖」：清掉范围内单独设置的加价，含「不加价」 */
+    private static function clearPremium(\Illuminate\Database\Eloquent\Builder $query, string $table): void
+    {
+        if (self::exemptReady($table)) {
+            $query->where(fn($q) => $q->where("premium", ">", 0)->orWhere("premium_exempt", 1))
+                ->update(['premium' => 0, 'rounding' => 0, 'premium_exempt' => 0]);
+            return;
+        }
+        $query->where("premium", ">", 0)->update(['premium' => 0, 'rounding' => 0]);
     }
 
     /** @throws JSONException */

@@ -53,11 +53,16 @@ try {
         $_GET['cid'] = $_cat[1];
     }
 
-    $routePath = (string)($_GET['s'] ?? '');
-    $routePath = implode("/", array_filter(
-        array_map(static fn($seg): string => trim((string)$seg), explode("/", $routePath)),
-        static fn(string $seg): bool => $seg !== ''
-    ));
+    $routeSegments = explode("/", (string)($_GET['s'] ?? ''));
+    // Only the canonical spelling is routable. Silently trimming " callback" into "callback" let
+    // whitespace variants slip past path-based guards in front of PHP (nginx/WAF rules) while still
+    // dispatching to the same action, so a segment with surrounding whitespace is a 404 instead.
+    foreach ($routeSegments as $seg) {
+        if ($seg !== trim($seg)) {
+            throw new NotFoundException("404 Not Found");
+        }
+    }
+    $routePath = implode("/", array_filter($routeSegments, static fn(string $seg): bool => $seg !== ''));
     // A backslash is a PHP namespace separator once the segments are joined into a controller
     // class below ("Admin\Authentication/login" dispatches to App\Controller\Admin\Authentication),
     // but every "/"-based route check (AdminEntrance, plugins, interceptors) sees a different first
@@ -221,6 +226,11 @@ try {
     } elseif ($e instanceof \Kernel\Exception\ViewException) {
         header("Content-type: text/html; charset=utf-8");
         exit(feedback($e->getFile() . "<br>" . $e->getMessage(), 500));
+    } elseif ($e instanceof \Illuminate\Database\QueryException) {
+        //QueryException 的消息里带着整条 SQL 和全部绑定值（联系方式、查单密码、IP……），会原样落进错误日志。
+        //只留驱动给的错误原因（SQLSTATE + 哪一列出错）和带 ? 占位的 SQL：看得出是哪张表，又不带用户数据。
+        $reason = $e->getPrevious() ? $e->getPrevious()->getMessage() : "SQLSTATE[" . $e->getCode() . "]";
+        exit(feedback($e->getFile() . ":" . $e->getLine() . "<br>" . $reason . " (SQL: " . $e->getSql() . ")", 500));
     } else {
         exit(feedback($e->getFile() . ":" . $e->getLine() . "<br>" . $e->getMessage(), 500));
     }

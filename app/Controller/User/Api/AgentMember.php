@@ -22,10 +22,23 @@ class AgentMember extends User
     private Query $query;
 
     /**
+     * 与页面同口径：看不到「我的下级」的会员，接口也不给用（含转账）
+     * @throws JSONException
+     */
+    private function assertVisible(): void
+    {
+        if (!\App\Util\Merchant::memberVisible($this->getUser())) {
+            throw new JSONException("推广功能已关闭");
+        }
+    }
+
+    /**
      * @return array
+     * @throws JSONException
      */
     public function data(): array
     {
+        $this->assertVisible();
         $map = $this->request->post();
         $get = new Get(\App\Model\User::class);
         $get->setOrderBy(...$this->query->getOrderBy($map, "id", "desc"));
@@ -48,6 +61,7 @@ class AgentMember extends User
      */
     public function transfer(): array
     {
+        $this->assertVisible();
         $rawTo = $this->request->post("id", Filter::NORMAL);
         $rawTo = is_scalar($rawTo) ? trim((string)$rawTo) : '';
         if (!preg_match('/^\d+$/', $rawTo)) {
