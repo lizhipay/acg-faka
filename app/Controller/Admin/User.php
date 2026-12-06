@@ -27,12 +27,12 @@ class User extends Manage
         $totalCoin = \App\Model\User::query()->sum("total_coin");
 
         return $this->render("会员管理", "User/User.html", [
-            "userCount" => $userCount,
-            "businessCount" => $businessCount,
-            "balance" => $balance,
-            "recharge" => $recharge,
-            "coin" => $coin,
-            "totalCoin" => $totalCoin
+            "userCount" => number_format((int)$userCount),
+            "businessCount" => number_format((int)$businessCount),
+            "balance" => \App\Util\Currency::symbol() . number_format((float)$balance, 2),
+            "recharge" => number_format((float)$recharge, 2),
+            "coin" => \App\Util\Currency::symbol() . number_format((float)$coin, 2),
+            "totalCoin" => number_format((float)$totalCoin, 2)
         ]);
     }
 
@@ -50,7 +50,9 @@ class User extends Manage
      */
     public function businessLevel(): string
     {
-        return $this->render("商户等级", "User/BusinessLevel.html");
+        return $this->render("商户等级", "User/BusinessLevel.html", [
+            "feeVisible" => \App\Model\Config::cached('business_fee_hidden') !== '1',
+        ]);
     }
 
     /**

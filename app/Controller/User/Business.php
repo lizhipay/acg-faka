@@ -5,13 +5,14 @@ namespace App\Controller\User;
 
 
 use App\Controller\Base\View\User;
+use App\Interceptor\StoreState;
 use App\Interceptor\UserSession;
 use App\Interceptor\Waf;
 use App\Model\BusinessLevel;
 use App\Model\Config;
 use Kernel\Annotation\Interceptor;
 
-#[Interceptor([Waf::class, UserSession::class])]
+#[Interceptor([Waf::class, UserSession::class, StoreState::class])]
 class Business extends User
 {
     /**

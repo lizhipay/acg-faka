@@ -5,12 +5,14 @@ namespace App\Controller\User\Api;
 
 
 use App\Controller\Base\API\User;
+use App\Interceptor\StoreState;
 use App\Interceptor\UserSession;
 use App\Interceptor\Waf;
 use App\Model\Bill;
 use App\Model\BusinessLevel;
 use App\Model\Config;
 use App\Util\Date;
+use App\Util\ServiceLink;
 use App\Util\Validation;
 use Illuminate\Database\Capsule\Manager as DB;
 use Kernel\Annotation\Interceptor;
@@ -19,7 +21,7 @@ use Kernel\Exception\JSONException;
 use Kernel\Exception\RuntimeException;
 use Kernel\Waf\Filter;
 
-#[Interceptor([Waf::class, UserSession::class], Interceptor::TYPE_API)]
+#[Interceptor([Waf::class, UserSession::class, StoreState::class], Interceptor::TYPE_API)]
 class Business extends User
 {
 
@@ -30,27 +32,60 @@ class Business extends User
     public function purchase(): array
     {
         $levelId = (int)$_POST['levelId'];
-        if ($levelId == 0) {
+        if ($levelId <= 0) {
             throw new JSONException("请选择要购买的等级");
         }
 
-        $level = BusinessLevel::query()->find($levelId);
+        // 用余额开通商户等级同属资金操作：开启了资金二次验证的会员需先过 TOTP（窗口内免重复）。
+        \App\Util\FundGuard::assert($this->getUser());
 
-        if (!$level) {
-            throw new JSONException("该等级不存在");
-        }
+        $userId = (int)$this->getUser()->id;
+        DB::transaction(function () use ($levelId, $userId) {
+            $observedUser = \App\Model\User::query()
+                ->select(['id', 'business_level'])
+                ->find($userId);
+            if (!$observedUser) {
+                throw new JSONException("用户不存在");
+            }
+            $currentLevelId = (int)$observedUser->business_level;
 
-        $user = $this->getUser();
-        $businessLevel = $user->businessLevel;
-        if ($businessLevel) {
-            //判断当前等级是否
-            if ($businessLevel->id == $level->id || $businessLevel->price >= $level->price) {
+            // Updating business_level touches both its old and new secondary
+            // index entries. Lock both level rows in ascending order before
+            // the user, matching BusinessLevel::del() on either side.
+            $levelIds = array_values(array_unique(array_filter(
+                [$currentLevelId, $levelId],
+                static fn(int $id): bool => $id > 0
+            )));
+            sort($levelIds, SORT_NUMERIC);
+            $lockedLevels = BusinessLevel::query()
+                ->whereIn('id', $levelIds)
+                ->orderBy('id')
+                ->lockForUpdate()
+                ->get()
+                ->keyBy('id');
+            $level = $lockedLevels->get($levelId);
+            if (!$level) {
+                throw new JSONException("该等级不存在");
+            }
+
+            $user = \App\Model\User::query()->lockForUpdate()->find($userId);
+            if (!$user) {
+                throw new JSONException("用户不存在");
+            }
+            if ((int)$user->business_level !== $currentLevelId) {
+                throw new JSONException("您的商户等级已发生变化，请刷新后重试");
+            }
+            if ($currentLevelId === (int)$level->id) {
                 throw new JSONException("不能购买已有等级或比自己更低的等级");
             }
-        }
 
-        //开始扣费
-        DB::transaction(function () use ($level, $user) {
+            $businessLevel = $currentLevelId > 0
+                ? $lockedLevels->get($currentLevelId)
+                : null;
+            if ($businessLevel && $businessLevel->price >= $level->price) {
+                throw new JSONException("不能购买已有等级或比自己更低的等级");
+            }
+
             //扣费
             Bill::create($user, $level->price, Bill::TYPE_SUB, "购买商户等级", 0);
             $user->business_level = $level->id;
@@ -136,8 +171,13 @@ class Business extends User
         $business->shop_name = $_POST['shop_name'];
         $business->title = $_POST['title'];
         $business->notice = $post['notice'];
-        $business->service_qq = $_POST['service_qq'];
-        $business->service_url = $_POST['service_url'];
+        //没这两栏的模板不会提交它们，缺键时保持原值，别把别的模板里填好的客服清空
+        if (array_key_exists('service_qq', $_POST)) {
+            $business->service_qq = ServiceLink::qq((string)$request->unsafePost('service_qq'));
+        }
+        if (array_key_exists('service_url', $_POST)) {
+            $business->service_url = ServiceLink::normalize((string)$request->unsafePost('service_url'));
+        }
         $business->master_display = (int)$_POST['master_display'];
 
         $business->save();

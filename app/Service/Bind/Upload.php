@@ -14,44 +14,85 @@ class Upload implements \App\Service\Upload
      * @param string $path
      * @param string $type
      * @param int|null $userId
-     * @return void
+     * @return string|null 撞全局唯一键(hash)时返回可复用的已有文件路径
      */
-    public function add(string $path, string $type, ?int $userId = null): void
+    public function add(string $path, string $type, ?int $userId = null): ?string
     {
         if (!is_file(BASE_PATH . $path)) {
-            return;
+            return null;
         }
+        $hash = md5_file(BASE_PATH . $path);
         $upload = new \App\Model\Upload();
-        $upload->hash = md5_file(BASE_PATH . $path);
+        $upload->hash = $hash;
         $upload->type = $type;
         $upload->path = $path;
         $upload->create_time = Date::current();
         $userId && ($upload->user_id = $userId);
-        $upload->save();
+
+        try {
+            $upload->save();
+        } catch (\Throwable $e) {
+            //唯一索引 `hash` 是全局的，去重却按用户隔离：别的账号(或管理员)传过同一张图时必撞 1062。
+            //这属于可预期冲突，不能让它冒成 500——前端只会显示一句“网络错误”(#头像上传)。
+            if (!self::isDuplicateHash($e)) {
+                throw $e;
+            }
+            $exists = \App\Model\Upload::query()->where("hash", $hash)->first()?->path;
+            //已有记录指向的文件还在，才值得复用；文件已被清掉时保留本次的副本(仅不入库)
+            return ($exists && $exists !== $path && is_file(BASE_PATH . $exists)) ? $exists : null;
+        }
+
+        return null;
+    }
+
+    /**
+     * 是否为 hash 唯一键冲突(SQLSTATE 23000 / 1062)，其余异常一律放行上抛
+     * @param \Throwable $e
+     * @return bool
+     */
+    private static function isDuplicateHash(\Throwable $e): bool
+    {
+        return $e instanceof \Illuminate\Database\QueryException
+            && (string)$e->getCode() === "23000"
+            && str_contains($e->getMessage(), "1062");
     }
 
 
     /**
      * @param string $hash
+     * @param int|null $userId 指定后仅在该用户自己的上传记录内去重(null=全局,保持旧行为)
      * @return string|null
      */
-    public function get(string $hash): ?string
+    public function get(string $hash, ?int $userId = null): ?string
     {
-        return (\App\Model\Upload::query()->where("hash", $hash)->first())?->path;
+        $query = \App\Model\Upload::query()->where("hash", $hash);
+        if ($userId !== null) {
+            $query->where("user_id", $userId);
+        }
+        return $query->first()?->path;
     }
 
     /**
      * @param string $path
      * @return void
      */
-    public function remove(string $path): void
+    public function remove(string $path, ?int $userId = null): void
     {
         if (!is_file(BASE_PATH . $path)) {
             return;
         }
 
         $hash = md5_file(BASE_PATH . $path);
-        \App\Model\Upload::query()->where("hash", $hash)->delete(); //删除数据库
+        $query = \App\Model\Upload::query()->where("hash", $hash);
+        if ($userId !== null) {
+            //按归属删除：全局去重(add())可能把 $path 换成他人/管理员的文件，若不校验归属，
+            //传一张同内容的图再触发缩略失败就能删掉别人的文件。只有确属本人的记录才允许删。
+            $query->where("user_id", $userId);
+            if (!$query->exists()) {
+                return; //不是自己的记录：既不删库、也不碰磁盘文件
+            }
+        }
+        $query->delete(); //删除数据库
         File::remove(BASE_PATH . $path);
     }
 
@@ -129,11 +170,17 @@ class Upload implements \App\Service\Upload
 
         //最后一个值必定是后缀
         $fix = $exp[count($exp) - 1];
-        if (!in_array(strtolower($fix), $type)) return '不支持该后缀的文件:' . $type;
+        if (!in_array(strtolower($fix), $type)) return '不支持的文件后缀「' . $fix . '」，仅支持：' . implode('、', $type);
 
         //文件大小限制
         $upload_size = $upload['size'] / 1024;
         if ($upload_size > $size) return '文件太大';
+
+        //内容必须与后缀相符（#1136）：只校验后缀的话，任意内容改个名就能借站点域名公开分发。
+        //落盘后缀统一小写，不再沿用客户端的大小写
+        $fix = strtolower($fix);
+        $contentError = \App\Util\UploadGuard::contentError((string)$upload['tmp_name'], $fix);
+        if ($contentError !== null) return $contentError;
 
         return array('tmp' => $upload['tmp_name'], 'size' => $upload_size, 'name' => $upload['name'], 'fix' => $fix);
     }
@@ -145,7 +192,9 @@ class Upload implements \App\Service\Upload
         if (!is_dir($dir)) {
             mkdir($dir, 0777, true);
         }
-        $names = date("YmdHis") . mt_rand(1000000, 9999999) . '.' . $array['fix'];
+        //随机文件名(CSPRNG)。旧实现是明文时间戳+mt_rand(7位)，上传时刻可推、搜索空间仅 900 万且非密码学随机，
+        //公开可读的上传物(头像/封面/凭证)因此可被按时间枚举。与工单上传一致改用 random_bytes。
+        $names = bin2hex(random_bytes(16)) . '.' . $array['fix'];
         if ($file_name != '') {
             $uniqueName = $dir . '/' . $file_name;
         } else {

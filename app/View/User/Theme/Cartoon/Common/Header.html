@@ -1,16 +1,20 @@
 <!DOCTYPE html>
-<html>
+<html lang="#{lang_code()}" data-theme="light">
 <head>
     <meta charset="utf-8">
     <title>#{$title} - #{$config.title}</title>
-    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
 
     <link href="#{$favicon}" rel="icon">
 
     #{css(
     [
     "/assets/common/css/_.css",
-    "/assets/user/css/_user.css"
+    "/assets/user/css/_user.css",
+    "/assets/static/codemirror/lib/codemirror.css",
+    "/assets/common/css/_material.css",
+    "/assets/common/fonts/material-icons.css",
+    "/assets/user/css/_glass.css"
     ],
     [
     "/assets/common/css/font.min.css",
@@ -20,63 +24,290 @@
     "/assets/common/js/table/bootstrap-table.css",
     "/assets/common/js/layer/theme/default/layer.css",
     "/assets/common/css/component.css",
-    "/assets/user/css/global_2.css"
+    "/assets/user/css/global_2.css",
+    "/assets/static/codemirror/lib/codemirror.css",
+    "/assets/common/css/md-tokens.css",
+    "/assets/common/css/md-components.css",
+    "/assets/common/fonts/material-icons.css",
+    "/assets/user/css/glass.css"
     ])}
 
     #{js("/assets/common/js/ready.js")}
+    #{index_var()}
+    <script>(function(){try{var t=localStorage.getItem('uc-theme')||'auto';var d=t==='dark'||(t==='auto'&&window.matchMedia&&window.matchMedia('(prefers-color-scheme:dark)').matches);document.documentElement.setAttribute('data-theme',d?'dark':'light');}catch(e){document.documentElement.setAttribute('data-theme','light');}})();</script>
+
+    <!-- 顶栏自适应收合：内容放不下时（例如英文标签更长）收进汉堡抽屉，任何宽度通用，不再溢出 -->
+    <style id="uc-nav-compact">
+        html.uc-force-compact .uc-nav__list,
+        html.uc-force-compact .uc-nav__right .uc-nav__link{display:none!important}
+        html.uc-force-compact .uc-burger{display:inline-flex!important}
+        html.uc-force-compact .uc-nav__right{margin-left:auto}
+        html.uc-force-compact .uc-drawer{display:block!important;position:fixed;top:0;left:0;bottom:0;z-index:1000;width:82%;max-width:320px;padding:20px 16px;overflow-y:auto;background:var(--glass-bg-strong);-webkit-backdrop-filter:var(--glass-filter-strong);backdrop-filter:var(--glass-filter-strong);border-right:1px solid var(--glass-border);transform:translateX(-104%);transition:transform .28s cubic-bezier(.4,0,.2,1)}
+        html.uc-force-compact body.uc-drawer-open .uc-drawer{transform:translateX(0)}
+        html.uc-force-compact .uc-drawer__shade{display:block!important;position:fixed;inset:0;z-index:999;background:rgba(20,22,30,.32);opacity:0;visibility:hidden;transition:opacity .28s ease,visibility .28s}
+        html.uc-force-compact body.uc-drawer-open .uc-drawer__shade{opacity:1;visibility:visible}
+        html.uc-force-compact .uc-drawer__group{margin-bottom:12px}
+        html.uc-force-compact .uc-drawer__gtitle{font-size:11.5px;font-weight:700;letter-spacing:.5px;color:var(--uc-ink-dis);text-transform:uppercase;padding:8px 12px 4px}
+        html.uc-force-compact .uc-drawer__link{display:flex;align-items:center;gap:12px;padding:11px 12px;border-radius:12px;font-size:14.5px;font-weight:500;color:var(--uc-ink);text-decoration:none}
+        html.uc-force-compact .uc-drawer__link .material-icons-outlined{font-size:21px;color:var(--uc-ink-dis)}
+        html.uc-force-compact .uc-drawer__link.active{background:rgba(var(--md-primary-rgb),.14);color:var(--uc-primary-deep)}
+        html.uc-force-compact .uc-drawer__link.active .material-icons-outlined{color:var(--uc-primary-deep)}
+    </style>
 
     <!--start::HOOK-->
     #{hook(\App\Consts\Hook::USER_VIEW_HEADER)}
     <!--end::HOOK-->
 </head>
-<body style="background: url('#{$config.background_url}') fixed no-repeat;background-size: cover;">
+<body class="uc-body" style="background: url('#{$config.background_url}') fixed no-repeat;background-size: cover;">
 <div class="net-loading" style="display: none;">
     <div class="loading-view">
         <div class="loading-image"></div>
     </div>
 </div>
-<div style="background: rgba(255,255,255,0.5);overflow:auto;height:100vh;" class="bg-content">
-    <div class="fly-header">
-        <div class="layui-container">
-            <a class="fly-logo">
-                <span class="user-logo"><img src="#{$favicon}"></span>
-                <span class="user-logo-title">#{$config.shop_name}</span>
+<div class="bg-content uc-bg">
+
+    <!-- ===== 顶部悬浮二级导航 ===== -->
+    <div class="uc-nav-wrap">
+        <nav class="uc-nav">
+            <a class="uc-brand" href="/user/dashboard/index">
+                <img class="uc-brand__logo" src="#{$favicon}">
+                <span class="uc-brand__name">#{$config.shop_name}</span>
             </a>
-            <a class="fly-mobile-shop-link" target="_blank" href="/">去购物</a>
-            <ul class="layui-nav fly-nav layui-hide-xs">
-                <li class="layui-nav-item">
-                    <a href="/user/personal/purchaseRecord"><i class="iconfont icon-jiaoliu"></i>我的订单</a>
-                </li>
-                <li class="layui-nav-item">
-                    <a href="/" target="_blank"><i class="iconfont icon-shichang"></i>购买商品</a>
-                </li>
-            </ul>
 
-            <ul class="layui-nav fly-nav-user">
-                <!-- 登入后的状态 -->
-                <li class="layui-nav-item">
-                    <div class="fly-nav-avatar" href="javascript:;">
-                    <span class="user-level"><img src="#{$user.group.icon}"
-                                                  style="transform: scale(.8,.8);margin-left: 0;">#{$user.username}</span>
-                        <span class="user-username"><img src="#{$user.avatar}" class="user-avatar"></span>
+            <ul class="uc-nav__list">
+                <li>
+                    <a class="uc-nav__item" href="/user/dashboard/index" data-match="/user/dashboard/index">
+                        <span class="material-icons-outlined">space_dashboard</span>#{t("我的主页")}
+                    </a>
+                </li>
 
+                #{if $config.business_state != '0'}
+                <li class="uc-has-sub">
+                    <a class="uc-nav__item" href="javascript:;">
+                        <span class="material-icons-outlined">storefront</span>#{t("店铺")}
+                        <span class="material-icons-outlined uc-caret">expand_more</span>
+                    </a>
+                    <div class="uc-submenu">
+                        <a class="uc-subitem" href="/user/business/index" data-match="/user/business/index">
+                            <span class="material-icons-outlined">store</span>#{t("我的店铺")}
+                            #{if $user.businessLevel}<span class="uc-subitem__badge">#{lang($user.businessLevel.name)}</span>#{/if}
+                        </a>
+                        #{if $user.businessLevel and $user.businessLevel.supplier == 1}
+                        <a class="uc-subitem" href="/user/category/index" data-match="/user/category/index">
+                            <span class="material-icons-outlined">category</span>#{t("商品分类")}
+                        </a>
+                        <a class="uc-subitem" href="/user/commodity/index" data-match="/user/commodity/index">
+                            <span class="material-icons-outlined">inventory_2</span>#{t("我的商品")}
+                        </a>
+                        <a class="uc-subitem" href="/user/card/index" data-match="/user/card/index">
+                            <span class="material-icons-outlined">vpn_key</span>#{t("卡密管理")}
+                        </a>
+                        <a class="uc-subitem" href="/user/coupon/index" data-match="/user/coupon/index">
+                            <span class="material-icons-outlined">local_offer</span>#{t("代卷管理")}
+                        </a>
+                        <a class="uc-subitem" href="/user/order/index" data-match="/user/order/index">
+                            <span class="material-icons-outlined">receipt_long</span>#{t("商品订单")}
+                        </a>
+                        #{/if}
                     </div>
-                    <dl class="layui-nav-child">
-                        <dd><a href="/user/security/personal" style="text-align: center;"><i class="layui-icon"
-                                                                                             style="font-size: 18px;">&#xe66f;</i>个人资料</a>
-                        </dd>
-                        <dd><a href="/user/security/password" style="text-align: center;"><i class="layui-icon"
-                                                                                             style="font-size: 18px;">&#xe673;</i>修改密码</a>
-                            <hr style="margin: 5px 0;">
-                        <dd><a href="javascript:void(0);" class="logout" style="text-align: center;"><i
-                                        class="layui-icon"
-                                        style="font-size: 18px;">&#xe682;</i>安全注销</a>
-                        </dd>
-                    </dl>
                 </li>
+                #{/if}
+
+                <li class="uc-has-sub">
+                    <a class="uc-nav__item" href="javascript:;">
+                        <span class="material-icons-outlined">account_balance_wallet</span>#{t("财务")}
+                        <span class="material-icons-outlined uc-caret">expand_more</span>
+                    </a>
+                    <div class="uc-submenu">
+                        <a class="uc-subitem" href="/user/recharge/index" data-match="/user/recharge/index">
+                            <span class="material-icons-outlined">add_card</span>#{t("充值中心")}
+                        </a>
+                        <a class="uc-subitem" href="/user/cash/index" data-match="/user/cash/index">
+                            <span class="material-icons-outlined">paid</span>#{t("硬币兑现")}
+                        </a>
+                        <a class="uc-subitem" href="/user/personal/purchaseRecord" data-match="/user/personal/purchaseRecord">
+                            <span class="material-icons-outlined">shopping_bag</span>#{t("购买记录")}
+                        </a>
+                        <a class="uc-subitem" href="/user/bill/index" data-match="/user/bill/index">
+                            <span class="material-icons-outlined">description</span>#{t("我的账单")}
+                        </a>
+                    </div>
+                </li>
+
+                #{if $config.promote_state != '0' or $user.businessLevel}
+                <li class="uc-has-sub">
+                    <a class="uc-nav__item" href="javascript:;">
+                        <span class="material-icons-outlined">campaign</span>#{t("推广")}
+                        <span class="material-icons-outlined uc-caret">expand_more</span>
+                    </a>
+                    <div class="uc-submenu">
+                        #{if $config.promote_state != '0'}
+                        <a class="uc-subitem" href="/user/agent/promote" data-match="/user/agent/promote">
+                            <span class="material-icons-outlined">share</span>#{t("推广中心")}
+                        </a>
+                        #{/if}
+                        <a class="uc-subitem" href="/user/agent/member" data-match="/user/agent/member">
+                            <span class="material-icons-outlined">groups</span>#{t("我的下级")}
+                        </a>
+                    </div>
+                </li>
+                #{/if}
+
+                <!--start::HOOK-->
+                #{hook(\App\Consts\Hook::USER_VIEW_MENU)}
+                <!--end::HOOK-->
             </ul>
-        </div>
+
+            <div class="uc-nav__right">
+                <a class="uc-nav__link" href="/" target="_blank">
+                    <span class="material-icons-outlined">shopping_cart</span>#{t("购买商品")}
+                </a>
+                <a class="uc-nav__link uc-ticket-nav-link" href="/user/ticket/index" data-match="/user/ticket">
+                    <span class="material-icons-outlined">support_agent</span>#{t("我的工单")}
+                    <span class="uc-ticket-nav-badge is-empty" aria-label="#{t('未读工单消息')}">0</span>
+                </a>
+                <div class="uc-message-center">
+                    <button class="uc-message-btn" type="button" title="#{t('消息通知')}" aria-label="#{t('没有未读消息')}" aria-expanded="false" aria-controls="uc-message-dropdown">
+                        <span class="material-icons-outlined uc-message-btn__icon">notifications_none</span>
+                        <span class="uc-message-badge is-empty" aria-hidden="true">0</span>
+                    </button>
+                    <div class="uc-message-dropdown" id="uc-message-dropdown" role="dialog" aria-label="#{t('最近消息')}">
+                        <div class="uc-message-dropdown__head">
+                            <span><span class="material-icons-outlined">notifications_active</span>#{t("消息通知")}</span>
+                            <em class="uc-message-dropdown__count">#{t("暂无未读")}</em>
+                        </div>
+                        <div class="uc-message-recent" aria-live="polite">
+                            <div class="uc-message-recent__loading"><i></i><i></i><i></i></div>
+                        </div>
+                        <a class="uc-message-dropdown__all" href="/user/message/index" data-match="/user/message">
+                            <span>#{t("查看全部消息")}</span><span class="material-icons-outlined">arrow_forward</span>
+                        </a>
+                    </div>
+                </div>
+                <button class="uc-theme-btn" type="button" title="#{t('主题模式')}"><span class="material-icons-outlined uc-theme-ico">brightness_auto</span></button>
+                <div class="uc-user">
+                    <button class="uc-user__btn" type="button">
+                        <span class="uc-user__lv"><img src="#{$user.group.icon}">#{$user.username}</span>
+                        <img class="uc-user__avatar" src="#{$user.avatar}">
+                    </button>
+                    <div class="uc-submenu">
+                        <a class="uc-subitem" href="/user/security/personal">
+                            <span class="material-icons-outlined">badge</span>#{t("个人资料")}
+                        </a>
+                        <a class="uc-subitem" href="/user/security/password">
+                            <span class="material-icons-outlined">password</span>#{t("修改密码")}
+                        </a>
+                        <div class="uc-submenu__sep"></div>
+                        <div class="uc-subitem uc-lang-parent" tabindex="0" role="button" aria-haspopup="true" aria-expanded="false">
+                            <span class="material-icons-outlined">translate</span>#{t("语言")}
+                            <span class="material-icons-outlined uc-lang-caret">chevron_right</span>
+                            <div class="uc-submenu uc-lang-child">
+                                #{foreach $langs as $l}
+                                    <a class="uc-subitem" href="javascript:;" data-lang-value="#{$l.code}">#{$l.name}</a>
+                                #{/foreach}
+                            </div>
+                        </div>
+                        <div class="uc-submenu__sep"></div>
+                        <a class="uc-subitem logout" href="javascript:void(0);">
+                            <span class="material-icons-outlined">logout</span>#{t("安全注销")}
+                        </a>
+                    </div>
+                </div>
+            </div>
+
+            <button class="uc-burger" type="button" aria-label="menu">
+                <span class="material-icons-outlined">menu</span>
+            </button>
+        </nav>
     </div>
 
+    <!-- ===== 移动抽屉(镜像顶部菜单) ===== -->
+    <div class="uc-drawer">
+        <a class="uc-brand" href="/user/dashboard/index" style="padding:4px 8px 16px;">
+            <img class="uc-brand__logo" src="#{$favicon}">
+            <span class="uc-brand__name" style="display:inline">#{$config.shop_name}</span>
+        </a>
+        <div class="uc-drawer__group">
+            <a class="uc-drawer__link" href="/user/dashboard/index" data-match="/user/dashboard/index"><span class="material-icons-outlined">space_dashboard</span>#{t("我的主页")}</a>
+        </div>
+        #{if $config.business_state != '0'}
+        <div class="uc-drawer__group">
+            <div class="uc-drawer__gtitle">#{t("店铺")}</div>
+            <a class="uc-drawer__link" href="/user/business/index" data-match="/user/business/index"><span class="material-icons-outlined">store</span>#{t("我的店铺")}</a>
+            #{if $user.businessLevel and $user.businessLevel.supplier == 1}
+            <a class="uc-drawer__link" href="/user/category/index" data-match="/user/category/index"><span class="material-icons-outlined">category</span>#{t("商品分类")}</a>
+            <a class="uc-drawer__link" href="/user/commodity/index" data-match="/user/commodity/index"><span class="material-icons-outlined">inventory_2</span>#{t("我的商品")}</a>
+            <a class="uc-drawer__link" href="/user/card/index" data-match="/user/card/index"><span class="material-icons-outlined">vpn_key</span>#{t("卡密管理")}</a>
+            <a class="uc-drawer__link" href="/user/coupon/index" data-match="/user/coupon/index"><span class="material-icons-outlined">local_offer</span>#{t("代卷管理")}</a>
+            <a class="uc-drawer__link" href="/user/order/index" data-match="/user/order/index"><span class="material-icons-outlined">receipt_long</span>#{t("商品订单")}</a>
+            #{/if}
+        </div>
+        #{/if}
+        <div class="uc-drawer__group">
+            <div class="uc-drawer__gtitle">#{t("财务")}</div>
+            <a class="uc-drawer__link" href="/user/recharge/index" data-match="/user/recharge/index"><span class="material-icons-outlined">add_card</span>#{t("充值中心")}</a>
+            <a class="uc-drawer__link" href="/user/cash/index" data-match="/user/cash/index"><span class="material-icons-outlined">paid</span>#{t("硬币兑现")}</a>
+            <a class="uc-drawer__link" href="/user/personal/purchaseRecord" data-match="/user/personal/purchaseRecord"><span class="material-icons-outlined">shopping_bag</span>#{t("购买记录")}</a>
+            <a class="uc-drawer__link" href="/user/bill/index" data-match="/user/bill/index"><span class="material-icons-outlined">description</span>#{t("我的账单")}</a>
+        </div>
+        #{if $config.promote_state != '0' or $user.businessLevel}
+        <div class="uc-drawer__group">
+            <div class="uc-drawer__gtitle">#{t("推广")}</div>
+            #{if $config.promote_state != '0'}<a class="uc-drawer__link" href="/user/agent/promote" data-match="/user/agent/promote"><span class="material-icons-outlined">share</span>#{t("推广中心")}</a>#{/if}
+            <a class="uc-drawer__link" href="/user/agent/member" data-match="/user/agent/member"><span class="material-icons-outlined">groups</span>#{t("我的下级")}</a>
+        </div>
+        #{/if}
+        <div class="uc-drawer__group">
+            <a class="uc-drawer__link" href="/user/security/personal" data-match="/user/security/personal"><span class="material-icons-outlined">badge</span>#{t("个人资料")}</a>
+            <a class="uc-drawer__link" href="/user/security/password" data-match="/user/security/password"><span class="material-icons-outlined">password</span>#{t("修改密码")}</a>
+            <a class="uc-drawer__link" href="/" target="_blank"><span class="material-icons-outlined">shopping_cart</span>#{t("购买商品")}</a>
+            <a class="uc-drawer__link uc-ticket-nav-link" href="/user/ticket/index" data-match="/user/ticket"><span class="material-icons-outlined">support_agent</span>#{t("我的工单")}<span class="uc-ticket-nav-badge is-empty" aria-label="#{t('未读工单消息')}">0</span></a>
+            <a class="uc-drawer__link" href="/user/message/index" data-match="/user/message"><span class="material-icons-outlined">notifications</span>#{t("消息中心")}<span class="uc-message-drawer-badge is-empty" aria-label="#{t('未读消息')}">0</span></a>
+            <a class="uc-drawer__link logout" href="javascript:void(0);"><span class="material-icons-outlined">logout</span>#{t("安全注销")}</a>
+        </div>
+    </div>
+    <div class="uc-drawer__shade"></div>
+
+    <script>
+    (function () {
+        var html = document.documentElement;
+        var nav = document.querySelector('.uc-nav');
+        if (!nav) return;
+        var mqMobile = window.matchMedia ? window.matchMedia('(max-width: 992px)') : null;
+
+        function fit() {
+            // ≤992px 由主题原有的媒体查询接管，这里只管更宽屏幕下的“放不下就收起”
+            if (mqMobile && mqMobile.matches) {
+                if (html.classList.contains('uc-force-compact')) {
+                    html.classList.remove('uc-force-compact');
+                    document.body && document.body.classList.remove('uc-drawer-open');
+                }
+                return;
+            }
+            // 先还原成完整横向导航再量真实宽度；同一帧内完成，不会闪
+            html.classList.remove('uc-force-compact');
+            var overflow = nav.scrollWidth > nav.clientWidth + 2;
+            if (overflow) {
+                html.classList.add('uc-force-compact');
+            } else if (document.body) {
+                document.body.classList.remove('uc-drawer-open');
+            }
+        }
+
+        fit();
+        var timer;
+        window.addEventListener('resize', function () {
+            clearTimeout(timer);
+            timer = setTimeout(fit, 120);
+        });
+        window.addEventListener('load', fit);
+        if (document.fonts && document.fonts.ready && typeof document.fonts.ready.then === 'function') {
+            document.fonts.ready.then(fit).catch(function () {});
+        }
+        if (window.jQuery) {
+            jQuery(document).on('pjax:complete', function () { setTimeout(fit, 0); });
+        }
+    })();
+    </script>
 
     <div id="pjax-container">

@@ -77,6 +77,12 @@ interface App
     public function plugins(array $data): array;
 
     /**
+     * 应用商店里有已上架插件的作者名单，用于「按作者筛选」
+     * @return array
+     */
+    public function authors(): array;
+
+    /**
      * @param int $type
      * @param int $pluginId
      * @param int $payType
@@ -127,6 +133,12 @@ interface App
      * @return array
      */
     public function unbind(int $authId): array;
+
+    /**
+     * 一键授权至本机的计划：哪些授权能直接转到本机、哪些要手动选（#1144）
+     * @return array
+     */
+    public function rebindPlan(): array;
 
     /**
      * @param array $data
