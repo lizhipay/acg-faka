@@ -9,81 +9,118 @@
     <div class="post d-flex flex-column-fluid" id="kt_post">
         <!--begin::Container-->
         <div id="kt_content_container" class="container-fluid">
-            <!--begin::MCP Card-->
-            <div class="card mb-5 mb-xl-8" id="mcp-card" style="display:none;">
-                <div class="card-body p-0">
-                    <div class="mcp-hero">
-                        <div class="mcp-hero__icon"><i class="fa-duotone fa-regular fa-robot"></i></div>
-                        <div class="mcp-hero__text">
-                            <div class="mcp-hero__title">
-                                <span>#{t("MCP · AI 接入")}</span>
-                                <span class="mcp-status" id="mcp-status"><i class="mcp-status__dot"></i><em id="mcp-status-text"></em></span>
+            <!--Tab panels; devtabs.js inserts the tab row on top-->
+            <div class="dev-center" id="dev-center">
+                <div id="dev-panel-plugins" data-dvt-panel="plugins">
+                    <!--begin::Tables Widget 9-->
+                    <div class="card mb-5 mb-xl-8">
+                        <!--begin::Header-->
+                        <div class="card-header border-0">
+                            <div class="card-toolbar">
+                                <button type="button" class="btn btn-sm btn-light-primary me-3 developerCreatePlugin"><i class="fa-duotone fa-regular fa-layer-plus"></i> #{t("创建插件")}
+                                </button>
                             </div>
-                            <div class="mcp-hero__sub">#{t("让 Claude、Cursor 等 AI 工具安全调用你的开发者中心与本机插件：查询 · 创建 · 传包 · 定价 · 启停 · 配置 · 日志")}</div>
                         </div>
-                        <div class="mcp-hero__actions">
-                            <button type="button" class="mcp-switch d-none" id="mcp-toggle" role="switch" aria-checked="false" title="#{t('启用 / 停用')}"><span class="mcp-switch__knob"></span></button>
+                        <!--end::Header-->
+
+                        <div class="card-body py-3">
+                            <table id="dev-plugin-table"></table>
                         </div>
                     </div>
+                    <!--end::Tables Widget 9-->
+                </div>
 
-                    <div class="mcp-warn d-none" id="mcp-https-warn">
-                        <i class="fa-duotone fa-regular fa-shield-exclamation"></i>
-                        <span>#{t("当前为明文 HTTP：秘钥将明文传输，建议仅在可信内网使用；桌面版 / Codex 所需的 --allow-http 已自动写入配置。")}</span>
-                    </div>
+                <div id="dev-panel-earnings" data-dvt-panel="earnings"></div>
 
-                    <div id="mcp-unconfigured" class="mcp-empty d-none">
-                        <div class="mcp-empty__icon"><i class="fa-duotone fa-regular fa-key"></i></div>
-                        <div class="mcp-empty__title">#{t("一把秘钥，接入你的 AI 工作流")}</div>
-                        <div class="mcp-empty__sub">#{t("生成访问秘钥后，Claude、Cursor 等 AI 工具即可替你打理插件的查询、创建、传包与定价。")}</div>
-                        <button type="button" class="btn btn-primary btn-sm" id="mcp-generate">
-                            <i class="fa-duotone fa-regular fa-key"></i> #{t("生成访问秘钥")}
-                        </button>
-                    </div>
-
-                    <div id="mcp-configured" class="d-none">
-                        <div class="mcp-steps">
-                            <span class="mcp-steps__item"><i>1</i>#{t("选择工具")}</span>
-                            <span class="mcp-steps__sep"></span>
-                            <span class="mcp-steps__item"><i>2</i>#{t("复制配置")}</span>
-                            <span class="mcp-steps__sep"></span>
-                            <span class="mcp-steps__item"><i>3</i>#{t("重启工具，直接对话")}</span>
-                        </div>
-
-                        <div class="mcp-clients" id="mcp-clients" role="tablist"></div>
-
-                        <div class="mcp-code">
-                            <div class="mcp-code__bar">
-                                <span class="mcp-code__dots"><i></i><i></i><i></i></span>
-                                <span class="mcp-code__file" id="mcp-config-file"></span>
-                                <button type="button" class="mcp-code__copy" data-copy="config"><i class="fa-duotone fa-regular fa-copy"></i><span>#{t("复制配置")}</span></button>
+                <div id="dev-panel-mcp" data-dvt-panel="mcp">
+                    <!--begin::MCP Card-->
+                    <div class="card mb-5 mb-xl-8" id="mcp-card" style="display:none;">
+                        <div class="card-body p-0">
+                            <div class="mcp-hero">
+                                <div class="mcp-hero__icon"><i class="fa-duotone fa-regular fa-robot"></i></div>
+                                <div class="mcp-hero__text">
+                                    <div class="mcp-hero__title">
+                                        <span>#{t("MCP · AI 接入")}</span>
+                                        <span class="mcp-status" id="mcp-status"><i class="mcp-status__dot"></i><em id="mcp-status-text"></em></span>
+                                    </div>
+                                    <div class="mcp-hero__sub">#{t("让 Claude、Cursor 等 AI 工具安全调用你的开发者中心与本机插件：查询 · 创建 · 传包 · 定价 · 简介 · 授权 · 评论 · 通知 · 启停 · 配置 · 日志")}</div>
+                                </div>
+                                <div class="mcp-hero__actions">
+                                    <button type="button" class="mcp-switch d-none" id="mcp-toggle" role="switch" aria-checked="false" title="#{t('启用 / 停用')}"><span class="mcp-switch__knob"></span></button>
+                                </div>
                             </div>
-                            <pre class="mcp-code__body" id="mcp-config"></pre>
-                        </div>
-                        <div class="mcp-code__hint" id="mcp-config-hint"></div>
 
-                        <div class="mcp-conn">
-                            <div class="mcp-conn__row">
-                                <span class="mcp-conn__label"><i class="fa-duotone fa-regular fa-globe"></i>#{t("端点")}</span>
-                                <code class="mcp-conn__value" id="mcp-url"></code>
-                                <span class="mcp-conn__tools">
-                                    <button type="button" class="mcp-iconbtn" data-copy="url" title="#{t('复制')}"><i class="fa-duotone fa-regular fa-copy"></i></button>
+                            <div class="mcp-warn d-none" id="mcp-https-warn">
+                                <i class="fa-duotone fa-regular fa-shield-exclamation"></i>
+                                <span>#{t("当前为明文 HTTP：秘钥将明文传输，建议仅在可信内网使用；桌面版 / Codex 所需的 --allow-http 已自动写入配置。")}</span>
+                            </div>
+
+                            <!--本站装了 Claude 插件时才出现：不用复制配置，直接在插件里接入-->
+                            <div class="mcp-claude d-none" id="mcp-claude">
+                                <span class="mcp-claude__mark" aria-hidden="true"><svg viewBox="0 0 24 24" width="22" height="22" focusable="false"><path fill="#D97757" d="m4.7144 15.9555 4.7174-2.6471.079-.2307-.079-.1275h-.2307l-.7893-.0486-2.6956-.0729-2.3375-.0971-2.2646-.1214-.5707-.1215-.5343-.7042.0546-.3522.4797-.3218.686.0608 1.5179.1032 2.2767.1578 1.6514.0972 2.4468.255h.3886l.0546-.1579-.1336-.0971-.1032-.0972L6.973 9.8356l-2.55-1.6879-1.3356-.9714-.7225-.4918-.3643-.4614-.1578-1.0078.6557-.7225.8803.0607.2246.0607.8925.686 1.9064 1.4754 2.4893 1.8336.3643.3035.1457-.1032.0182-.0728-.164-.2733-1.3539-2.4467-1.445-2.4893-.6435-1.032-.17-.6194c-.0607-.255-.1032-.4674-.1032-.7285L6.287.1335 6.6997 0l.9957.1336.419.3642.6192 1.4147 1.0018 2.2282 1.5543 3.0296.4553.8985.2429.8318.091.255h.1579v-.1457l.1275-1.706.2368-2.0947.2307-2.6957.0789-.7589.3764-.9107.7468-.4918.5828.2793.4797.686-.0668.4433-.2853 1.8517-.5586 2.9021-.3643 1.9429h.2125l.2429-.2429.9835-1.3053 1.6514-2.0643.7286-.8196.85-.9046.5464-.4311h1.0321l.759 1.1293-.34 1.1657-1.0625 1.3478-.8804 1.1414-1.2628 1.7-.7893 1.36.0729.1093.1882-.0183 2.8535-.607 1.5421-.2794 1.8396-.3157.8318.3886.091.3946-.3278.8075-1.967.4857-2.3072.4614-3.4364.8136-.0425.0304.0486.0607 1.5482.1457.6618.0364h1.621l3.0175.2247.7892.522.4736.6376-.079.4857-1.2142.6193-1.6393-.3886-3.825-.9107-1.3113-.3279h-.1822v.1093l1.0929 1.0686 2.0035 1.8092 2.5075 2.3314.1275.5768-.3218.4554-.34-.0486-2.2039-1.6575-.85-.7468-1.9246-1.621h-.1275v.17l.4432.6496 2.3436 3.5214.1214 1.0807-.17.3521-.6071.2125-.6679-.1214-1.3721-1.9246L14.38 17.959l-1.1414-1.9428-.1397.079-.674 7.2552-.3156.3703-.7286.2793-.6071-.4614-.3218-.7468.3218-1.4753.3886-1.9246.3157-1.53.2853-1.9004.17-.6314-.0121-.0425-.1397.0182-1.4328 1.9672-2.1796 2.9446-1.7243 1.8456-.4128.164-.7164-.3704.0667-.6618.4008-.5889 2.386-3.0357 1.4389-1.882.929-1.0868-.0062-.1579h-.0546l-6.3385 4.1164-1.1293.1457-.4857-.4554.0608-.7467.2307-.2429 1.9064-1.3114Z"/></svg></span>
+                                <span class="mcp-claude__text">
+                                    <span class="mcp-claude__title">#{t("Claude 插件")}<span class="mcp-claude__state d-none" id="mcp-claude-state"><i aria-hidden="true"></i>#{t("已接入")}</span></span>
+                                    <span class="mcp-claude__sub" id="mcp-claude-sub"></span>
                                 </span>
+                                <button type="button" class="mcp-claude__btn" id="mcp-claude-go"><span id="mcp-claude-go-text"></span><i class="fa-duotone fa-regular fa-right-long" aria-hidden="true"></i></button>
                             </div>
-                            <div class="mcp-conn__row">
-                                <span class="mcp-conn__label"><i class="fa-duotone fa-regular fa-key"></i>#{t("秘钥")}</span>
-                                <code class="mcp-conn__value" id="mcp-key" data-hidden="1"></code>
-                                <span class="mcp-conn__tools">
-                                    <button type="button" class="mcp-iconbtn" id="mcp-reveal" title="#{t('显示 / 隐藏')}"><i class="fa-duotone fa-regular fa-eye"></i></button>
-                                    <button type="button" class="mcp-iconbtn" data-copy="key" title="#{t('复制')}"><i class="fa-duotone fa-regular fa-copy"></i></button>
-                                </span>
-                            </div>
-                        </div>
 
-                        <div class="mcp-foot">
-                            <span class="mcp-foot__note"><i class="fa-duotone fa-regular fa-shield-check"></i>#{t("秘钥可操作你名下的商店插件，以及本机已装插件的启停 / 配置 / 日志；配置读取默认脱敏，不涉及资金与账号密码；每次调用均有审计，泄露可随时重置或停用。")}</span>
-                            <button type="button" class="mcp-resetbtn" id="mcp-reset"><i class="fa-duotone fa-regular fa-arrows-rotate"></i>#{t("重置秘钥")}</button>
+                            <div id="mcp-unconfigured" class="mcp-empty d-none">
+                                <div class="mcp-empty__icon"><i class="fa-duotone fa-regular fa-key"></i></div>
+                                <div class="mcp-empty__title">#{t("一把秘钥，接入你的 AI 工作流")}</div>
+                                <div class="mcp-empty__sub">#{t("生成访问秘钥后，Claude、Cursor 等 AI 工具即可替你打理插件的创建、传包、定价、授权与评论回复。")}</div>
+                                <button type="button" class="btn btn-primary btn-sm" id="mcp-generate">
+                                    <i class="fa-duotone fa-regular fa-key"></i> #{t("生成访问秘钥")}
+                                </button>
+                            </div>
+
+                            <div id="mcp-configured" class="d-none">
+                                <div class="mcp-steps">
+                                    <span class="mcp-steps__item"><i>1</i>#{t("选择工具")}</span>
+                                    <span class="mcp-steps__sep"></span>
+                                    <span class="mcp-steps__item"><i>2</i>#{t("复制配置")}</span>
+                                    <span class="mcp-steps__sep"></span>
+                                    <span class="mcp-steps__item"><i>3</i>#{t("重启工具，直接对话")}</span>
+                                </div>
+
+                                <div class="mcp-clients" id="mcp-clients" role="group" aria-label="#{t('选择工具')}"></div>
+
+                                <div class="mcp-code">
+                                    <div class="mcp-code__bar">
+                                        <span class="mcp-code__dots"><i></i><i></i><i></i></span>
+                                        <span class="mcp-code__file" id="mcp-config-file"></span>
+                                        <button type="button" class="mcp-code__copy" data-copy="config"><i class="fa-duotone fa-regular fa-copy"></i><span>#{t("复制配置")}</span></button>
+                                    </div>
+                                    <pre class="mcp-code__body" id="mcp-config"></pre>
+                                </div>
+                                <div class="mcp-code__hint" id="mcp-config-hint"></div>
+
+                                <div class="mcp-conn">
+                                    <div class="mcp-conn__row">
+                                        <span class="mcp-conn__label"><i class="fa-duotone fa-regular fa-globe"></i>#{t("端点")}</span>
+                                        <code class="mcp-conn__value" id="mcp-url"></code>
+                                        <span class="mcp-conn__tools">
+                                            <button type="button" class="mcp-iconbtn" data-copy="url" title="#{t('复制')}"><i class="fa-duotone fa-regular fa-copy"></i></button>
+                                        </span>
+                                    </div>
+                                    <div class="mcp-conn__row">
+                                        <span class="mcp-conn__label"><i class="fa-duotone fa-regular fa-key"></i>#{t("秘钥")}</span>
+                                        <code class="mcp-conn__value" id="mcp-key" data-hidden="1"></code>
+                                        <span class="mcp-conn__tools">
+                                            <button type="button" class="mcp-iconbtn" id="mcp-reveal" title="#{t('显示 / 隐藏')}"><i class="fa-duotone fa-regular fa-eye"></i></button>
+                                            <button type="button" class="mcp-iconbtn" data-copy="key" title="#{t('复制')}"><i class="fa-duotone fa-regular fa-copy"></i></button>
+                                        </span>
+                                    </div>
+                                </div>
+
+                                <div class="mcp-foot">
+                                    <span class="mcp-foot__note"><i class="fa-duotone fa-regular fa-shield-check"></i>#{t("秘钥可操作你名下的商店插件（包括授权给他人、以作者身份回复评论），以及本机已装插件的启停 / 配置 / 日志；配置读取默认脱敏，不涉及资金与账号密码；每次调用均有审计，泄露可随时重置或停用。")}</span>
+                                    <button type="button" class="mcp-resetbtn" id="mcp-reset"><i class="fa-duotone fa-regular fa-arrows-rotate"></i>#{t("重置秘钥")}</button>
+                                </div>
+                            </div>
                         </div>
                     </div>
+                    <!--end::MCP Card-->
                 </div>
             </div>
             <style>
@@ -147,6 +184,48 @@
                     color: var(--md-warning); background: rgba(var(--md-warning-rgb), .09); border: 1px solid rgba(var(--md-warning-rgb), .22);
                 }
                 #mcp-card .mcp-warn i { margin-top: 1px; }
+
+                /* --- Claude 插件一键接入（陶土色只用在标志与主按钮上；按钮底色加深到白字对比 ≥4.5） --- */
+                #mcp-card .mcp-claude {
+                    --mcp-clay: #b85636; --mcp-clay-hover: #a44a2d; --mcp-clay-ink: #b85636;
+                    display: flex; align-items: center; gap: 12px; margin: 2px 24px 16px; padding: 12px;
+                    border-radius: 14px; border: 1px solid rgba(217, 119, 87, .26);
+                    background: linear-gradient(120deg, rgba(217, 119, 87, .10), rgba(217, 119, 87, .025) 70%);
+                }
+                html[data-theme="dark"] #mcp-card .mcp-claude { --mcp-clay-ink: #e8957a; border-color: rgba(217, 119, 87, .32); }
+                #mcp-card .mcp-claude__mark {
+                    flex: 0 0 auto; width: 40px; height: 40px; border-radius: 12px;
+                    display: flex; align-items: center; justify-content: center;
+                    background: var(--md-surface); border: 1px solid rgba(217, 119, 87, .22); box-shadow: var(--md-e1);
+                }
+                #mcp-card .mcp-claude__text { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+                #mcp-card .mcp-claude__title { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 13.5px; font-weight: 700; color: var(--md-on-surface); letter-spacing: .1px; }
+                #mcp-card .mcp-claude__sub { font-size: 12px; line-height: 1.55; color: var(--md-on-surface-med); }
+                #mcp-card .mcp-claude.is-paused .mcp-claude__sub { color: var(--md-warning); }
+                #mcp-card .mcp-claude__state {
+                    display: inline-flex; align-items: center; gap: 5px; height: 20px; padding: 0 8px;
+                    border-radius: 999px; font-size: 11px; font-weight: 600;
+                    color: var(--md-success); background: rgba(var(--md-success-rgb), .1); border: 1px solid rgba(var(--md-success-rgb), .25);
+                }
+                #mcp-card .mcp-claude__state i { width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+                #mcp-card .mcp-claude__btn {
+                    flex: 0 0 auto; display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+                    height: 34px; padding: 0 16px; cursor: pointer; white-space: nowrap;
+                    border-radius: 999px; border: 1px solid var(--mcp-clay); background: var(--mcp-clay); color: #fff;
+                    font-size: 12.5px; font-weight: 600; letter-spacing: .1px;
+                    transition: background .15s var(--md-ease), border-color .15s var(--md-ease), box-shadow .15s var(--md-ease), transform .15s var(--md-ease);
+                }
+                #mcp-card .mcp-claude__btn:hover { background: var(--mcp-clay-hover); border-color: var(--mcp-clay-hover); box-shadow: 0 3px 12px rgba(184, 86, 54, .3); }
+                #mcp-card .mcp-claude__btn:active { transform: translateY(1px); }
+                #mcp-card .mcp-claude__btn:focus-visible { outline: 2px solid var(--mcp-clay-ink); outline-offset: 2px; }
+                #mcp-card .mcp-claude__btn i { font-size: 13px; transition: transform .15s var(--md-ease); }
+                #mcp-card .mcp-claude__btn:hover i { transform: translateX(2px); }
+                #mcp-card .mcp-claude.is-connected .mcp-claude__btn { background: transparent; color: var(--mcp-clay-ink); border-color: rgba(217, 119, 87, .45); }
+                #mcp-card .mcp-claude.is-connected .mcp-claude__btn:hover { background: rgba(217, 119, 87, .08); box-shadow: none; }
+                @media (prefers-reduced-motion: reduce) {
+                    #mcp-card .mcp-claude__btn, #mcp-card .mcp-claude__btn i { transition: none; }
+                    #mcp-card .mcp-claude__btn:hover i { transform: none; }
+                }
 
                 /* --- 三步引导 --- */
                 #mcp-card .mcp-steps { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; padding: 6px 24px 12px; font-size: 12px; color: var(--md-on-surface-med); }
@@ -234,6 +313,9 @@
                 @media (max-width: 575.98px) {
                     #mcp-card .mcp-hero { padding: 16px 16px 10px; }
                     #mcp-card .mcp-warn { margin: 0 16px 6px; }
+                    #mcp-card .mcp-claude { margin: 2px 16px 14px; flex-wrap: wrap; }
+                    #mcp-card .mcp-claude__text { flex-basis: calc(100% - 52px); }
+                    #mcp-card .mcp-claude__btn { width: 100%; }
                     #mcp-card .mcp-steps { padding: 4px 16px 10px; }
                     #mcp-card .mcp-steps__sep { display: none; }
                     #mcp-card .mcp-clients { padding: 0 16px 12px; }
@@ -243,24 +325,6 @@
                     #mcp-card .mcp-foot { padding: 12px 16px 16px; }
                 }
             </style>
-            <!--end::MCP Card-->
-            <!--begin::Tables Widget 9-->
-            <div class="card mb-5 mb-xl-8">
-                <!--begin::Header-->
-                <div class="card-header border-0">
-                    <div class="card-toolbar">
-                        <button type="button" class="btn btn-sm btn-light-primary me-3 developerCreatePlugin"><i class="fa-duotone fa-regular fa-layer-plus"></i> #{t("创建插件")}
-                        </button>
-                    </div>
-                </div>
-                <!--end::Header-->
-
-                <div class="card-body py-3">
-                    <table id="dev-plugin-table"></table>
-                </div>
-            </div>
-
-            <!--end::Tables Widget 9-->
         </div>
         <!--end::Container-->
     </div>
@@ -268,5 +332,12 @@
 </div>
 <!--end::Content-->
 
-#{ready("/assets/admin/controller/store/developer.js")}
+#{ready("/assets/admin/controller/store/social.js?rev=social-12")}
+#{ready("/assets/admin/controller/store/dialog.js?rev=social-12")}
+#{ready("/assets/admin/controller/store/grants.js?rev=social-12")}
+#{ready("/assets/admin/controller/store/devfront.js?rev=tabs-1")}
+#{ready("/assets/admin/controller/store/devtabs.js?rev=tabs-1")}
+#{ready("/assets/admin/controller/store/withdraw.js?rev=withdraw-2")}
+#{ready("/assets/admin/controller/store/earnings.js?rev=tabs-1")}
+#{ready("/assets/admin/controller/store/developer.js?rev=tabs-1")}
 #{include file="../Footer.html"}

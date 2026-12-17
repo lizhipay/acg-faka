@@ -3,6 +3,21 @@
     let controllerActive = true;
     let table;
     if (typeof window.__mdStoreDeveloperDestroy === 'function') window.__mdStoreDeveloperDestroy();
+    //pjax restores a cached copy of this page on Back: drop the previous visit's table and fix the toolbar highlight
+    (() => {
+        const node = document.getElementById('dev-plugin-table');
+        const stale = node ? node.closest('.bootstrap-table') : null;
+        if (stale) {
+            const fresh = document.createElement('table');
+            fresh.id = 'dev-plugin-table';
+            stale.replaceWith(fresh);
+        }
+        const path = value => String(value || '').replace(/\/+$/, '');
+        const links = Array.from(document.querySelectorAll('#kt_toolbar .md-tab[href]'));
+        if (links.some(link => path(link.getAttribute('href')) === path(window.location.pathname))) {
+            links.forEach(link => link.classList.toggle('active', path(link.getAttribute('href')) === path(window.location.pathname)));
+        }
+    })();
     const mobileAdminEnabled = () => Boolean(window.AdminMobile && window.AdminMobile.isEnabled && window.AdminMobile.isEnabled());
     const escapeHtml = value => String(value ?? '')
         .replace(/&/g, '&amp;')
@@ -16,6 +31,51 @@
     const storePlainText = value => typeof component !== 'undefined' && typeof component.plainInlineText === 'function'
         ? component.plainInlineText(value)
         : String(value ?? '').replace(/<[^>]*>/g, '').trim();
+    //简介：和服务端同一套整理（统一换行、去控制字符、连续空行最多一行、去首尾空白），字数按字符算
+    const DESCRIPTION_MAX = 255;
+    const normalizeDescription = value => String(value ?? '')
+        .replace(/\r\n?/g, '\n')
+        .replace(/[\x00-\x09\x0B-\x1F\x7F-\x9F]/g, '')
+        .replace(/\n{3,}/g, '\n\n')
+        .trim();
+    const textLength = value => Array.from(value).length;
+    //自由文本走 base64：$_POST 的全局清洗会改掉尖括号和引号，WAF 也会把带 select、../ 之类的正文整条拦下
+    const toBase64 = text => {
+        const bytes = new TextEncoder().encode(text);
+        let binary = '';
+        for (let offset = 0; offset < bytes.length; offset += 0x8000) {
+            binary += String.fromCharCode.apply(null, bytes.subarray(offset, offset + 0x8000));
+        }
+        return window.btoa(binary);
+    };
+    //弹窗统一外观（dialog.js）：没加载到时弹窗照旧能用，只是少了标题区、行内校验和提交中状态
+    const dialogApi = () => window.StoreDialog && typeof window.StoreDialog.decorate === 'function' ? window.StoreDialog : null;
+    const decorateDialog = (index, unique, options) => {
+        const api = dialogApi();
+        return api ? api.decorate(index, Object.assign({unique: unique}, options || {})) : null;
+    };
+    const setDialogBusy = (index, on) => {
+        const api = dialogApi();
+        if (api && index !== undefined && index !== null) api.busy(index, on);
+    };
+    const confirmAsk = options => {
+        const api = dialogApi();
+        if (api && typeof api.confirm === 'function') return api.confirm(options);
+        return Promise.resolve(window.confirm([options?.title, options?.text].filter(Boolean).join('\n')));
+    };
+    //版本号和服务端打包时的检查一致（PluginPacker::syncVersion）
+    const VERSION_PATTERN = /^[0-9]+(\.[0-9]+)*$/;
+    const versionError = (value, required) => {
+        const text = String(value ?? '').trim();
+        if (!text) return required ? i18n('请填写版本号') : '';
+        return VERSION_PATTERN.test(text) && text.length <= 32 ? '' : i18n('版本号应形如 1.0.4');
+    };
+    //价格：非负数，最多两位小数
+    const priceError = (value, required) => {
+        const text = String(value ?? '').trim();
+        if (!text) return required ? i18n('请填写价格，免费填 0') : '';
+        return /^\d{1,8}(\.\d{1,2})?$/.test(text) ? '' : i18n('价格格式不正确，最多两位小数');
+    };
     const normalizeHttpUrl = value => {
         if (!value || value === '#') return null;
         const raw = String(value).trim();
@@ -73,18 +133,24 @@
         if (typeof marked !== 'undefined') return parse();
         util.loadScripts('/assets/common/js/editor/markdown/marked.min.js', parse);
     };
-    // 弹窗内 Markdown 排版（作用域限定在 .md-reject-reason，注入一次）
+    // 弹窗内 Markdown 排版（作用域限定在 .md-reject-reason）；内容变了就换掉旧的（pjax 换页不会重载 <head>）
     const ensureRejectReasonStyle = () => {
-        if (document.getElementById('md-reject-reason-style')) return;
-        const style = document.createElement('style');
+        const existing = document.getElementById('md-reject-reason-style');
+        if (existing && existing.textContent === REJECT_REASON_CSS) return;
+        const style = existing || document.createElement('style');
         style.id = 'md-reject-reason-style';
-        style.textContent = `
+        style.textContent = REJECT_REASON_CSS;
+        if (!existing) document.head.appendChild(style);
+    };
+    const REJECT_REASON_CSS = `
 .md-reject-reason-body > :first-child { margin-top: 0; }
 .md-reject-reason-body > :last-child { margin-bottom: 0; }
 .md-reject-reason-body p { margin: 0 0 .6em; }
 .md-reject-reason-body h1,.md-reject-reason-body h2,.md-reject-reason-body h3,
-.md-reject-reason-body h4,.md-reject-reason-body h5,.md-reject-reason-body h6 { font-size: 15px; font-weight: 600; margin: .9em 0 .4em; }
+.md-reject-reason-body h4,.md-reject-reason-body h5,.md-reject-reason-body h6 { font-size: 15px; font-weight: 600; margin: .9em 0 .4em; color: inherit; }
 .md-reject-reason-body ul,.md-reject-reason-body ol { margin: 0 0 .6em; padding-left: 1.5em; }
+.md-reject-reason-body ul { list-style: disc; }
+.md-reject-reason-body ol { list-style: decimal; }
 .md-reject-reason-body li { margin: .15em 0; }
 .md-reject-reason-body blockquote { margin: 0 0 .6em; padding: .4em .9em; border-left: 3px solid var(--md-primary,#1976d2); background: var(--md-hover-overlay,rgba(0,0,0,.04)); border-radius: 0 6px 6px 0; }
 .md-reject-reason-body code { padding: .1em .35em; border-radius: 4px; background: var(--md-hover-overlay,rgba(0,0,0,.06)); font-family: ui-monospace,Menlo,Consolas,monospace; font-size: 12.5px; }
@@ -94,32 +160,92 @@
 .md-reject-reason-body th,.md-reject-reason-body td { border: 1px solid var(--md-divider,#e6edf5); padding: .3em .6em; }
 .md-reject-reason-body th { background: var(--md-hover-overlay,rgba(0,0,0,.04)); font-weight: 600; }
 .md-reject-reason-body hr { border: 0; border-top: 1px solid var(--md-divider,#e6edf5); margin: .8em 0; }
-.md-reject-reason-body a { color: var(--md-primary,#1976d2); text-decoration: underline; text-underline-offset: 2px; }`;
-        document.head.appendChild(style);
+.md-reject-reason-body a { color: var(--md-primary,#1976d2); text-decoration: underline; text-underline-offset: 2px; }
+.md-reject-reason { font-size: 14px; line-height: 1.75; word-break: break-word; color: var(--md-on-surface, rgba(0,0,0,.87)); }
+.md-reject-reason__advice { display: flex; align-items: flex-start; gap: 8px; margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--md-divider,#e6edf5); color: var(--md-on-surface-med, rgba(0,0,0,.6)); font-size: 12.5px; line-height: 1.6; }
+.md-reject-reason__advice .material-icons-outlined { flex: none; margin-top: 1px; font-size: 17px; }
+.sd-callout .md-reject-reason-body { color: var(--md-on-surface, rgba(0,0,0,.87)); font-size: 13px; line-height: 1.7; }
+.sd-callout .md-reject-reason__next { margin: 8px 0 0; font-size: 12.5px; }`;
+    //弹窗里的审核意见提示块：意见是 Markdown（白名单净化后放进去），下面一行是下一步；返回给 renderMarkdown 的回调
+    const reasonCallout = (dom, title, advice) => {
+        ensureRejectReasonStyle();
+        const body = $('<div class="md-reject-reason-body"></div>');
+        const next = $('<p class="md-reject-reason__next"></p>').text(advice);
+        const api = dialogApi();
+        dom.empty().append(api && typeof api.callout === 'function'
+            ? api.callout({tone: 'danger', icon: 'error_outline', title: title, body: [body[0], next[0]]})
+            : $('<div class="sd-callout sd-callout--danger"></div>').append($('<strong></strong>').text(title), body, next));
+        return html => body.html(html);
     };
-    // 驳回原因弹窗：表格里只放入口，完整意见（可能多条、带格式）在弹窗里读
+    //表格里某个按钮对这一行可用时返回它（驳回原因弹窗底部的「重新提交」直接调这个按钮）
+    const findAction = (title, row) => {
+        if (!table || typeof table.getActions !== 'function') return null;
+        return table.getActions().find(action => {
+            if (!action.definition || action.definition.title !== title) return false;
+            try {
+                return action.show(row);
+            } catch (error) {
+                return false;
+            }
+        }) || null;
+    };
+    // 驳回原因弹窗：列表、卡片里只放入口，完整意见（可能多条、带格式）在弹窗里读；底部直接给出下一步
     const openRejectReason = row => {
         ensureRejectReasonStyle();
         const reason = String(row?.error_reason ?? '').trim();
-        // 已上架 + 更新被驳回：驳回的是更新包，指引要指向「更新插件」而不是「上传安装包」
+        // 已上架 + 更新被驳回：驳回的是更新包，下一步是「更新插件」而不是「上传安装包」
         const isUpdateReject = Number(row?.status) === 1 && Number(row?.audit_review_status) === 3;
         const heading = isUpdateReject ? i18n('更新审核未通过') : i18n('审核未通过');
         const advice = isUpdateReject
-            ? i18n('请按上述意见修改后，点击「更新插件」重新提交更新包审核；线上版本不受影响。')
-            : i18n('请按上述意见修改后，点击「上传安装包」重新提交审核。');
-        renderMarkdown(reason || i18n('审核未填写具体原因'), html => {
-            layer.open({
-                type: 1,
-                // 插件名是站长自定义的富文本（带颜色的 <b>/<span>），走与列表同一套白名单净化渲染，而不是转义成源码
-                title: `${util.icon('fa-duotone fa-regular fa-circle-xmark text-danger')} ${heading} · ${renderStoreInlineHtml(row?.plugin_name ?? '')}`,
-                area: [Math.min(560, window.innerWidth - 24) + 'px', 'auto'],
-                maxHeight: Math.floor(window.innerHeight * 0.8),
-                shadeClose: true,
-                content: `<div class="p-4 md-reject-reason" style="font-size:14px;line-height:1.75;word-break:break-word;">`
-                    + `<div class="md-reject-reason-body">${html}</div>`
-                    + `<div class="text-muted mt-3 pt-3" style="font-size:12px;border-top:1px solid var(--md-divider,#e6edf5);">`
-                    + `${util.icon('fa-duotone fa-regular fa-lightbulb me-1')}${advice}</div></div>`
-            });
+            ? i18n('请按上述意见修改后再提交更新包；线上版本不受影响。')
+            : i18n('请按上述意见修改后再提交，提交后将重新进入审核。');
+        const next = findAction(isUpdateReject ? '更新插件' : '上传安装包', row);
+        //等这个弹窗完全关掉再打开下一个（手机上两个底部面板不会抢同一条浏览记录）
+        let pending = null;
+        component.popup({
+            submit: next ? (data, index) => {
+                //手机：先把所有底部面板收掉、浏览记录退回去，再打开下一个面板
+                const mobileApi = window.AdminMobile;
+                if (mobileAdminEnabled() && mobileApi && typeof mobileApi.dismissAllThen === 'function') {
+                    mobileApi.dismissAllThen(() => {
+                        if (controllerActive && table) table.runAction(next.id, row);
+                    });
+                    return;
+                }
+                pending = next;
+                layer.close(index);
+            } : undefined,
+            tab: [{
+                name: `${util.icon('fa-duotone fa-regular fa-circle-xmark')} ${heading}`,
+                form: [{
+                    title: false,
+                    name: 'reject_reason',
+                    type: 'custom',
+                    complete: (form, dom) => {
+                        const body = $('<div class="md-reject-reason-body"></div>');
+                        const tip = $('<div class="md-reject-reason__advice"><span class="material-icons-outlined" aria-hidden="true">tips_and_updates</span><span></span></div>');
+                        tip.children().last().text(advice);
+                        dom.empty().append($('<div class="md-reject-reason"></div>').append(body, tip));
+                        //审核意见：marked 输出后再过白名单净化（sanitizeMarkdownHtml）
+                        renderMarkdown(reason || i18n('审核未填写具体原因'), html => body.html(html));
+                    }
+                }]
+            }],
+            autoPosition: true,
+            adaptiveHeight: true,
+            maxmin: false,
+            shadeClose: true,
+            confirmText: next
+                ? `${util.icon(isUpdateReject ? 'fa-duotone fa-regular fa-arrows-rotate' : 'fa-duotone fa-regular fa-cloud-arrow-up')} ${isUpdateReject ? i18n('更新插件') : i18n('重新提交审核')}`
+                : undefined,
+            renderComplete: (unique, index) => {
+                const dialog = decorateDialog(index, unique, {icon: 'error_outline', tone: 'danger', title: heading, plugin: row, size: 'md', focus: false});
+                if (dialog) dialog.secondary(i18n('关闭'));
+            },
+            end: () => {
+                if (pending && controllerActive && table) table.runAction(pending.id, row);
+            },
+            width: '560px'
         });
     };
     const openExternal = value => {
@@ -138,6 +264,25 @@
         return `<div class="md-plugin">${iconHtml}<span class="md-plugin__name">${renderStoreInlineHtml(item?.plugin_name || '')}</span></div>`;
     };
     table = new Table("/admin/api/app/developerPlugins", "#dev-plugin-table");
+    //插件互动：每个插件名称下方显示评论、待处理、评分与未读，点开就是评论抽屉；商店不支持时整块不出现
+    const social = window.StoreSocial && typeof window.StoreSocial.attach === 'function'
+        ? window.StoreSocial.attach({scope: 'developer', table: table, host: '#dev-plugin-table'})
+        : null;
+    //Tabs (devtabs.js): plugins / earnings / MCP. Without it every panel stays visible, one below another
+    const tabs = window.StoreDevTabs && typeof window.StoreDevTabs.attach === 'function'
+        ? window.StoreDevTabs.attach({root: '#dev-center'})
+        : null;
+    const openMcp = () => {
+        if (tabs && tabs.select('mcp', {user: true, focus: true})) return;
+        const card = document.getElementById('mcp-card');
+        if (card) card.scrollIntoView({block: 'start', behavior: 'auto'});
+    };
+    //页面布局（页头、概况、状态胶囊、卡片视图）：devfront.js 在本文件之前加载；没加载到时就是原来的表格
+    const front = window.StoreDevFront && typeof window.StoreDevFront.attach === 'function'
+        ? window.StoreDevFront.attach({table: table, host: '#dev-plugin-table', social: social, create: () => _Modal(), ai: openMcp})
+        : null;
+    //Earnings & withdrawals (earnings.js, withdraw.js): attached to its tab panel after the service check
+    let earnings = null;
     // 「查看原因」入口：表格行是动态渲染的，用委托绑定；按 data-id 从当前页数据里取整行
     $(document).off('click' + namespace, '.dev-reject-reason').on('click' + namespace, '.dev-reject-reason', function (e) {
         e.preventDefault();
@@ -155,7 +300,7 @@
         if (!$container.length) return;
 
         $StoreContent.show();
-        $container.children('.card').not('.admin-store-service-state').hide();
+        $container.children('.card, .dev-center').not('.admin-store-service-state').hide();
         const loading = type === 'loading';
         const stateClass = loading ? '' : ' admin-mobile-load-state--error';
         const indicator = loading
@@ -179,22 +324,30 @@
     function clearServiceState() {
         const $container = $StoreRoot.find('#kt_content_container').first();
         $container.children('.admin-store-service-state').remove();
-        $container.children('.card').show();
+        $container.children('.card, .dev-center').show();
     }
 
+    //弹窗提交：同一个弹窗只提交一次；提交中主按钮转圈、不能再点（不再盖全屏加载层，弹窗里看得到进度）。
+    //同一个插件的同一种提交在途时，重新打开的弹窗也不能再送一次（服务端打包没有锁）
+    const inflight = new Set();
     const createSingleSubmit = (url, actionName, onDone) => {
         let submitting = false;
         return (data, index) => {
             if (!controllerActive) return;
-            if (submitting) {
+            const key = url + '#' + String(data?.id ?? '');
+            if (submitting || inflight.has(key)) {
                 layer.msg(`${actionName}${i18n('正在提交，请勿重复操作')}`);
                 return;
             }
             submitting = true;
+            inflight.add(key);
+            setDialogBusy(index, true);
             util.post({
                 url: url,
                 data: data,
+                loader: !dialogApi(),
                 done: res => {
+                    inflight.delete(key);
                     if (!controllerActive) return;
                     if (index !== undefined && index !== null) layer.close(index);
                     message.success(res?.msg && res.msg !== 'success' ? (storePlainText(res.msg) || `${actionName}${i18n('成功')}`) : `${actionName}${i18n('成功')}`);
@@ -202,14 +355,24 @@
                 },
                 error: res => {
                     submitting = false;
+                    inflight.delete(key);
+                    setDialogBusy(index, false);
                     if (controllerActive) message.error(storePlainText(res?.msg) || `${actionName}${i18n('失败，请检查填写内容。')}`);
                 },
                 fail: () => {
                     submitting = false;
+                    inflight.delete(key);
+                    setDialogBusy(index, false);
                     if (controllerActive) message.error(`${i18n('网络异常，')}${actionName}${i18n('请求未完成。')}`);
                 }
             });
         };
+    };
+    //会改变插件状态的提交（创建、传包、更新包）之后：刷新列表，概况和状态胶囊上的数量也重算
+    const refreshAfterChange = () => {
+        if (!controllerActive || !table) return;
+        table.refresh();
+        if (front) front.refreshCounts();
     };
 
     /**
@@ -231,35 +394,32 @@
                 ? i18n('Config.php 整个剔除，不会覆盖用户站点的配置')
                 : i18n('Config.php 清空为 return []; 不会带上本站密钥'));
 
-        const settingLine = !isTheme ? '' : `<li>${isUpdate
+        const settingLine = !isTheme ? '' : (isUpdate
             ? i18n('Setting.php 整个剔除，不会覆盖用户站点的模版设置')
-            : i18n('Setting.php 原样打包，作为新站点的默认设置')}</li>`;
+            : i18n('Setting.php 原样打包，作为新站点的默认设置'));
 
         // 原本挂在「自带压缩包」上传框 tips 里的数据库说明；上传入口已移除，信息挪到这里
         const sqlLine = isUpdate
             ? i18n('需要改数据库时，把 update.sql 放在插件根目录（从最初版本累计、先检测再更改、不要写注释）')
             : i18n('需要建表时，把 install.sql 放在插件根目录（sql 文件中不要带注释）');
 
-        dom.html(`
-            <style>
-            .dev-auto{border:1px solid var(--md-divider,#e6edf5);border-radius:10px;padding:12px 14px;
-                      font-size:13px;line-height:1.8;background:rgba(46,125,50,.05)}
-            .dev-auto b{color:var(--md-on-surface,#0f172a)}
-            .dev-auto code{background:rgba(0,0,0,.06);border-radius:4px;padding:1px 6px;
-                           font-family:ui-monospace,Menlo,Consolas,monospace;font-size:12px;word-break:break-all}
-            .dev-auto ul{margin:6px 0 0;padding-left:18px;color:var(--md-on-surface-med,#64748b);font-size:12px}
-            </style>
-            <div class="dev-auto">
-                <b>${util.icon("fa-duotone fa-regular fa-wand-magic-sparkles")} ${i18n('服务器自动打包')}</b>
-                <div style="margin-top:4px">${i18n('无需自己压缩，提交后直接从本机目录打包上传：')}<code>${dir}</code></div>
-                <ul>
-                    ${settingLine}
-                    <li>${configLine}</li>
-                    <li>${i18n('自动排除 runtime.log 等日志与运行态文件')}</li>
-                    <li>${i18n('填写的版本号会写回插件的 Info，保证包内版本与提交一致')}</li>
-                    <li>${sqlLine}</li>
-                </ul>
-            </div>`);
+        //目录名来自商店（插件标识），一律当文字放进去
+        const intro = $('<p></p>').text(i18n('无需自己压缩，提交后直接从本机目录打包上传：')).append($('<code></code>').text(dir));
+        const list = $('<ul class="sd-checks"></ul>');
+        [settingLine, configLine, i18n('自动排除 runtime.log 等日志与运行态文件'), i18n('填写的版本号会写回插件的 Info，保证包内版本与提交一致'), sqlLine]
+            .filter(Boolean)
+            .forEach(text => {
+                const item = $('<li><span class="material-icons-outlined" aria-hidden="true">check</span><span></span></li>');
+                item.children().last().text(text);
+                list.append(item);
+            });
+        const api = dialogApi();
+        if (api && typeof api.callout === 'function') {
+            dom.empty().append(api.callout({tone: 'success', icon: 'inventory_2', title: i18n('服务器自动打包'), body: [intro[0], list[0]]}));
+            return;
+        }
+        dom.empty().append($('<div class="sd-callout sd-callout--success"></div>')
+            .append($('<strong class="sd-callout__title"></strong>').text(i18n('服务器自动打包')), intro, list));
     };
 
     if (mobileAdminEnabled()) {
@@ -268,9 +428,12 @@
         $StoreContent.hide();
     }
 
+    //创建插件：分成「基本信息、售价与版本、介绍」三段；必填项和格式在弹窗里就地提示，长度规则和商店一致
+    //（名称 4–32 字；标识 4–32 位、字母开头的字母数字下划线，商店会把首字母转大写；简介 255 字内、不收表情符号）。
+    //商店创建时不收演示地址（一律存 "#"），这里就不再放这个栏位
     function _Modal() {
         component.popup({
-            submit: createSingleSubmit('/admin/api/app/developerCreatePlugin', i18n('创建应用'), () => table.refresh()),
+            submit: createSingleSubmit('/admin/api/app/developerCreatePlugin', i18n('创建应用'), refreshAfterChange),
             tab: [
                 {
                     name: `${util.icon("fa-duotone fa-regular fa-layer-plus")} ${i18n('创建插件')}`,
@@ -286,24 +449,23 @@
                             width: 60
                         },
                         {
-                            title: "插件标识",
-                            name: "plugin_key",
-                            required: true,
-                            type: "input",
-                            placeholder: "插件唯一标识，仅支持字母，也就是你插件文件夹的名字",
-                            regex: {
-                                value: '^[A-Za-z]+$',
-                                message: i18n('插件标识仅支持英文字母')
-                            }
-                        },
-                        {
                             title: "插件名字",
                             name: "plugin_name",
                             required: true,
                             type: "input",
                             placeholder: "插件名称"
                         },
-
+                        {
+                            title: "插件标识",
+                            name: "plugin_key",
+                            required: true,
+                            type: "input",
+                            placeholder: "如 Invoice",
+                            regex: {
+                                value: '^[A-Za-z]+$',
+                                message: i18n('插件标识仅支持英文字母')
+                            }
+                        },
                         {
                             title: "插件类型",
                             name: "type",
@@ -311,6 +473,12 @@
                             type: "radio",
                             dict: "_store_plugin_type",
                             default: 0
+                        },
+                        {
+                            title: "插件价格",
+                            name: "price",
+                            type: "input",
+                            placeholder: "0"
                         },
                         {
                             title: "免费组",
@@ -327,7 +495,7 @@
                             title: "版本号",
                             name: "version",
                             type: "input",
-                            placeholder: "版本号",
+                            placeholder: "1.0.0",
                             required: true,
                             default: "1.0.0"
                         },
@@ -335,21 +503,9 @@
                             title: "插件简介",
                             name: "description",
                             type: "textarea",
-                            placeholder: "插件简介，60字内",
+                            placeholder: "一两句话说清楚插件能做什么",
                             required: true,
-                            height: 100
-                        },
-                        {
-                            title: "插件官网",
-                            name: "web_site",
-                            type: "input",
-                            placeholder: "可以是插件演示地址，或者您的个人博客，如果是非法网站将会被替换成#"
-                        },
-                        {
-                            title: "插件价格",
-                            name: "price",
-                            type: "input",
-                            placeholder: "可忽略不填，自动默认免费"
+                            height: 96
                         },
                     ]
                 },
@@ -357,8 +513,9 @@
 
             autoPosition: true,
             adaptiveHeight: true,
-            confirmText: `${util.icon("fa-duotone fa-regular fa-layer-plus")} ${i18n('确认提交')}`,
-            renderComplete: unique => {
+            maxmin: false,
+            confirmText: `${util.icon("fa-duotone fa-regular fa-layer-plus")} ${i18n('创建插件')}`,
+            renderComplete: (unique, index) => {
                 const $form = $('.' + unique);
                 $form.find('input[name="icon"]').attr({
                     inputmode: 'url',
@@ -371,21 +528,175 @@
                     autocapitalize: 'none',
                     autocomplete: 'off',
                     spellcheck: 'false',
-                    maxlength: '64'
+                    maxlength: '32'
+                }).on('blur', function () {
+                    //商店存的是首字母大写的标识，这里先转好，填的和存的、插件目录名才会一致
+                    const text = this.value.trim();
+                    if (text) this.value = text.charAt(0).toUpperCase() + text.slice(1);
                 });
-                $form.find('input[name="plugin_name"]').attr({autocomplete: 'off', maxlength: '64'});
+                $form.find('input[name="plugin_name"]').attr({autocomplete: 'off', maxlength: '32'});
                 $form.find('input[name="version"]').attr({autocomplete: 'off', autocapitalize: 'none', spellcheck: 'false', maxlength: '32'});
-                $form.find('input[name="web_site"]').attr({
-                    inputmode: 'url',
-                    autocomplete: 'url',
-                    autocapitalize: 'none',
-                    spellcheck: 'false',
-                    maxlength: '255'
-                });
                 $form.find('input[name="price"]').attr({inputmode: 'decimal', autocomplete: 'off', maxlength: '16'});
-                $form.find('textarea[name="description"]').attr('maxlength', '60');
+                $form.find('textarea[name="description"]').attr('maxlength', '255');
+
+                const dialog = decorateDialog(index, unique, {icon: 'add_box', title: i18n('创建插件'), size: 'lg', focus: 'plugin_name'});
+                if (!dialog) return;
+                dialog.section('icon', i18n('基本信息'));
+                dialog.section('price', i18n('售价与版本'));
+                dialog.section('description', i18n('介绍'));
+                dialog.help('plugin_key', i18n('4–32 位，英文字母开头，可用字母、数字、下划线；须和插件目录名一致'));
+                dialog.help('price', i18n('单位为元，留空或填 0 即免费'));
+                dialog.help('description', i18n('简介最多 255 个字'));
+                dialog.validate([
+                    {name: 'icon', check: value => String(value).trim() ? '' : i18n('请上传插件图标')},
+                    {
+                        name: 'plugin_name',
+                        check: value => {
+                            const length = textLength(String(value).trim());
+                            if (!length) return i18n('请填写插件名称');
+                            if (/[\u{10000}-\u{10FFFF}]/u.test(String(value))) return i18n('名称和简介不能包含表情符号');
+                            return length >= 4 && length <= 32 ? '' : i18n('插件名称需为 4–32 个字');
+                        }
+                    },
+                    {
+                        name: 'plugin_key',
+                        check: value => {
+                            const text = String(value).trim();
+                            if (!text) return i18n('请填写插件标识');
+                            if (!/^[A-Za-z][A-Za-z0-9_]*$/.test(text)) return i18n('插件标识需以英文字母开头，只能用字母、数字和下划线');
+                            return text.length >= 4 && text.length <= 32 ? '' : i18n('插件标识需为 4–32 位');
+                        }
+                    },
+                    {name: 'price', check: value => priceError(value, false)},
+                    {name: 'version', check: value => String(value).trim() ? '' : i18n('请填写版本号')},
+                    {
+                        name: 'description',
+                        check: value => {
+                            const text = String(value).trim();
+                            if (!text) return i18n('请填写插件简介');
+                            if (/[\u{10000}-\u{10FFFF}]/u.test(text)) return i18n('名称和简介不能包含表情符号');
+                            return textLength(text) <= 255 ? '' : i18n('简介最多 255 个字');
+                        }
+                    }
+                ]);
             },
-            width: "680px"
+            width: "640px"
+        });
+    }
+
+    const ensureDescriptionStyle = () => {
+        if (document.getElementById('dev-desc-style')) return;
+        const style = document.createElement('style');
+        style.id = 'dev-desc-style';
+        style.textContent = `
+.dev-desc-foot{display:flex;align-items:flex-start;gap:12px;margin-top:8px;font-size:12px;line-height:1.6;color:var(--md-on-surface-med,rgba(0,0,0,.6))}
+.dev-desc-tip{flex:1;min-width:0}
+.dev-desc-count{flex:none;font-variant-numeric:tabular-nums}
+.dev-desc-count.is-over{color:var(--md-error,#d32f2f);font-weight:700}`;
+        document.head.appendChild(style);
+    };
+
+    //编辑简介：所有状态都能改；商店先做内容审核，没过或超过当天次数时原样显示商店给的原因
+    function _EditDescription(row) {
+        ensureDescriptionStyle();
+        let submitting = false;
+        let input = null;
+        let counter = null;
+        const sync = () => {
+            if (!input || !counter) return;
+            const length = textLength(normalizeDescription(input.value));
+            counter.textContent = `${length}/${DESCRIPTION_MAX}`;
+            counter.classList.toggle('is-over', length > DESCRIPTION_MAX);
+        };
+        component.popup({
+            submit: (data, index) => {
+                if (!controllerActive) return;
+                if (submitting) {
+                    layer.msg(i18n('正在保存，请稍候'));
+                    return;
+                }
+                const text = normalizeDescription(data?.description);
+                const length = textLength(text);
+                if (length < 1) {
+                    message.error(i18n('请输入简介'));
+                    return;
+                }
+                if (length > DESCRIPTION_MAX) {
+                    message.error(i18n('简介最多 255 个字'));
+                    return;
+                }
+                submitting = true;
+                setDialogBusy(index, true);
+                util.post({
+                    url: '/admin/api/app/developerDescriptionSet',
+                    data: {id: row.id, description_b64: toBase64(text)},
+                    loader: !dialogApi(),
+                    done: res => {
+                        submitting = false;
+                        if (!controllerActive) return;
+                        if (index !== undefined && index !== null) layer.close(index);
+                        message.success(storePlainText(res?.msg) || i18n('简介已更新'));
+                        const saved = typeof res?.data?.description === 'string' ? res.data.description : text;
+                        if (!table || !table.updateRow(row, {description: saved})) table?.refresh();
+                    },
+                    error: res => {
+                        submitting = false;
+                        setDialogBusy(index, false);
+                        if (controllerActive) message.error(storePlainText(res?.msg) || i18n('简介没有保存，请稍后重试'));
+                    },
+                    fail: () => {
+                        submitting = false;
+                        setDialogBusy(index, false);
+                        if (controllerActive) message.error(i18n('网络异常，简介没有保存。'));
+                    }
+                });
+            },
+            tab: [
+                {
+                    name: `${util.icon("fa-duotone fa-regular fa-pen-to-square")} ${i18n('编辑简介')}`,
+                    form: [
+                        {
+                            title: false,
+                            name: "description",
+                            type: "textarea",
+                            height: 168,
+                            default: String(row?.description ?? ''),
+                            placeholder: "一两句话说清楚插件能做什么，可以换行"
+                        }
+                    ]
+                }
+            ],
+            autoPosition: true,
+            maxmin: false,
+            height: "auto",
+            confirmText: `${util.icon("fa-duotone fa-regular fa-floppy-disk")} ${i18n('保存简介')}`,
+            renderComplete: (unique, index) => {
+                const $area = $('.' + unique + ' textarea[name="description"]');
+                input = $area.get(0) || null;
+                if (!input) return;
+                $area.attr({autocomplete: 'off', 'aria-describedby': unique + '-desc-tip'});
+                const $foot = $(`<div class="dev-desc-foot" id="${unique}-desc-tip"><span class="dev-desc-tip"></span><span class="dev-desc-count" aria-live="polite"></span></div>`);
+                $foot.find('.dev-desc-tip').text(i18n('最多 255 个字，可以换行；保存前商店会先审核内容。'));
+                $area.after($foot);
+                counter = $foot.find('.dev-desc-count').get(0);
+                $area.on('input', sync);
+                sync();
+                const dialog = decorateDialog(index, unique, {icon: 'edit_note', title: i18n('编辑简介'), plugin: row, size: 'md', focus: 'description'});
+                if (dialog) {
+                    dialog.validate([{
+                        name: 'description',
+                        check: value => {
+                            const length = textLength(normalizeDescription(value));
+                            if (length < 1) return i18n('请输入简介');
+                            return length > DESCRIPTION_MAX ? i18n('简介最多 255 个字') : '';
+                        }
+                    }]);
+                } else {
+                    input.focus();
+                    input.setSelectionRange(input.value.length, input.value.length);
+                }
+            },
+            width: "560px"
         });
     }
 
@@ -395,6 +706,19 @@
     let mcpClient = 'claude-code';
     let mcpSnippets = {};
     let mcpHints = {};
+    let mcpClaudeLink = '';
+
+    //Claude 插件给的接入链接只认本站页面（服务端已经过滤过一次）
+    const claudeLink = value => {
+        const raw = String(value ?? '');
+        if (!raw.startsWith('/') || raw.startsWith('//')) return '';
+        try {
+            const url = new URL(raw, window.location.origin);
+            return url.origin === window.location.origin ? url.pathname + url.search + url.hash : '';
+        } catch (error) {
+            return '';
+        }
+    };
 
     // 客户端清单：id / 展示名 / 配置落点（代码窗标题栏展示）
     const MCP_CLIENTS = [
@@ -496,10 +820,11 @@
         const $box = $('#mcp-clients');
         if (!$box.length) return;
         $box.empty();
+        //一组切换按钮（aria-pressed），不用 tab 角色：手机端会把页面里的 tablist 当成页面标签页，挤掉「插件市场 / 开发者中心」
         MCP_CLIENTS.forEach(c => {
-            $('<button type="button" class="mcp-client" role="tab"></button>')
+            $('<button type="button" class="mcp-client"></button>')
                 .attr('data-client', c.id)
-                .attr('aria-selected', c.id === mcpClient ? 'true' : 'false')
+                .attr('aria-pressed', c.id === mcpClient ? 'true' : 'false')
                 .toggleClass('active', c.id === mcpClient)
                 .text(c.name)
                 .appendTo($box);
@@ -513,12 +838,47 @@
         $('#mcp-config-hint').html(`${util.icon('fa-duotone fa-regular fa-circle-info')} ${escapeHtml(mcpHints[mcpClient] || '')}`);
     }
 
+    //本站装了 Claude 插件才出现：没接入时一键接入，接入后直接打开；MCP 停用时提示先打开开关
+    function renderMcpClaude(data) {
+        const $row = $('#mcp-claude');
+        if (!$row.length) return;
+        const claude = data && data.claude && typeof data.claude === 'object' ? data.claude : null;
+        mcpClaudeLink = claude && claude.installed ? claudeLink(claude.link) : '';
+        if (!mcpClaudeLink) {
+            $row.addClass('d-none');
+            return;
+        }
+        const connected = Boolean(claude.connected);
+        const paused = Boolean(data.configured) && !data.enabled;
+        $row.removeClass('d-none').toggleClass('is-connected', connected).toggleClass('is-paused', paused);
+        $('#mcp-claude-state').toggleClass('d-none', !connected);
+        $('#mcp-claude-sub').text(paused
+            ? i18n('MCP 接口已停用，打开右上角的开关后 Claude 才能调用')
+            : (connected ? i18n('在 Claude 里直接开发、上架与管理插件') : i18n('接入后在 Claude 里直接开发、上架与管理插件，无需复制配置')));
+        $('#mcp-claude-go-text').text(connected ? i18n('打开 Claude') : i18n('一键接入 Claude 插件'));
+    }
+
     function renderMcp(data) {
         if (!controllerActive || !data) return;
         const $card = $('#mcp-card');
         if (!$card.length) return;
+        //服务端拼的网址取自 Host 头，反向代理常把非标准端口丢掉（例如开发站 :1000），
+        //所以协议、域名、端口一律用浏览器当前这个后台的实际网址，只沿用服务端给的路径
+        if (data && data.url) {
+            try {
+                data.url = window.location.origin + new URL(String(data.url), window.location.origin).pathname;
+            } catch (e) {
+            }
+        }
         mcpState = data;
         $card.show();
+        if (front) front.ai({configured: Boolean(data.configured), enabled: Boolean(data.enabled)});
+        if (tabs) {
+            const tone = !data.configured ? 'none' : (data.enabled ? 'on' : 'off');
+            tabs.available('mcp', true);
+            tabs.status('mcp', tone, tone === 'on' ? i18n('运行中') : (tone === 'off' ? i18n('已停用') : i18n('未配置')));
+        }
+        renderMcpClaude(data);
         const configured = Boolean(data.configured);
         $('#mcp-unconfigured').toggleClass('d-none', configured);
         $('#mcp-configured').toggleClass('d-none', !configured);
@@ -545,13 +905,20 @@
         }
     }
 
+    function mcpUnavailable() {
+        if (!controllerActive) return;
+        $('#mcp-card').hide();
+        if (front) front.ai(null);
+        if (tabs) tabs.available('mcp', false);
+    }
+
     function loadMcp() {
         util.post({
             url: '/admin/api/mcp/info',
             loader: false,
-            done: res => renderMcp(res?.data),
-            error: () => $('#mcp-card').hide(),
-            fail: () => $('#mcp-card').hide()
+            done: res => res?.data ? renderMcp(res.data) : mcpUnavailable(),
+            error: mcpUnavailable,
+            fail: mcpUnavailable
         });
     }
 
@@ -579,12 +946,15 @@
 
     function initMcp() {
         const $card = $('#mcp-card');
-        if (!$card.length) return;
-        $card.off(namespace);
+        if (!$card.length) {
+            if (tabs) tabs.available('mcp', false);
+            return;
+        }
+        $card.show().off(namespace);
         $card.on('click' + namespace, '.mcp-client', function () {
             mcpClient = String($(this).data('client'));
-            $('#mcp-clients .mcp-client').removeClass('active').attr('aria-selected', 'false');
-            $(this).addClass('active').attr('aria-selected', 'true');
+            $('#mcp-clients .mcp-client').removeClass('active').attr('aria-pressed', 'false');
+            $(this).addClass('active').attr('aria-pressed', 'true');
             updateMcpConfig();
         });
         $card.on('click' + namespace, '[data-copy]', function () {
@@ -601,16 +971,28 @@
         });
         $card.on('click' + namespace, '#mcp-generate, #mcp-reset', function () {
             const isReset = this.id === 'mcp-reset';
-            const ask = isReset
-                ? i18n('确定重置访问秘钥？旧秘钥将立即失效，已接入的 AI 工具需要重新配置。')
-                : i18n('确定生成访问秘钥？');
-            layer.confirm(ask, {icon: 3, title: i18n('提示')}, index => {
-                layer.close(index);
-                mcpAction('/admin/api/mcp/reset');
+            confirmAsk(isReset ? {
+                title: i18n('重置访问秘钥'),
+                text: i18n('旧秘钥会立即失效，已接入的 AI 工具需要重新配置。'),
+                confirmText: i18n('重置秘钥'),
+                icon: 'key',
+                danger: true
+            } : {
+                title: i18n('生成访问秘钥'),
+                text: i18n('生成后，按下方的步骤把配置复制到 AI 工具里即可。'),
+                confirmText: i18n('生成访问秘钥'),
+                icon: 'key'
+            }).then(ok => {
+                if (ok && controllerActive) mcpAction('/admin/api/mcp/reset');
             });
         });
         $card.on('click' + namespace, '#mcp-toggle', function () {
             mcpAction('/admin/api/mcp/toggle');
+        });
+        //Claude 是独立的全屏页面：整页跳转，不走 pjax
+        $card.on('click' + namespace, '#mcp-claude-go', function () {
+            const link = claudeLink(mcpClaudeLink);
+            if (link) window.location.assign(link);
         });
         loadMcp();
     }
@@ -631,7 +1013,7 @@
             table.setColumns([
                 {
                     field: 'plugin_name', title: '应用名称', formatter: function (val, item) {
-                        return renderPluginIdentity(item);
+                        return renderPluginIdentity(item) + (social ? social.meta(item) : '');
                     }
                 }
                 ,
@@ -647,7 +1029,7 @@
                     field: 'description', title: '简介', formatter: value => renderStoreInlineHtml(value || '-')
                 },
                 {
-                    field: 'web_site', title: '官网', formatter: renderExternalLink
+                    field: 'web_site', title: '演示地址', formatter: renderExternalLink
                 },
                 {
                     field: 'version', title: '版本', formatter: function (val, item) {
@@ -661,6 +1043,11 @@
                         }
 
                         let html = " <span class='a-badge a-badge-danger'>￥" + escapeHtml(item.price) + "</span> ";
+                        //标价超过 9999 又给企业版用的，买家那边看不到价格，只显示「企业版专享」：作者这里照样看得到自己的定价，旁边注明
+                        if (item.price > 9999 && (item.group == 1 || item.group == 2)) {
+                            html += format.badge(`<i class="fa-duotone fa-regular fa-crown"></i> ${i18n('企业版专享')}`, "a-badge-warning");
+                            return `<span class="a-badge-group nowrap">${html}</span>`;
+                        }
                         if (item.group == 1) {
                             html += format.badge(`${i18n('专业版免费')}`, "a-badge-primary");
                             html += format.badge(`${i18n('企业版免费')}`, "a-badge-success");
@@ -717,10 +1104,11 @@
                                             name: `${util.icon("fa-duotone fa-regular fa-circle-dollar")} ${i18n('市场定价')}`,
                                             form: [
                                                 {
-                                                    title: false,
+                                                    title: "市场售价",
                                                     name: "price",
                                                     type: "input",
-                                                    placeholder: "市场出售价格，0=免费"
+                                                    placeholder: "0",
+                                                    required: true
                                                 }
                                             ]
                                         },
@@ -730,14 +1118,22 @@
                                     autoPosition: true,
                                     maxmin: false,
                                     height: "auto",
-                                    renderComplete: unique => {
+                                    confirmText: `${util.icon('fa-duotone fa-regular fa-floppy-disk')} ${i18n('保存定价')}`,
+                                    renderComplete: (unique, index) => {
                                         $('.' + unique + ' input[name="price"]').attr({
                                             inputmode: 'decimal',
                                             autocomplete: 'off',
                                             maxlength: '16'
                                         });
+                                        const dialog = decorateDialog(index, unique, {icon: 'sell', title: i18n('市场定价'), plugin: row, size: 'sm', focus: 'price'});
+                                        if (!dialog) return;
+                                        //企业版能用的插件标价超过 9999 时，买家看到的是「企业版专享」（主人 12-16 定）
+                                        dialog.help('price', [1, 2].includes(Number(row.group))
+                                            ? i18n('单位为元，填 0 即免费；超过 9999 时商店显示为「企业版专享」')
+                                            : i18n('单位为元，填 0 即免费'));
+                                        dialog.validate([{name: 'price', check: value => priceError(value, true)}]);
                                     },
-                                    width: "280px"
+                                    width: "440px"
                                 });
                             }
                         },
@@ -752,7 +1148,7 @@
                                 const resubmit = row.status == 2;
                                 const actionTitle = resubmit ? i18n('重新提交审核') : i18n('上传安装包');
                                 component.popup({
-                                    submit: createSingleSubmit('/admin/api/app/developerCreateKit', actionTitle, () => table.refresh()),
+                                    submit: createSingleSubmit('/admin/api/app/developerCreateKit', actionTitle, refreshAfterChange),
                                     tab: [
                                         {
                                             name: `${util.icon("fa-duotone fa-regular fa-cloud-arrow-up")} ${actionTitle}`,
@@ -764,13 +1160,8 @@
                                                     hide: !resubmit,
                                                     complete: (form, dom) => {
                                                         if (!resubmit) return;
-                                                        ensureRejectReasonStyle();
-                                                        renderMarkdown(row.error_reason || i18n('未填写原因'), html => {
-                                                            dom.html(`<div class="alert alert-danger py-2 px-3 mb-2" style="font-size:13px;line-height:1.6;">`
-                                                                + `<b>${i18n('上次审核未通过')}</b>`
-                                                                + `<div class="md-reject-reason-body mt-1">${html}</div>`
-                                                                + `<span class="text-muted d-block mt-2">${i18n('请按上述意见修改后再提交，提交后将重新进入审核。')}</span></div>`);
-                                                        });
+                                                        renderMarkdown(row.error_reason || i18n('未填写原因'),
+                                                            reasonCallout(dom, i18n('上次审核未通过'), i18n('请按上述意见修改后再提交，提交后将重新进入审核。')));
                                                     }
                                                 },
                                                 {
@@ -784,7 +1175,7 @@
                                                     name: "version",
                                                     type: "input",
                                                     default: row?.version || "",
-                                                    placeholder: "如 1.0.0，会自动写入插件的 Info"
+                                                    placeholder: "如 1.0.0"
                                                 },
                                             ]
                                         },
@@ -793,8 +1184,19 @@
                                     assign: row,
                                     autoPosition: true,
                                     adaptiveHeight: true,
-                                    confirmText: `${util.icon("fa-duotone fa-regular fa-cloud-arrow-up")} ${i18n('确认提交')}`,
-                                    width: "380px"
+                                    maxmin: false,
+                                    confirmText: `${util.icon("fa-duotone fa-regular fa-cloud-arrow-up")} ${i18n('提交审核')}`,
+                                    renderComplete: (unique, index) => {
+                                        $('.' + unique + ' input[name="version"]').attr({
+                                            autocapitalize: 'none',
+                                            autocomplete: 'off',
+                                            spellcheck: 'false',
+                                            maxlength: '32'
+                                        });
+                                        const dialog = decorateDialog(index, unique, {icon: resubmit ? 'restart_alt' : 'cloud_upload', title: actionTitle, plugin: row, size: 'md', focus: 'version'});
+                                        if (dialog) dialog.validate([{name: 'version', check: value => versionError(value, false)}]);
+                                    },
+                                    width: "560px"
                                 });
                             }
                         },
@@ -806,7 +1208,7 @@
                             click: (event, value, row, index) => {
                                 const review = Number(row?.audit_review_status ?? 0);
                                 component.popup({
-                                    submit: createSingleSubmit('/admin/api/app/developerUpdatePlugin', i18n('上传更新包'), () => table.refresh()),
+                                    submit: createSingleSubmit('/admin/api/app/developerUpdatePlugin', i18n('上传更新包'), refreshAfterChange),
                                     tab: [
                                         {
                                             name: `${util.icon("fa-duotone fa-regular fa-cloud-arrow-up")} ${i18n('上传更新包')}`,
@@ -819,17 +1221,15 @@
                                                     hide: review !== 1 && review !== 3,
                                                     complete: (form, dom) => {
                                                         if (review === 3) {
-                                                            ensureRejectReasonStyle();
-                                                            renderMarkdown(row.error_reason || i18n('未填写原因'), html => {
-                                                                dom.html(`<div class="alert alert-danger py-2 px-3 mb-2" style="font-size:13px;line-height:1.6;">`
-                                                                    + `<b>${i18n('上次更新审核未通过')}</b>`
-                                                                    + `<div class="md-reject-reason-body mt-1">${html}</div>`
-                                                                    + `<span class="text-muted d-block mt-2">${i18n('请按上述意见修改后再提交更新包；线上版本不受影响。')}</span></div>`);
-                                                            });
+                                                            renderMarkdown(row.error_reason || i18n('未填写原因'),
+                                                                reasonCallout(dom, i18n('上次更新审核未通过'), i18n('请按上述意见修改后再提交更新包；线上版本不受影响。')));
                                                         } else if (review === 1) {
-                                                            dom.html(`<div class="alert alert-warning py-2 px-3 mb-2" style="font-size:13px;line-height:1.6;">`
-                                                                + `<b>${i18n('已有更新包正在审核中')}</b>`
-                                                                + `<span class="text-muted d-block mt-1">${i18n('现在再提交会覆盖待审的版本并重新排队；无需修改请等待审核结果。')}</span></div>`);
+                                                            const api = dialogApi();
+                                                            const title = i18n('已有更新包正在审核中');
+                                                            const text = i18n('现在再提交会覆盖待审的版本并重新排队；无需修改请等待审核结果。');
+                                                            dom.empty().append(api && typeof api.callout === 'function'
+                                                                ? api.callout({tone: 'warning', icon: 'hourglass_top', title: title, body: text})
+                                                                : $('<div class="sd-callout sd-callout--warning"></div>').append($('<strong></strong>').text(title), $('<p></p>').text(text)));
                                                         }
                                                     }
                                                 },
@@ -844,14 +1244,14 @@
                                                     name: "audit_version",
                                                     type: "input",
                                                     default: row?.version || "",
-                                                    placeholder: "如 1.0.4，会自动写入插件的 Info",
+                                                    placeholder: "如 1.0.4",
                                                     required: true
                                                 },
                                                 {
                                                     title: "更新内容",
                                                     name: "audit_update_content",
                                                     type: "textarea",
-                                                    height: 200,
+                                                    height: 160,
                                                     placeholder: "必填，否则会导致插件无法更新",
                                                     required: true
                                                 },
@@ -862,25 +1262,58 @@
                                     assign: row,
                                     autoPosition: true,
                                     adaptiveHeight: true,
-                                    confirmText: `${util.icon("fa-duotone fa-regular fa-cloud-arrow-up")} ${i18n('确认提交')}`,
-                                    renderComplete: unique => {
+                                    maxmin: false,
+                                    confirmText: `${util.icon("fa-duotone fa-regular fa-cloud-arrow-up")} ${i18n('提交审核')}`,
+                                    renderComplete: (unique, index) => {
                                         $('.' + unique + ' input[name="audit_version"]').attr({
                                             autocapitalize: 'none',
                                             autocomplete: 'off',
                                             spellcheck: 'false',
                                             maxlength: '32'
                                         });
+                                        const dialog = decorateDialog(index, unique, {icon: 'upgrade', title: i18n('上传更新包'), plugin: row, size: 'lg', focus: 'audit_version'});
+                                        if (dialog) {
+                                            dialog.validate([
+                                                {name: 'audit_version', check: value => versionError(value, true)},
+                                                {name: 'audit_update_content', check: value => String(value).trim() ? '' : i18n('请填写更新内容')}
+                                            ]);
+                                        }
                                     },
-                                    width: "580px"
+                                    width: "620px"
                                 });
                             }
                         },
                         {
                             icon: 'fa-duotone fa-regular fa-earth-asia text-primary',
                             class: 'admin-mobile-operation-only text-primary',
-                            title: '访问官网',
+                            title: '查看演示',
                             show: row => mobileAdminEnabled() && Boolean(row.web_site) && row.web_site !== '#',
                             click: (event, value, row) => openExternal(row.web_site)
+                        },
+                        {
+                            //必须排在最后：手机端按位置（operation:N）认操作，插在前面会把「查看演示」挤错位
+                            //商店确认支持之前先藏着（ss-op），确认不支持就不再渲染
+                            icon: 'fa-duotone fa-regular fa-comment',
+                            title: '评论',
+                            class: 'text-primary ss-op',
+                            show: () => Boolean(social) && social.available() !== false,
+                            click: (event, value, row) => social && social.open(row, event?.currentTarget)
+                        },
+                        {
+                            //同样按位置认（operation:5），新按钮只能往后加
+                            icon: 'fa-duotone fa-regular fa-pen-to-square',
+                            title: '编辑简介',
+                            class: 'text-primary',
+                            show: () => true,
+                            click: (event, value, row) => _EditDescription(row)
+                        },
+                        {
+                            //手动授权、授权记录与私有模式（grants.js），同样按位置认（operation:6）
+                            icon: 'fa-duotone fa-regular fa-key',
+                            title: '授权与私有',
+                            class: 'text-primary',
+                            show: () => Boolean(window.StoreGrants),
+                            click: (event, value, row) => window.StoreGrants && window.StoreGrants.open(row, {social: social})
                         }
                     ]
                 }
@@ -895,13 +1328,51 @@
                     type: "input",
                     placeholder: "纯英文数字按标识搜索，否则按应用名称搜索"
                 },
+                //电脑上这两个下拉框由状态胶囊（devfront.js）代填，界面上藏起来；手机的筛选面板照常显示
                 {title: "上架状态", name: "status", type: "select", dict: "_developer_plugin_status"},
-                {title: "插件类型", name: "type", type: "select", dict: "_store_plugin_type"},
+                //电脑上和插件市场的下拉框一样，选完立刻生效；手机的筛选面板要按「应用」才生效，这里不抢先提交
+                {
+                    title: "插件类型", name: "type", type: "select", dict: "_store_plugin_type",
+                    change: search => {
+                        if (!mobileAdminEnabled()) search.submit();
+                    }
+                },
                 {title: "更新审核状态", name: "audit_review_status", type: "select", dict: "_developer_plugin_audit_review_status"}
             ]);
 
             table.setPagination(20, [20, 50, 100, 200]);
+            if (social) {
+                table.onResponse(res => social.loaded(res));
+                table.onComplete(() => social.painted());
+            }
+            //卡片视图、状态胶囊跟着表格每次画完一起更新
+            if (front) table.onComplete(() => front.painted());
             table.render();
+            if (front) front.mount();
+            //After the first load, a search or reload of the plugin list while another tab is open
+            //(mobile search bar, create dialog) brings the list to the front
+            let listLoaded = false;
+            if (tabs) table.$table.on('admin:table:ready' + namespace + ' admin:table:update' + namespace, event => {
+                const detail = event && (event.detail || (event.originalEvent && event.originalEvent.detail));
+                const status = detail && detail.snapshot && detail.snapshot.status ? detail.snapshot.status.status : '';
+                if (status === 'success' || status === 'error') listLoaded = true;
+                else if (status === 'loading' && listLoaded && tabs.current() !== 'plugins') tabs.select('plugins', {user: true});
+            });
+            //Old stores without the withdrawal APIs: no card and no tab
+            const earningsPanel = document.getElementById('dev-panel-earnings');
+            if (earningsPanel && window.StoreEarnings && typeof window.StoreEarnings.attach === 'function') {
+                earnings = window.StoreEarnings.attach({
+                    host: earningsPanel,
+                    onState: (state, info) => {
+                        if (!tabs || !controllerActive) return;
+                        tabs.available('earnings', state !== 'unavailable');
+                        const active = state === 'ready' && info && info.active ? info.active : null;
+                        tabs.status('earnings', active ? 'wait' : null, active ? (active.status === 'processing' ? i18n('提现处理中') : i18n('提现待审核')) : '');
+                    }
+                });
+            } else if (tabs) {
+                tabs.available('earnings', false);
+            }
 
             $('.developerCreatePlugin').off(namespace).on('click' + namespace, () => {
                 _Modal();
@@ -930,6 +1401,15 @@
         $('.admin-store-service-retry').off('click.mdStoreDeveloperRetry');
         $(document).off('click' + namespace, '.dev-reject-reason');
         $(document).off('pjax:beforeReplace' + namespace);
+        if (window.StoreGrants && typeof window.StoreGrants.close === 'function') window.StoreGrants.close();
+        if (earnings) earnings.destroy();
+        earnings = null;
+        if (window.StoreWithdraw && typeof window.StoreWithdraw.close === 'function') window.StoreWithdraw.close();
+        if (window.StoreDialog && typeof window.StoreDialog.dispose === 'function') window.StoreDialog.dispose();
+        if (front) front.destroy();
+        if (tabs) tabs.destroy();
+        if (social) social.destroy();
+        if (table && table.$table) table.$table.off(namespace);
         if (table && !table.isDestroyed && typeof table.destroy === 'function') table.destroy();
         table = null;
         if (window.__mdStoreDeveloperDestroy === destroy) delete window.__mdStoreDeveloperDestroy;

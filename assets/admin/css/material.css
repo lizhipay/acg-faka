@@ -3202,7 +3202,6 @@ html[data-theme-pref="auto"]  #md-theme-toggle .md-ico-auto { display: inline-bl
   :root[data-theme] .dash-todo { order: 3; }
   :root[data-theme] .dash-trend { order: 4; }
   :root[data-theme] .dash-data { order: 5; }
-  :root[data-theme] .dash-account { order: 6; }
 }
 
 /* --- 卡片 --- */
@@ -3627,27 +3626,6 @@ html[data-theme-pref="auto"]  #md-theme-toggle .md-ico-auto { display: inline-bl
 @container (min-width: 720px) {
   :root[data-theme] .dash-news__list { grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 24px; }
   :root[data-theme] .dash-news__item:nth-child(2)::before { opacity: 0; }
-}
-
-/* --- 登录信息 --- */
-:root[data-theme] .dash-account__who { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; padding-bottom: 16px; border-bottom: 1px solid var(--dash-line); }
-:root[data-theme] .dash-account__avatar { flex: none; width: 40px; height: 40px; border-radius: 50%; background: var(--dash-fill); object-fit: cover; }
-:root[data-theme] .dash-account__id { display: flex; flex-direction: column; min-width: 0; }
-:root[data-theme] .dash-account__name { overflow: hidden; color: var(--dash-ink); font-size: 14px; font-weight: 600; line-height: 20px; text-overflow: ellipsis; white-space: nowrap; }
-:root[data-theme] .dash-account__email { overflow: hidden; color: var(--dash-ink-3); font-size: 12.5px; line-height: 18px; text-overflow: ellipsis; white-space: nowrap; }
-:root[data-theme] .dash-account__list { margin: 0; }
-:root[data-theme] .dash-account__row { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; padding: 4px 0; font-size: 12.5px; line-height: 20px; }
-:root[data-theme] .dash-account__row > dt { margin: 0; color: var(--dash-ink-3); font-weight: 400; white-space: nowrap; }
-:root[data-theme] .dash-account__row > dd { margin: 0; color: var(--dash-ink-2); font-weight: 500; text-align: right; overflow-wrap: anywhere; }
-:root[data-theme] .dash-account__row small { display: block; color: var(--dash-ink-3); font-size: 11.5px; font-weight: 400; line-height: 18px; }
-:root[data-theme] .dash-account__muted { color: var(--dash-ink-3) !important; font-weight: 400 !important; }
-/* 单列布局里账户卡片横向铺开；左栏里保持竖排。卡片不能用自己的容器查询改自己，所以按整页容器的单列区间判断 */
-@container dash (min-width: 660px) and (max-width: 1079.98px) {
-  :root[data-theme] .dash-account { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 40px; }
-  :root[data-theme] .dash-account__who { margin: 0; padding: 0; border: 0; }
-  :root[data-theme] .dash-account__list { display: flex; gap: 40px; }
-  :root[data-theme] .dash-account__row { flex-direction: column; gap: 0; }
-  :root[data-theme] .dash-account__row > dd { text-align: left; }
 }
 
 @media (prefers-reduced-motion: reduce) {

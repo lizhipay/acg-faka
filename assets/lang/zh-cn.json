@@ -435,8 +435,8 @@
     "count": 1
   },
   "上次登录": {
-    "scene": "tpl",
-    "count": 2
+    "scene": "js",
+    "count": 1
   },
   "上次登录 IP": {
     "scene": "tpl",
@@ -701,7 +701,7 @@
   },
   "个": {
     "scene": "js",
-    "count": 9
+    "count": 10
   },
   "个。": {
     "scene": "js",
@@ -829,7 +829,7 @@
   },
   "个，失败": {
     "scene": "js",
-    "count": 3
+    "count": 4
   },
   "个；仍启用余额充值": {
     "scene": "js",
@@ -932,10 +932,6 @@
     "count": 3
   },
   "主题/模版": {
-    "scene": "js",
-    "count": 1
-  },
-  "主题免费使用，包括后期会继续上架数百上千种插件": {
     "scene": "js",
     "count": 1
   },
@@ -1159,10 +1155,6 @@
     "scene": "js",
     "count": 1
   },
-  "付款购买": {
-    "scene": "js",
-    "count": 2
-  },
   "代券": {
     "scene": "js",
     "count": 1
@@ -1221,7 +1213,7 @@
   },
   "价格加载中": {
     "scene": "js",
-    "count": 1
+    "count": 3
   },
   "价格同步(对接)": {
     "scene": "js",
@@ -1242,13 +1234,9 @@
   "任意联系方式": "任意联系方式",
   "企业版": {
     "scene": "tpl",
-    "count": 3
+    "count": 6
   },
   "企业版专属售后通道": {
-    "scene": "js",
-    "count": 1
-  },
-  "企业版专用功能建议通道，可有效提交新功能需求": {
     "scene": "js",
     "count": 1
   },
@@ -1258,7 +1246,7 @@
   },
   "企业版免费": {
     "scene": "js",
-    "count": 4
+    "count": 5
   },
   "企业版免费使用": {
     "scene": "js",
@@ -2166,7 +2154,7 @@
   },
   "全部": {
     "scene": "tpl",
-    "count": 8
+    "count": 10
   },
   "全部上架完成": {
     "scene": "js",
@@ -2195,10 +2183,6 @@
   "全部商品": {
     "scene": "js",
     "count": 2
-  },
-  "全部官方插件": {
-    "scene": "js",
-    "count": 1
   },
   "全部工单": {
     "scene": "tpl",
@@ -2410,10 +2394,6 @@
   },
   "其他验证码": {
     "scene": "tpl",
-    "count": 1
-  },
-  "内侧版、预览版抢先体验": {
-    "scene": "js",
     "count": 1
   },
   "内容": {
@@ -3381,10 +3361,6 @@
     "scene": "js",
     "count": 1
   },
-  "原价": {
-    "scene": "js",
-    "count": 2
-  },
   "原因": {
     "scene": "js",
     "count": 1
@@ -3571,7 +3547,7 @@
   },
   "取消": {
     "scene": "tpl",
-    "count": 10
+    "count": 12
   },
   "取消全选": {
     "scene": "js",
@@ -3746,10 +3722,6 @@
     "count": 1
   },
   "同步价格": {
-    "scene": "js",
-    "count": 1
-  },
-  "同步任务已结束": {
     "scene": "js",
     "count": 1
   },
@@ -4547,7 +4519,7 @@
   },
   "处理中": {
     "scene": "tpl",
-    "count": 2
+    "count": 4
   },
   "处理信息": {
     "scene": "js",
@@ -4911,7 +4883,7 @@
   },
   "官方": {
     "scene": "js",
-    "count": 1
+    "count": 5
   },
   "官方公告": {
     "scene": "tpl",
@@ -5627,7 +5599,7 @@
   },
   "已复制": {
     "scene": "js",
-    "count": 2
+    "count": 3
   },
   "已复制 CNAME 地址": {
     "scene": "js",
@@ -5675,7 +5647,7 @@
   },
   "已打款": {
     "scene": "js",
-    "count": 1
+    "count": 2
   },
   "已投递": {
     "scene": "js",
@@ -5916,7 +5888,7 @@
   },
   "应用商店": {
     "scene": "tpl",
-    "count": 3
+    "count": 4
   },
   "应用商店商品": {
     "scene": "js",
@@ -5924,7 +5896,7 @@
   },
   "应用商店暂时无法连接": {
     "scene": "js",
-    "count": 1
+    "count": 3
   },
   "应用商店请求失败，请稍后再试": {
     "scene": "api",
@@ -6168,7 +6140,7 @@
   },
   "开通企业版": {
     "scene": "js",
-    "count": 2
+    "count": 5
   },
   "开通企业版(免费使用所有插件/获得技术支持)": {
     "scene": "tpl",
@@ -6560,7 +6532,7 @@
   },
   "微信支付": {
     "scene": "js",
-    "count": 2
+    "count": 1
   },
   "微信收款二维码（提现）": {
     "scene": "tpl",
@@ -6668,14 +6640,6 @@
   },
   "您当前商户等级暂不支持店铺功能，": {
     "scene": "tpl",
-    "count": 1
-  },
-  "您所购买的企业版，将统一归属于您的应用商店账户名下。无论您更换服务器或重新安装程序，只需登录购买时所使用的应用商店账户，即可迅速将产品绑定至新的网站上。": {
-    "scene": "js",
-    "count": 1
-  },
-  "您所购买的插件，将统一归属于您的应用商店账户名下。无论您更换服务器或重新安装程序，只需登录购买时所使用的应用商店账户，即可迅速将产品绑定至新的网站上。": {
-    "scene": "js",
     "count": 1
   },
   "您提交的数据已被系统存储(｡•ᴗ-)_": {
@@ -7053,7 +7017,7 @@
   },
   "手续费": {
     "scene": "js",
-    "count": 3
+    "count": 4
   },
   "手续费/佣金": {
     "scene": "js",
@@ -7445,7 +7409,7 @@
   },
   "推荐": {
     "scene": "tpl",
-    "count": 4
+    "count": 5
   },
   "推荐分类名称": {
     "scene": "tpl",
@@ -7521,7 +7485,7 @@
   },
   "提现": {
     "scene": "tpl",
-    "count": 4
+    "count": 6
   },
   "提现处理只接受 POST 请求": {
     "scene": "api",
@@ -7569,7 +7533,7 @@
   },
   "提现金额": {
     "scene": "js",
-    "count": 1
+    "count": 3
   },
   "提示文字": {
     "scene": "js",
@@ -7577,7 +7541,7 @@
   },
   "插件": {
     "scene": "js",
-    "count": 1
+    "count": 2
   },
   "插件不存在": {
     "scene": "api",
@@ -8740,10 +8704,6 @@
     "scene": "js",
     "count": 1
   },
-  "暂无记录": {
-    "scene": "tpl",
-    "count": 1
-  },
   "暂时无法读取后台菜单": {
     "scene": "js",
     "count": 1
@@ -9344,10 +9304,6 @@
     "scene": "tpl",
     "count": 1
   },
-  "本次登录 IP": {
-    "scene": "tpl",
-    "count": 1
-  },
   "本次结算": {
     "scene": "tpl",
     "count": 1
@@ -9692,7 +9648,7 @@
   },
   "正在加载": {
     "scene": "js",
-    "count": 3
+    "count": 10
   },
   "正在加载…": {
     "scene": "js",
@@ -9852,10 +9808,6 @@
   },
   "此宝贝已被他人抢走": {
     "scene": "api",
-    "count": 1
-  },
-  "此插件企业版免费用，开通企业版更省钱更超值！": {
-    "scene": "js",
     "count": 1
   },
   "此插件没有文档": {
@@ -10582,10 +10534,6 @@
     "scene": "js",
     "count": 1
   },
-  "点我开企业版": {
-    "scene": "js",
-    "count": 1
-  },
   "父级分类": {
     "scene": "js",
     "count": 1
@@ -10856,10 +10804,6 @@
     "scene": "js",
     "count": 1
   },
-  "登录信息": {
-    "scene": "tpl",
-    "count": 1
-  },
   "登录后可查看已购买资源、授权和应用商店内容。": {
     "scene": "js",
     "count": 1
@@ -10878,7 +10822,7 @@
   },
   "登录应用商店": {
     "scene": "js",
-    "count": 3
+    "count": 4
   },
   "登录成功": {
     "scene": "js",
@@ -11346,7 +11290,7 @@
   },
   "确认提交": {
     "scene": "js",
-    "count": 3
+    "count": 5
   },
   "确认操作": {
     "scene": "js",
@@ -11438,7 +11382,7 @@
   },
   "确认绑定": {
     "scene": "js",
-    "count": 1
+    "count": 2
   },
   "确认补单": {
     "scene": "js",
@@ -12078,7 +12022,7 @@
   },
   "累计收益": {
     "scene": "tpl",
-    "count": 1
+    "count": 2
   },
   "累计统计": {
     "scene": "js",
@@ -12465,10 +12409,6 @@
     "count": 1
   },
   "网络异常，支付订单未创建。": {
-    "scene": "js",
-    "count": 1
-  },
-  "网络异常，无法确认同步任务状态，请检查同步日志后再操作": {
     "scene": "js",
     "count": 1
   },
@@ -13163,10 +13103,6 @@
   "订单金额：": {
     "scene": "js",
     "count": 1
-  },
-  "订阅类型": {
-    "scene": "js",
-    "count": 2
   },
   "记录": {
     "scene": "js",
@@ -14476,7 +14412,7 @@
   },
   "账户余额": {
     "scene": "tpl",
-    "count": 2
+    "count": 3
   },
   "货币类型": {
     "scene": "js",
@@ -14712,7 +14648,7 @@
   },
   "运行中": {
     "scene": "js",
-    "count": 1
+    "count": 4
   },
   "近 7 日收入": {
     "scene": "tpl",
@@ -14720,7 +14656,7 @@
   },
   "返回修改": {
     "scene": "js",
-    "count": 1
+    "count": 3
   },
   "返回后台": {
     "scene": "js",
@@ -15373,7 +15309,7 @@
   },
   "重新加载": {
     "scene": "tpl",
-    "count": 5
+    "count": 6
   },
   "重新发送": {
     "scene": "js",
@@ -15409,11 +15345,11 @@
   },
   "重试": {
     "scene": "tpl",
-    "count": 1
+    "count": 2
   },
   "金额": {
     "scene": "js",
-    "count": 3
+    "count": 4
   },
   "金额变化会即时更新": {
     "scene": "tpl",
@@ -16518,7 +16454,7 @@
   },
   "网络异常，请稍后重试": {
     "scene": "js",
-    "count": 1
+    "count": 3
   },
   "非法字段名": {
     "scene": "api",
@@ -16746,7 +16682,7 @@
   },
   "完成": {
     "scene": "js",
-    "count": 1
+    "count": 2
   },
   "重复": {
     "scene": "js",
@@ -17690,7 +17626,7 @@
   },
   "已处理": {
     "scene": "js",
-    "count": 1
+    "count": 2
   },
   "应用进度": {
     "scene": "js",
@@ -17730,7 +17666,7 @@
   },
   "服务器返回的进度无效": {
     "scene": "js",
-    "count": 1
+    "count": 2
   },
   "应用失败": {
     "scene": "js",
@@ -17933,6 +17869,1642 @@
     "count": 1
   },
   "最多 64 个字": {
+    "scene": "js",
+    "count": 1
+  },
+  "规格选择错误": {
+    "scene": "api",
+    "count": 1
+  },
+  "同步完成：成功": {
+    "scene": "js",
+    "count": 1
+  },
+  "网络异常，同步已暂停，可在同步日志里继续": {
+    "scene": "js",
+    "count": 1
+  },
+  "上次同步没有完成": {
+    "scene": "js",
+    "count": 1
+  },
+  "继续同步只处理剩下的商品；从头同步会重新同步全部商品。": {
+    "scene": "js",
+    "count": 1
+  },
+  "继续同步": {
+    "scene": "js",
+    "count": 2
+  },
+  "从头同步": {
+    "scene": "js",
+    "count": 1
+  },
+  "同步会在后台继续，完成后会提示": {
+    "scene": "js",
+    "count": 1
+  },
+  "没有可继续的同步任务，请重新开始同步": {
+    "scene": "api",
+    "count": 1
+  },
+  "同步参数不正确": {
+    "scene": "api",
+    "count": 1
+  },
+  "默认排序": {
+    "scene": "js",
+    "count": 1
+  },
+  "最新上架": {
+    "scene": "js",
+    "count": 1
+  },
+  "最早上架": {
+    "scene": "js",
+    "count": 1
+  },
+  "最近更新": {
+    "scene": "js",
+    "count": 1
+  },
+  "最久未更新": {
+    "scene": "js",
+    "count": 1
+  },
+  "名称 A→Z": {
+    "scene": "js",
+    "count": 1
+  },
+  "名称 Z→A": {
+    "scene": "js",
+    "count": 1
+  },
+  "安装最多": {
+    "scene": "js",
+    "count": 1
+  },
+  "价格从低到高": {
+    "scene": "js",
+    "count": 1
+  },
+  "价格从高到低": {
+    "scene": "js",
+    "count": 1
+  },
+  "更新于": {
+    "scene": "js",
+    "count": 1
+  },
+  "同步进度写入失败，请检查 runtime 目录权限": {
+    "scene": "api",
+    "count": 1
+  },
+  "每日推荐": {
+    "scene": "tpl",
+    "count": 1
+  },
+  "已抵扣 {amount}": {
+    "scene": "js",
+    "count": 1
+  },
+  "登录后会排除你已购买的项目": {
+    "scene": "js",
+    "count": 1
+  },
+  "新上架": {
+    "scene": "js",
+    "count": 1
+  },
+  "收起每日推荐": {
+    "scene": "tpl",
+    "count": 2
+  },
+  "展开每日推荐": {
+    "scene": "js",
+    "count": 1
+  },
+  "一般讨论": {
+    "scene": "js",
+    "count": 2
+  },
+  "问题反馈": {
+    "scene": "js",
+    "count": 1
+  },
+  "功能建议": {
+    "scene": "js",
+    "count": 1
+  },
+  "回复我的": {
+    "scene": "js",
+    "count": 1
+  },
+  "回复了你": {
+    "scene": "js",
+    "count": 1
+  },
+  "新评论": {
+    "scene": "js",
+    "count": 1
+  },
+  "发表了评论": {
+    "scene": "js",
+    "count": 1
+  },
+  "新回复": {
+    "scene": "js",
+    "count": 1
+  },
+  "回复了评论": {
+    "scene": "js",
+    "count": 1
+  },
+  "点赞": {
+    "scene": "js",
+    "count": 4
+  },
+  "取消点赞": {
+    "scene": "js",
+    "count": 2
+  },
+  "评分": {
+    "scene": "js",
+    "count": 1
+  },
+  "评论": {
+    "scene": "js",
+    "count": 8
+  },
+  "待处理 {count}": {
+    "scene": "js",
+    "count": 2
+  },
+  "{count} 条未读": {
+    "scene": "js",
+    "count": 3
+  },
+  "通知": {
+    "scene": "js",
+    "count": 4
+  },
+  "返回": {
+    "scene": "js",
+    "count": 1
+  },
+  "{count} 星": {
+    "scene": "js",
+    "count": 3
+  },
+  "最新": {
+    "scene": "js",
+    "count": 1
+  },
+  "最热": {
+    "scene": "js",
+    "count": 1
+  },
+  "评论类型": {
+    "scene": "js",
+    "count": 2
+  },
+  "{count} 个评分": {
+    "scene": "js",
+    "count": 1
+  },
+  "暂无评分": {
+    "scene": "js",
+    "count": 1
+  },
+  "我的评分": {
+    "scene": "js",
+    "count": 2
+  },
+  "撤回评分": {
+    "scene": "js",
+    "count": 2
+  },
+  "评论加载失败": {
+    "scene": "js",
+    "count": 1
+  },
+  "暂无评论": {
+    "scene": "js",
+    "count": 1
+  },
+  "该分类暂无评论": {
+    "scene": "js",
+    "count": 1
+  },
+  "加载更多": {
+    "scene": "tpl",
+    "count": 4
+  },
+  "没有更多了": {
+    "scene": "js",
+    "count": 2
+  },
+  "置顶": {
+    "scene": "js",
+    "count": 1
+  },
+  "已置顶": {
+    "scene": "js",
+    "count": 2
+  },
+  "取消置顶": {
+    "scene": "js",
+    "count": 1
+  },
+  "已取消置顶": {
+    "scene": "js",
+    "count": 1
+  },
+  "未通过审核，仅你可见": {
+    "scene": "js",
+    "count": 2
+  },
+  "回复": {
+    "scene": "js",
+    "count": 3
+  },
+  "改为未处理": {
+    "scene": "js",
+    "count": 2
+  },
+  "标为已处理": {
+    "scene": "js",
+    "count": 2
+  },
+  "删除这条回复？": {
+    "scene": "js",
+    "count": 1
+  },
+  "删除这条评论？": {
+    "scene": "js",
+    "count": 1
+  },
+  "删除这条评论？回复也会一并隐藏": {
+    "scene": "js",
+    "count": 1
+  },
+  "展开更多回复": {
+    "scene": "js",
+    "count": 1
+  },
+  "展开 {count} 条回复": {
+    "scene": "js",
+    "count": 1
+  },
+  "暂时无法评论": {
+    "scene": "js",
+    "count": 1
+  },
+  "写评论": {
+    "scene": "js",
+    "count": 3
+  },
+  "发送": {
+    "scene": "js",
+    "count": 2
+  },
+  "Enter 发送，Shift+Enter 换行": {
+    "scene": "js",
+    "count": 1
+  },
+  "取消回复": {
+    "scene": "js",
+    "count": 2
+  },
+  "回复 @{name}": {
+    "scene": "js",
+    "count": 1
+  },
+  "评论最多 500 个字": {
+    "scene": "js",
+    "count": 1
+  },
+  "已发布": {
+    "scene": "js",
+    "count": 2
+  },
+  "全部标为已读": {
+    "scene": "js",
+    "count": 2
+  },
+  "通知加载失败": {
+    "scene": "js",
+    "count": 1
+  },
+  "暂无通知": {
+    "scene": "js",
+    "count": 1
+  },
+  "查看演示": {
+    "scene": "js",
+    "count": 2
+  },
+  "演示地址": {
+    "scene": "js",
+    "count": 1
+  },
+  "插件或主题的在线演示地址": {
+    "scene": "js",
+    "count": 1
+  },
+  "请输入评论内容": {
+    "scene": "api",
+    "count": 1
+  },
+  "内容编码不正确，请刷新后重试": {
+    "scene": "api",
+    "count": 1
+  },
+  "今日推荐": {
+    "scene": "js",
+    "count": 1
+  },
+  "热销": {
+    "scene": "js",
+    "count": 1
+  },
+  "最受好评": {
+    "scene": "js",
+    "count": 1
+  },
+  "查看全部": {
+    "scene": "js",
+    "count": 1
+  },
+  "全部应用": {
+    "scene": "js",
+    "count": 1
+  },
+  "向左滚动": {
+    "scene": "js",
+    "count": 1
+  },
+  "向右滚动": {
+    "scene": "js",
+    "count": 1
+  },
+  "立即开通 ¥{price}": {
+    "scene": "js",
+    "count": 1
+  },
+  "升级企业版 ¥{price}": {
+    "scene": "js",
+    "count": 1
+  },
+  "已拥有": {
+    "scene": "js",
+    "count": 1
+  },
+  "已购买": {
+    "scene": "js",
+    "count": 2
+  },
+  "有更新 {version}": {
+    "scene": "js",
+    "count": 1
+  },
+  "线上演示": {
+    "scene": "js",
+    "count": 2
+  },
+  "显示方式": {
+    "scene": "js",
+    "count": 1
+  },
+  "卡片": {
+    "scene": "js",
+    "count": 1
+  },
+  "列表": {
+    "scene": "js",
+    "count": 1
+  },
+  "没有符合条件的应用": {
+    "scene": "js",
+    "count": 1
+  },
+  "应用列表加载失败": {
+    "scene": "js",
+    "count": 1
+  },
+  "编辑简介": {
+    "scene": "js",
+    "count": 2
+  },
+  "一两句话说清楚插件能做什么，可以换行": {
+    "scene": "js",
+    "count": 1
+  },
+  "最多 255 个字，可以换行；保存前商店会先审核内容。": {
+    "scene": "js",
+    "count": 1
+  },
+  "正在保存，请稍候": {
+    "scene": "js",
+    "count": 1
+  },
+  "请输入简介": {
+    "scene": "js",
+    "count": 1
+  },
+  "简介最多 255 个字": {
+    "scene": "js",
+    "count": 1
+  },
+  "简介已更新": {
+    "scene": "js",
+    "count": 1
+  },
+  "简介没有保存，请稍后重试": {
+    "scene": "js",
+    "count": 1
+  },
+  "网络异常，简介没有保存。": {
+    "scene": "js",
+    "count": 1
+  },
+  "已订阅": {
+    "scene": "js",
+    "count": 2
+  },
+  "已订阅，可转移授权": {
+    "scene": "js",
+    "count": 1
+  },
+  "尚未订阅": {
+    "scene": "js",
+    "count": 1
+  },
+  "· 已订阅": {
+    "scene": "js",
+    "count": 1
+  },
+  "· 未订阅": {
+    "scene": "js",
+    "count": 1
+  },
+  "企业版专享": {
+    "scene": "js",
+    "count": 6
+  },
+  "授权给用户": {
+    "scene": "js",
+    "count": 2
+  },
+  "私有": {
+    "scene": "js",
+    "count": 3
+  },
+  "已授权 {count} 人": {
+    "scene": "js",
+    "count": 2
+  },
+  "授权与私有": {
+    "scene": "js",
+    "count": 1
+  },
+  "私有模式": {
+    "scene": "js",
+    "count": 1
+  },
+  "开启后不在应用商店上架，只有你手动授权或买过的人能在「已订阅」里看到、安装。": {
+    "scene": "js",
+    "count": 1
+  },
+  "目前：私有": {
+    "scene": "js",
+    "count": 1
+  },
+  "目前：公开": {
+    "scene": "js",
+    "count": 1
+  },
+  "设为私有后，只有你手动授权或买过的人能看到、安装与验证；目前没有授权记录但已安装的站点，下次验证时会失效。": {
+    "scene": "js",
+    "count": 1
+  },
+  "设为私有": {
+    "scene": "js",
+    "count": 1
+  },
+  "确认设为私有": {
+    "scene": "js",
+    "count": 1
+  },
+  "已设为私有": {
+    "scene": "js",
+    "count": 1
+  },
+  "已取消私有": {
+    "scene": "js",
+    "count": 1
+  },
+  "没有切换成功，请稍后重试": {
+    "scene": "js",
+    "count": 1
+  },
+  "对方在应用商店的用户名": {
+    "scene": "js",
+    "count": 1
+  },
+  "到期日期": {
+    "scene": "js",
+    "count": 1
+  },
+  "选填，例如对方的站点或用途": {
+    "scene": "js",
+    "count": 1
+  },
+  "确认授权": {
+    "scene": "js",
+    "count": 1
+  },
+  "授权期限": {
+    "scene": "js",
+    "count": 1
+  },
+  "期限": {
+    "scene": "js",
+    "count": 1
+  },
+  "到期日": {
+    "scene": "js",
+    "count": 1
+  },
+  "用户名格式不正确": {
+    "scene": "js",
+    "count": 1
+  },
+  "请选择到期日期": {
+    "scene": "js",
+    "count": 1
+  },
+  "已授权给 {name}": {
+    "scene": "js",
+    "count": 1
+  },
+  "对方已经拥有这个插件的授权": {
+    "scene": "js",
+    "count": 1
+  },
+  "要再给一份吗？对方可以装在另一台服务器上。": {
+    "scene": "js",
+    "count": 1
+  },
+  "对方已有授权": {
+    "scene": "js",
+    "count": 1
+  },
+  "再给一份（另一台服务器）": {
+    "scene": "js",
+    "count": 1
+  },
+  "授权没有成功，请稍后重试": {
+    "scene": "js",
+    "count": 1
+  },
+  "授权记录": {
+    "scene": "js",
+    "count": 1
+  },
+  "已于 {date} 到期": {
+    "scene": "js",
+    "count": 1
+  },
+  "到期 {date}": {
+    "scene": "js",
+    "count": 1
+  },
+  "撤销": {
+    "scene": "js",
+    "count": 1
+  },
+  "授权于 {date}": {
+    "scene": "js",
+    "count": 1
+  },
+  "撤销后，{name} 将立即失去使用权。": {
+    "scene": "js",
+    "count": 1
+  },
+  "撤销授权": {
+    "scene": "js",
+    "count": 1
+  },
+  "确认撤销": {
+    "scene": "js",
+    "count": 1
+  },
+  "已撤销授权": {
+    "scene": "js",
+    "count": 1
+  },
+  "没有撤销成功，请稍后重试": {
+    "scene": "js",
+    "count": 1
+  },
+  "还没有授权记录": {
+    "scene": "js",
+    "count": 1
+  },
+  "授权后，对方在应用商店的「已订阅」里就能看到这个插件。": {
+    "scene": "js",
+    "count": 1
+  },
+  "授权记录加载失败": {
+    "scene": "js",
+    "count": 1
+  },
+  "到期日期不正确": {
+    "scene": "api",
+    "count": 1
+  },
+  "有效": {
+    "scene": "js",
+    "count": 1
+  },
+  "已撤销": {
+    "scene": "js",
+    "count": 1
+  },
+  "撤销于 {date}": {
+    "scene": "js",
+    "count": 1
+  },
+  "授权已不存在": {
+    "scene": "js",
+    "count": 1
+  },
+  "尚未绑定到对方的服务器": {
+    "scene": "js",
+    "count": 1
+  },
+  "已绑定服务器 {ip}": {
+    "scene": "js",
+    "count": 1
+  },
+  "已绑定服务器": {
+    "scene": "js",
+    "count": 1
+  },
+  "NEW・{days} 天前": {
+    "scene": "js",
+    "count": 1
+  },
+  "NEW・今天": {
+    "scene": "js",
+    "count": 1
+  },
+  "{count} 则评论": {
+    "scene": "js",
+    "count": 1
+  },
+  "{count} 款官方付费插件，一次全部带走": {
+    "scene": "js",
+    "count": 2
+  },
+  "全部官方付费插件与主题免费用": {
+    "scene": "js",
+    "count": 1
+  },
+  "之后新上架的官方插件也免费": {
+    "scene": "js",
+    "count": 2
+  },
+  "一次付费永久有效，已买的插件自动抵扣": {
+    "scene": "js",
+    "count": 1
+  },
+  "单买合计 ¥{value}": {
+    "scene": "js",
+    "count": 2
+  },
+  "立省 ¥{amount}・约 {rate} 折": {
+    "scene": "js",
+    "count": 2
+  },
+  "已抵扣你现有授权 ¥{amount}": {
+    "scene": "js",
+    "count": 2
+  },
+  "看包含哪 {count} 款": {
+    "scene": "js",
+    "count": 1
+  },
+  "你已是企业版：{count} 款官方插件可直接安装": {
+    "scene": "js",
+    "count": 1
+  },
+  "热销榜": {
+    "scene": "js",
+    "count": 1
+  },
+  "我的插件": {
+    "scene": "js",
+    "count": 2
+  },
+  "插件的上传、审核、定价、授权与评论": {
+    "scene": "js",
+    "count": 1
+  },
+  "AI 接入": {
+    "scene": "js",
+    "count": 1
+  },
+  "获赞": {
+    "scene": "js",
+    "count": 1
+  },
+  "重新提交": {
+    "scene": "js",
+    "count": 1
+  },
+  "等待审核": {
+    "scene": "js",
+    "count": 1
+  },
+  "还没有插件": {
+    "scene": "js",
+    "count": 1
+  },
+  "已驳回": {
+    "scene": "js",
+    "count": 5
+  },
+  "更新审核中": {
+    "scene": "js",
+    "count": 4
+  },
+  "更新被驳回": {
+    "scene": "js",
+    "count": 3
+  },
+  "查看原因": {
+    "scene": "js",
+    "count": 2
+  },
+  "审核未通过": {
+    "scene": "js",
+    "count": 2
+  },
+  "更新审核未通过": {
+    "scene": "js",
+    "count": 2
+  },
+  "审核未填写具体原因": {
+    "scene": "js",
+    "count": 2
+  },
+  "未配置": {
+    "scene": "js",
+    "count": 3
+  },
+  "已停用": {
+    "scene": "js",
+    "count": 5
+  },
+  "请填写版本号": {
+    "scene": "js",
+    "count": 2
+  },
+  "版本号应形如 1.0.4": {
+    "scene": "js",
+    "count": 1
+  },
+  "请填写价格，免费填 0": {
+    "scene": "js",
+    "count": 1
+  },
+  "价格格式不正确，最多两位小数": {
+    "scene": "js",
+    "count": 1
+  },
+  "请按上述意见修改后再提交更新包；线上版本不受影响。": {
+    "scene": "js",
+    "count": 2
+  },
+  "请按上述意见修改后再提交，提交后将重新进入审核。": {
+    "scene": "js",
+    "count": 2
+  },
+  "重新提交审核": {
+    "scene": "js",
+    "count": 2
+  },
+  "模版的 Config.php 是接口定义，会原样保留": {
+    "scene": "js",
+    "count": 1
+  },
+  "Config.php 整个剔除，不会覆盖用户站点的配置": {
+    "scene": "js",
+    "count": 1
+  },
+  "Config.php 清空为 return []; 不会带上本站密钥": {
+    "scene": "js",
+    "count": 1
+  },
+  "Setting.php 整个剔除，不会覆盖用户站点的模版设置": {
+    "scene": "js",
+    "count": 1
+  },
+  "Setting.php 原样打包，作为新站点的默认设置": {
+    "scene": "js",
+    "count": 1
+  },
+  "需要改数据库时，把 update.sql 放在插件根目录（从最初版本累计、先检测再更改、不要写注释）": {
+    "scene": "js",
+    "count": 1
+  },
+  "需要建表时，把 install.sql 放在插件根目录（sql 文件中不要带注释）": {
+    "scene": "js",
+    "count": 1
+  },
+  "无需自己压缩，提交后直接从本机目录打包上传：": {
+    "scene": "js",
+    "count": 1
+  },
+  "自动排除 runtime.log 等日志与运行态文件": {
+    "scene": "js",
+    "count": 1
+  },
+  "填写的版本号会写回插件的 Info，保证包内版本与提交一致": {
+    "scene": "js",
+    "count": 1
+  },
+  "服务器自动打包": {
+    "scene": "js",
+    "count": 2
+  },
+  "基本信息": {
+    "scene": "js",
+    "count": 1
+  },
+  "售价与版本": {
+    "scene": "js",
+    "count": 1
+  },
+  "介绍": {
+    "scene": "js",
+    "count": 1
+  },
+  "单位为元，留空或填 0 即免费": {
+    "scene": "js",
+    "count": 1
+  },
+  "请上传插件图标": {
+    "scene": "js",
+    "count": 1
+  },
+  "请填写插件名称": {
+    "scene": "js",
+    "count": 1
+  },
+  "请填写插件标识": {
+    "scene": "js",
+    "count": 1
+  },
+  "请填写插件简介": {
+    "scene": "js",
+    "count": 1
+  },
+  "保存简介": {
+    "scene": "js",
+    "count": 1
+  },
+  "复制失败，请手动复制": {
+    "scene": "js",
+    "count": 1
+  },
+  "（明文 HTTP 已自动附带 --allow-http）": {
+    "scene": "js",
+    "count": 1
+  },
+  "在终端运行这行命令，重启 Claude Code 后即可看到 acg-faka 工具。": {
+    "scene": "js",
+    "count": 1
+  },
+  "粘贴进 设置 → 开发者 → 编辑配置，保存后 Cmd+Q 完全退出并重新打开，需已安装 Node.js": {
+    "scene": "js",
+    "count": 1
+  },
+  "保存到该文件（或项目内 .cursor/mcp.json），在 设置 → MCP 里确认开启即可。": {
+    "scene": "js",
+    "count": 1
+  },
+  "Cline 面板 → MCP Servers → Configure 打开该文件粘贴；type 必须是 streamableHttp。": {
+    "scene": "js",
+    "count": 1
+  },
+  "保存后在 Cascade 的 MCP 面板点刷新；注意字段名是 serverUrl。": {
+    "scene": "js",
+    "count": 1
+  },
+  "保存到项目 .vscode/mcp.json，Copilot Chat 切到 Agent 模式即可使用。": {
+    "scene": "js",
+    "count": 1
+  },
+  "追加到该文件末尾，保存后重启 Codex，需已安装 Node.js": {
+    "scene": "js",
+    "count": 1
+  },
+  "保存到项目 opencode.json 或 ~/.config/opencode/opencode.json，重启生效。": {
+    "scene": "js",
+    "count": 1
+  },
+  "合并进该文件的 mcpServers 字段，重启 Gemini CLI 生效。": {
+    "scene": "js",
+    "count": 1
+  },
+  "操作失败": {
+    "scene": "js",
+    "count": 1
+  },
+  "网络异常，请求未完成。": {
+    "scene": "js",
+    "count": 1
+  },
+  "重置访问秘钥": {
+    "scene": "js",
+    "count": 1
+  },
+  "旧秘钥会立即失效，已接入的 AI 工具需要重新配置。": {
+    "scene": "js",
+    "count": 1
+  },
+  "生成后，按下方的步骤把配置复制到 AI 工具里即可。": {
+    "scene": "js",
+    "count": 1
+  },
+  "保存定价": {
+    "scene": "js",
+    "count": 1
+  },
+  "单位为元，填 0 即免费；超过 9999 时商店显示为「企业版专享」": {
+    "scene": "js",
+    "count": 1
+  },
+  "单位为元，填 0 即免费": {
+    "scene": "js",
+    "count": 1
+  },
+  "未填写原因": {
+    "scene": "js",
+    "count": 2
+  },
+  "上次审核未通过": {
+    "scene": "js",
+    "count": 1
+  },
+  "上次更新审核未通过": {
+    "scene": "js",
+    "count": 1
+  },
+  "已有更新包正在审核中": {
+    "scene": "js",
+    "count": 1
+  },
+  "现在再提交会覆盖待审的版本并重新排队；无需修改请等待审核结果。": {
+    "scene": "js",
+    "count": 1
+  },
+  "请填写更新内容": {
+    "scene": "js",
+    "count": 1
+  },
+  "MCP · AI 接入": {
+    "scene": "tpl",
+    "count": 1
+  },
+  "让 Claude、Cursor 等 AI 工具安全调用你的开发者中心与本机插件：查询 · 创建 · 传包 · 定价 · 简介 · 授权 · 评论 · 通知 · 启停 · 配置 · 日志": {
+    "scene": "tpl",
+    "count": 1
+  },
+  "启用 / 停用": {
+    "scene": "tpl",
+    "count": 1
+  },
+  "当前为明文 HTTP：秘钥将明文传输，建议仅在可信内网使用；桌面版 / Codex 所需的 --allow-http 已自动写入配置。": {
+    "scene": "tpl",
+    "count": 1
+  },
+  "一把秘钥，接入你的 AI 工作流": {
+    "scene": "tpl",
+    "count": 1
+  },
+  "生成访问秘钥后，Claude、Cursor 等 AI 工具即可替你打理插件的创建、传包、定价、授权与评论回复。": {
+    "scene": "tpl",
+    "count": 1
+  },
+  "选择工具": {
+    "scene": "tpl",
+    "count": 2
+  },
+  "复制配置": {
+    "scene": "tpl",
+    "count": 2
+  },
+  "重启工具，直接对话": {
+    "scene": "tpl",
+    "count": 1
+  },
+  "端点": {
+    "scene": "tpl",
+    "count": 1
+  },
+  "秘钥": {
+    "scene": "tpl",
+    "count": 1
+  },
+  "显示 / 隐藏": {
+    "scene": "tpl",
+    "count": 1
+  },
+  "秘钥可操作你名下的商店插件（包括授权给他人、以作者身份回复评论），以及本机已装插件的启停 / 配置 / 日志；配置读取默认脱敏，不涉及资金与账号密码；每次调用均有审计，泄露可随时重置或停用。": {
+    "scene": "tpl",
+    "count": 1
+  },
+  "重置秘钥": {
+    "scene": "tpl",
+    "count": 2
+  },
+  "生成访问秘钥": {
+    "scene": "tpl",
+    "count": 3
+  },
+  "暂未提交": {
+    "scene": "js",
+    "count": 1
+  },
+  "审核通过": {
+    "scene": "js",
+    "count": 1
+  },
+  "如 Invoice": {
+    "scene": "js",
+    "count": 1
+  },
+  "一两句话说清楚插件能做什么": {
+    "scene": "js",
+    "count": 1
+  },
+  "如 1.0.0": {
+    "scene": "js",
+    "count": 1
+  },
+  "如 1.0.4": {
+    "scene": "js",
+    "count": 1
+  },
+  "插件名称需为 4–32 个字": {
+    "scene": "js",
+    "count": 1
+  },
+  "Claude 插件": {
+    "scene": "tpl",
+    "count": 1
+  },
+  "已接入": {
+    "scene": "tpl",
+    "count": 1
+  },
+  "MCP 接口已停用，打开右上角的开关后 Claude 才能调用": {
+    "scene": "js",
+    "count": 1
+  },
+  "在 Claude 里直接开发、上架与管理插件": {
+    "scene": "js",
+    "count": 1
+  },
+  "接入后在 Claude 里直接开发、上架与管理插件，无需复制配置": {
+    "scene": "js",
+    "count": 1
+  },
+  "打开 Claude": {
+    "scene": "js",
+    "count": 1
+  },
+  "一键接入 Claude 插件": {
+    "scene": "js",
+    "count": 1
+  },
+  "4–32 位，英文字母开头，可用字母、数字、下划线；须和插件目录名一致": {
+    "scene": "js",
+    "count": 1
+  },
+  "插件标识需以英文字母开头，只能用字母、数字和下划线": {
+    "scene": "js",
+    "count": 1
+  },
+  "插件标识需为 4–32 位": {
+    "scene": "js",
+    "count": 1
+  },
+  "名称和简介不能包含表情符号": {
+    "scene": "js",
+    "count": 1
+  },
+  "备注最多 128 个字": {
+    "scene": "js",
+    "count": 1
+  },
+  "付款完成后自动开通到本机": {
+    "scene": "js",
+    "count": 2
+  },
+  "一次付费，永久有效": {
+    "scene": "js",
+    "count": 2
+  },
+  "选择支付方式": {
+    "scene": "js",
+    "count": 1
+  },
+  "自带开发者权限": {
+    "scene": "js",
+    "count": 1
+  },
+  "登录同一个应用商店账户即可转移授权": {
+    "scene": "js",
+    "count": 1
+  },
+  "授权归属你的应用商店账户，换服务器可转移": {
+    "scene": "js",
+    "count": 1
+  },
+  "换服务器、重装程序，授权不丢": {
+    "scene": "js",
+    "count": 1
+  },
+  "开通后即可在开发者中心创建、发布、出售自己的插件，支持 AI 接入": {
+    "scene": "js",
+    "count": 1
+  },
+  "开通企业版，这款和其他 {count} 款官方付费插件都免费": {
+    "scene": "js",
+    "count": 1
+  },
+  "开通企业版，这款和其他 {count} 款企业版应用都免费": {
+    "scene": "js",
+    "count": 1
+  },
+  "开通企业版，这款和 {count} 款官方付费插件都免费": {
+    "scene": "js",
+    "count": 1
+  },
+  "开通企业版，这款也能免费用": {
+    "scene": "js",
+    "count": 1
+  },
+  "应付": {
+    "scene": "js",
+    "count": 1
+  },
+  "已有专业版或官方插件，自动抵扣": {
+    "scene": "js",
+    "count": 1
+  },
+  "含官方 {official} 款、第三方 {third} 款付费应用": {
+    "scene": "js",
+    "count": 2
+  },
+  "另有 {count} 款免费应用": {
+    "scene": "js",
+    "count": 1
+  },
+  "内测版、预览版抢先体验": {
+    "scene": "js",
+    "count": 1
+  },
+  "免申请": {
+    "scene": "js",
+    "count": 1
+  },
+  "企业版特权": {
+    "scene": "js",
+    "count": 1
+  },
+  "企业版应用，一次全部带走": {
+    "scene": "js",
+    "count": 1
+  },
+  "企业版定价 ¥{origin}，已抵扣你现有授权 ¥{amount}": {
+    "scene": "js",
+    "count": 1
+  },
+  "企业版专属功能建议通道": {
+    "scene": "js",
+    "count": 1
+  },
+  "企业版 ¥{price}，一次付费永久有效": {
+    "scene": "js",
+    "count": 1
+  },
+  "了解企业版": {
+    "scene": "js",
+    "count": 1
+  },
+  "专属服务": {
+    "scene": "js",
+    "count": 1
+  },
+  "{count} 款官方付费插件免费用": {
+    "scene": "js",
+    "count": 1
+  },
+  "{count} 款企业版应用，一次全部带走": {
+    "scene": "js",
+    "count": 2
+  },
+  "{count} 款企业版应用免费用": {
+    "scene": "js",
+    "count": 1
+  },
+  "查看企业版应用": {
+    "scene": "js",
+    "count": 1
+  },
+  "你已是企业版：{count} 款企业版应用可直接安装": {
+    "scene": "js",
+    "count": 1
+  },
+  "购买窗口没有加载完整，请刷新页面后重试": {
+    "scene": "js",
+    "count": 1
+  },
+  "请填写 TRC20 收款地址": {
+    "scene": "js",
+    "count": 1
+  },
+  "地址里不能有空格": {
+    "scene": "js",
+    "count": 1
+  },
+  "TRC20 地址是 34 位、以大写 T 开头": {
+    "scene": "js",
+    "count": 1
+  },
+  "地址含有无效字符（不会出现 0、O、I、l），请直接从钱包复制": {
+    "scene": "js",
+    "count": 1
+  },
+  "这不是有效的 TRON 地址，请直接从钱包复制": {
+    "scene": "js",
+    "count": 1
+  },
+  "地址校验码不正确，可能有字符抄错，请直接从钱包复制": {
+    "scene": "js",
+    "count": 1
+  },
+  "这是合约或零地址，转进去的 USDT 无法取回，请改用你自己的钱包地址": {
+    "scene": "js",
+    "count": 1
+  },
+  "只有开发者账号可以提现": {
+    "scene": "js",
+    "count": 2
+  },
+  "提现暂停受理中，请稍后再试": {
+    "scene": "js",
+    "count": 1
+  },
+  "请先绑定 TRC20 收款地址": {
+    "scene": "js",
+    "count": 1
+  },
+  "收款地址已绑定，不能自行修改": {
+    "scene": "js",
+    "count": 1
+  },
+  "后台登录密码不正确": {
+    "scene": "js",
+    "count": 1
+  },
+  "报价已过期，请重新确认金额": {
+    "scene": "js",
+    "count": 1
+  },
+  "汇率或手续费已更新，请按新的报价重新确认": {
+    "scene": "js",
+    "count": 1
+  },
+  "你有一笔提现正在处理中，完成后才能再申请": {
+    "scene": "js",
+    "count": 1
+  },
+  "操作太频繁，请稍后再试": {
+    "scene": "js",
+    "count": 1
+  },
+  "暂时无法取得可靠的汇率，提现暂停受理，请稍后再试": {
+    "scene": "js",
+    "count": 1
+  },
+  "应用商店暂未开放提现": {
+    "scene": "js",
+    "count": 1
+  },
+  "操作没有成功，请稍后重试": {
+    "scene": "js",
+    "count": 1
+  },
+  "提现步骤": {
+    "scene": "js",
+    "count": 1
+  },
+  "绑定地址": {
+    "scene": "js",
+    "count": 1
+  },
+  "填写金额": {
+    "scene": "js",
+    "count": 1
+  },
+  "T 开头的 34 位地址": {
+    "scene": "js",
+    "count": 1
+  },
+  "下一步": {
+    "scene": "js",
+    "count": 2
+  },
+  "地址校验通过": {
+    "scene": "js",
+    "count": 1
+  },
+  "从钱包的「收款」页复制 TRON（TRC20）地址后粘贴": {
+    "scene": "js",
+    "count": 1
+  },
+  "收款地址绑定后不能自行修改": {
+    "scene": "js",
+    "count": 1
+  },
+  "只支持 TRC20（波场 TRON）网络的 USDT；转到其他网络或其他币种的地址无法找回": {
+    "scene": "js",
+    "count": 1
+  },
+  "请填写你自己钱包的地址，不要填交易所的临时充值地址": {
+    "scene": "js",
+    "count": 1
+  },
+  "绑定后如需更换，只能联系官方处理": {
+    "scene": "js",
+    "count": 1
+  },
+  "TRC20 收款地址": {
+    "scene": "js",
+    "count": 1
+  },
+  "收款地址已绑定": {
+    "scene": "js",
+    "count": 1
+  },
+  "即将绑定的收款地址（TRC20）": {
+    "scene": "js",
+    "count": 1
+  },
+  "请输入地址的最后 6 位以确认": {
+    "scene": "js",
+    "count": 1
+  },
+  "我已核对，这是我自己的 TRC20 收款地址；绑定后不能自行修改": {
+    "scene": "js",
+    "count": 1
+  },
+  "后台登录密码": {
+    "scene": "js",
+    "count": 1
+  },
+  "绑定收款地址需要再次确认身份": {
+    "scene": "js",
+    "count": 1
+  },
+  "套用汇率": {
+    "scene": "js",
+    "count": 1
+  },
+  "1 USDT = ¥{rate}": {
+    "scene": "js",
+    "count": 1
+  },
+  "市价 ¥{market} + {markup}% 加成": {
+    "scene": "js",
+    "count": 1
+  },
+  "换算": {
+    "scene": "js",
+    "count": 1
+  },
+  "实际到账": {
+    "scene": "js",
+    "count": 2
+  },
+  "可提现 {amount}": {
+    "scene": "js",
+    "count": 1
+  },
+  "最低 {amount}": {
+    "scene": "js",
+    "count": 2
+  },
+  "手续费 {fee}/笔": {
+    "scene": "js",
+    "count": 2
+  },
+  "报价 {time} 内有效": {
+    "scene": "js",
+    "count": 1
+  },
+  "报价已过期，下一步时会重新报价": {
+    "scene": "js",
+    "count": 1
+  },
+  "输入金额后显示汇率、手续费与实际到账": {
+    "scene": "js",
+    "count": 2
+  },
+  "金额最多两位小数": {
+    "scene": "js",
+    "count": 1
+  },
+  "每笔最低 {amount}": {
+    "scene": "js",
+    "count": 1
+  },
+  "超过可提现金额 {amount}": {
+    "scene": "js",
+    "count": 1
+  },
+  "USDT 数量按套用汇率换算后舍去到 0.01；以提交时商店的报价为准。": {
+    "scene": "js",
+    "count": 1
+  },
+  "提现申请已提交": {
+    "scene": "js",
+    "count": 2
+  },
+  "汇率或手续费刚刚更新，请确认新的到账数量": {
+    "scene": "js",
+    "count": 1
+  },
+  "报价已过期，已按最新汇率重新报价，请再确认一次": {
+    "scene": "js",
+    "count": 1
+  },
+  "收款地址": {
+    "scene": "js",
+    "count": 3
+  },
+  "提交后立即从余额扣除 {amount}，审核通过后打款；被驳回会全额退回余额。": {
+    "scene": "js",
+    "count": 1
+  },
+  "这笔申请已经提交过了": {
+    "scene": "js",
+    "count": 1
+  },
+  "等待审核。打款后可以在提现记录里看到链上交易哈希。": {
+    "scene": "js",
+    "count": 1
+  },
+  "提现单号": {
+    "scene": "js",
+    "count": 1
+  },
+  "绑定收款地址": {
+    "scene": "js",
+    "count": 1
+  },
+  "复制完整地址": {
+    "scene": "js",
+    "count": 3
+  },
+  "待审核": {
+    "scene": "js",
+    "count": 1
+  },
+  "链上交易": {
+    "scene": "js",
+    "count": 1
+  },
+  "凭证 {proof}": {
+    "scene": "js",
+    "count": 1
+  },
+  "原因：{reason}": {
+    "scene": "js",
+    "count": 1
+  },
+  "明细": {
+    "scene": "js",
+    "count": 1
+  },
+  "只有插件收益可提现": {
+    "scene": "js",
+    "count": 1
+  },
+  "收益与提现": {
+    "scene": "js",
+    "count": 2
+  },
+  "可提现": {
+    "scene": "js",
+    "count": 1
+  },
+  "提现暂停受理中，请稍后再来": {
+    "scene": "js",
+    "count": 1
+  },
+  "暂时取不到可靠的汇率，提现暂停受理": {
+    "scene": "js",
+    "count": 1
+  },
+  "可提现满 {amount} 才能申请": {
+    "scene": "js",
+    "count": 1
+  },
+  "现在绑定": {
+    "scene": "js",
+    "count": 1
+  },
+  "尚未绑定，首次提现时绑定（绑定后不能自行修改）": {
+    "scene": "js",
+    "count": 1
+  },
+  "在 TRONSCAN 查看": {
+    "scene": "js",
+    "count": 2
+  },
+  "提现处理中": {
+    "scene": "js",
+    "count": 2
+  },
+  "提现待审核": {
+    "scene": "js",
+    "count": 2
+  },
+  "提现记录": {
+    "scene": "js",
+    "count": 3
+  },
+  "还没有提现记录": {
+    "scene": "js",
+    "count": 2
+  },
+  "收益与提现加载失败": {
+    "scene": "js",
+    "count": 1
+  },
+  "明细加载失败": {
+    "scene": "js",
+    "count": 1
+  },
+  "请输入后台登录密码": {
+    "scene": "api",
+    "count": 1
+  },
+  "请输入正确的金额（最多两位小数）": {
+    "scene": "api",
+    "count": 1
+  },
+  "提现申请已送出": {
+    "scene": "api",
+    "count": 1
+  },
+  "送出的金额和报价不一致，请重新确认": {
+    "scene": "api",
+    "count": 1
+  },
+  "登录状态已失效，请重新登录": {
+    "scene": "api",
+    "count": 1
+  },
+  "密码错误次数过多，请 10 分钟后再试": {
+    "scene": "api",
+    "count": 1
+  },
+  "这笔申请已经送出": {
+    "scene": "api",
+    "count": 1
+  },
+  "报价已失效，请重新确认金额": {
+    "scene": "api",
+    "count": 1
+  },
+  "请填写正确的 TRC20 收款地址": {
+    "scene": "api",
+    "count": 1
+  },
+  "中国外汇交易中心": {
+    "scene": "js",
+    "count": 1
+  },
+  "Frankfurter（欧洲央行）": {
     "scene": "js",
     "count": 1
   }

@@ -117,6 +117,59 @@ class Order implements \App\Service\Order
         return mb_substr($reason !== '' ? $reason : '上游下单失败', 0, 255);
     }
 
+    /**
+     * 这一单能不能交给备用货源插件换货源：有订阅方，且不是预选卡订单（选的是主货源的某一张卡，别家没有）。
+     */
+    private function sharedFailoverEligible(Commodity $commodity, int $cardId, int $point): bool
+    {
+        if ($cardId > 0 && (int)$commodity->draft_status === 1) {
+            return false;
+        }
+        return getHookNum($point) > 0;
+    }
+
+    /** 本单实收：售价扣掉分站分成、推广分成和支付手续费 */
+    private static function netReceived(mixed $amount, mixed $rebate, mixed $divideAmount, mixed $payCost): string
+    {
+        $net = new Decimal(is_numeric($amount) ? (string)$amount : '0', 2);
+        foreach ([$rebate, $divideAmount, $payCost] as $deduct) {
+            if (is_numeric($deduct) && (float)$deduct > 0) {
+                $net = $net->sub((string)$deduct);
+            }
+        }
+        return $net->getAmount();
+    }
+
+    /**
+     * 付款后换货源（3.8.8）。只有主货源明确拒单（确定没成交）才交给订阅方，
+     * 说不准的情况换一家可能买两次，照旧挂起。
+     * @return \App\Entity\SharedFailover|null 别的货源成交了才返回
+     * @throws JSONException 订阅方在别的货源那边也说不准时抛出，调用方按原规则挂起
+     */
+    private function sharedFailover(string $stage, \App\Model\Order $order, Commodity $commodity, ?SharedTradeFailure $refused): ?\App\Entity\SharedFailover
+    {
+        if ($refused !== null && $refused->kind() !== SharedTradeFailure::REJECTED) {
+            return null;
+        }
+        $point = $stage === \App\Entity\SharedFailover::STAGE_RETRY ? Hook::ORDER_SHARED_RETRY_BEFORE : Hook::ORDER_SHARED_TRADE_FAILOVER;
+        if (!$this->sharedFailoverEligible($commodity, (int)$order->card_id, $point)) {
+            return null;
+        }
+
+        $failover = new \App\Entity\SharedFailover($stage, $commodity);
+        $failover->order = $order;
+        $failover->race = (string)$order->race;
+        $failover->sku = is_array($order->sku) ? $order->sku : [];
+        $failover->num = (int)$order->card_num;
+        $failover->net = self::netReceived($order->amount, $order->rebate, $order->divide_amount, $order->pay_cost);
+        $failover->rent = sprintf('%.2F', (float)$order->rent);
+        $failover->failure = $refused;
+
+        \App\Util\Context::set(Hook::CONTEXT_SHARED_TRADE, null);
+        hook($point, $failover);
+        return $failover->delivered() ? $failover : null;
+    }
+
     public function calcAmount(int $owner, int $num, Commodity $commodity, ?UserGroup $group, ?string $race = null, bool $disableSubstation = false, ?array $sku = []): float
     {
         $premium = 0;
@@ -766,40 +819,45 @@ class Order implements \App\Service\Order
         $this->parseConfig($configCommodity, $userGroup);
         $commodityConfig = is_array($configCommodity->config) ? $configCommodity->config : [];
 
-        if (!empty($commodityConfig['category']) && is_array($commodityConfig['category'])) {
+        //类型与规格只收这件商品（按当前会员组）配置里有的。以前没配置的也照存进订单，
+        //被拿来往后台和商家的订单列表里塞网页代码
+        $categories = is_array($commodityConfig['category'] ?? null) ? $commodityConfig['category'] : [];
+        if ($categories !== []) {
             if ($race === '') {
                 throw new JSONException("请选择商品类型");
             }
-            if (!array_key_exists($race, $commodityConfig['category'])) {
+            if (!array_key_exists($race, $categories)) {
                 throw new JSONException("此商品类型不存在[" . $this->echoSafe($race) . "]");
             }
+        } elseif ($race !== '') {
+            throw new JSONException("此商品类型不存在[" . $this->echoSafe($race) . "]");
         }
 
-        if (!empty($commodityConfig['sku']) && is_array($commodityConfig['sku'])) {
-            foreach ($commodityConfig['sku'] as $skuName => $skuOptions) {
-                if (!is_array($skuOptions) || $skuOptions === []) {
-                    continue;
-                }
-                if (!is_array($sku) || !isset($sku[$skuName]) || (string)$sku[$skuName] === '') {
-                    throw new JSONException("请选择{$skuName}");
-                }
-                if (!array_key_exists((string)$sku[$skuName], $skuOptions)) {
-                    throw new JSONException("{$skuName}选择错误");
-                }
-            }
-        }
+        $sku = $this->checkoutSku($commodityConfig, $sku);
 
         $rent = 0;
+        //主货源不够货时，有没有插件能改从别的货源出货（3.8.8，见 Hook::ORDER_SHARED_STOCK_SHORT）
+        $canFailover = $commodity->shared && $this->sharedFailoverEligible($commodity, $cardId, Hook::ORDER_SHARED_STOCK_SHORT);
+        $stockFailure = null;
 
         if ($commodity->shared) {
-            $stock = $this->shared->getItemStock((clone $commodity), $commodity->shared, $commodity->shared_code, $race ?: null, $sku ?: []);
+            try {
+                $stock = $this->shared->getItemStock((clone $commodity), $commodity->shared, $commodity->shared_code, $race ?: null, $sku ?: []);
+            } catch (JSONException $e) {
+                if (!$canFailover) {
+                    throw $e;
+                }
+                $stock = 0;
+                $stockFailure = $e;
+            }
 
             $rent = $this->shared->getValuation((clone $commodity), $commodity->shared, $commodity->shared_code, $num, $race, $sku, $cardId);
         } else {
             $stock = $shopService->getItemStock($commodity, $race, $sku);
         }
 
-        if (($stock == 0 || $num > $stock)) {
+        $stockShort = $stock == 0 || $num > $stock;
+        if ($stockShort && !$canFailover) {
             throw new JSONException("库存不足");
         }
 
@@ -866,6 +924,23 @@ class Order implements \App\Service\Order
         }
 
         if ($commodity->shared) {
+            if ($stockShort) {
+                //主货源不够货：问备用货源插件。它要按本单实收判断换过去会不会亏，所以放在分成算完之后
+                $failover = new \App\Entity\SharedFailover(\App\Entity\SharedFailover::STAGE_STOCK, $commodity);
+                $failover->race = (string)$race;
+                $failover->sku = $sku ?: [];
+                $failover->num = (int)$num;
+                $failover->net = self::netReceived($amount, $rebate, $divideAmount, 0);
+                $failover->rent = sprintf('%.2F', (float)$rent);
+                $failover->failure = $stockFailure;
+                hook(Hook::ORDER_SHARED_STOCK_SHORT, $failover);
+                if (!$failover->covered()) {
+                    throw $stockFailure ?? new JSONException("库存不足");
+                }
+                //这一单会由别的货源出货：成本和亏本校验都按那边的进价
+                $quotedRent = $failover->cost();
+                (float)$quotedRent > 0 && $rent = $quotedRent;
+            }
             $this->assertNotBelowUpstreamCost((int)$commodity->id, $quotedRent, $amount, $rebate, $divideAmount, !empty($coupon) && $num == 1);
         }
 
@@ -1223,8 +1298,19 @@ class Order implements \App\Service\Order
 
         if ($shared) {
             \App\Util\Context::set(Hook::CONTEXT_SHARED_TRADE, null);
+            //实际成交的店铺：主货源拒单、改由别的货源出货时就是那一家
+            $source = $shared;
             try {
-                $order->secret = $this->shared->trade($shared, $commodity, $order->contact, $order->card_num, (int)$order->card_id, $order->create_device, (string)$order->password, (string)$order->race, $order->sku ?: [], $order->widget, $order->trade_no);
+                try {
+                    $order->secret = $this->shared->trade($shared, $commodity, $order->contact, $order->card_num, (int)$order->card_id, $order->create_device, (string)$order->password, (string)$order->race, $order->sku ?: [], $order->widget, $order->trade_no);
+                } catch (SharedTradeFailure $refused) {
+                    $failover = $this->sharedFailover(\App\Entity\SharedFailover::STAGE_TRADE, $order, $commodity, $refused);
+                    if ($failover === null) {
+                        throw $refused;
+                    }
+                    $order->secret = $failover->secret();
+                    $source = $failover->source();
+                }
                 $held = false;
             } catch (JSONException $e) {
                 if (!$this->shouldHoldSharedFailure($e)) {
@@ -1240,7 +1326,7 @@ class Order implements \App\Service\Order
             if (!$held) {
                 $order->delivery_status = 1;
                 $sharedTrade = (array)\App\Util\Context::get(Hook::CONTEXT_SHARED_TRADE) + ['trade_no' => '', 'delivery_status' => null];
-                hook(Hook::ORDER_SHARED_TRADE_AFTER, $order, $commodity, $shared, $sharedTrade);
+                hook(Hook::ORDER_SHARED_TRADE_AFTER, $order, $commodity, $source, $sharedTrade);
             }
         } else {
             if ($commodity->delivery_way == 0) {
@@ -1453,8 +1539,24 @@ class Order implements \App\Service\Order
         }
 
         \App\Util\Context::set(Hook::CONTEXT_SHARED_TRADE, null);
+        $source = $shared;
         try {
-            $secret = $this->shared->retrieve($shared, $commodity, $order);
+            //当初改由别的货源出货、结果说不准的订单，要先去那一家查；直接回主货源重下可能买两次
+            $failover = $this->sharedFailover(\App\Entity\SharedFailover::STAGE_RETRY, $order, $commodity, null);
+            if ($failover === null) {
+                try {
+                    $secret = $this->shared->retrieve($shared, $commodity, $order);
+                } catch (SharedTradeFailure $refused) {
+                    $failover = $this->sharedFailover(\App\Entity\SharedFailover::STAGE_TRADE, $order, $commodity, $refused);
+                    if ($failover === null) {
+                        throw $refused;
+                    }
+                }
+            }
+            if ($failover !== null) {
+                $secret = $failover->secret();
+                $source = $failover->source();
+            }
         } catch (JSONException $e) {
             throw new JSONException("重新取货失败：" . self::sharedFailureReason($e));
         }
@@ -1463,7 +1565,7 @@ class Order implements \App\Service\Order
         $order->delivery_status = 1;
         $order->shared_error = null;
         $sharedTrade = (array)\App\Util\Context::get(Hook::CONTEXT_SHARED_TRADE) + ['trade_no' => '', 'delivery_status' => null];
-        hook(Hook::ORDER_SHARED_TRADE_AFTER, $order, $commodity, $shared, $sharedTrade);
+        hook(Hook::ORDER_SHARED_TRADE_AFTER, $order, $commodity, $source, $sharedTrade);
         if (!$order->save()) {
             throw new JSONException("保存订单失败，请重试");
         }
@@ -1689,6 +1791,53 @@ class Order implements \App\Service\Order
                 "leave_message" => \App\Model\Order::resolveLeaveMessage($order->leave_message, null)
             ];
         });
+    }
+
+    /**
+     * 下单的规格只留配置里有的维度和选项，没选的空值丢掉；每个有选项的维度都必须选。
+     *
+     * @return array<string, string>|null
+     * @throws JSONException
+     */
+    private function checkoutSku(array $config, mixed $sku): ?array
+    {
+        $groups = [];
+        foreach (is_array($config['sku'] ?? null) ? $config['sku'] : [] as $name => $options) {
+            if (is_array($options) && $options !== []) {
+                $groups[(string)$name] = $options;
+            }
+        }
+
+        if ($sku !== null && !is_array($sku)) {
+            throw new JSONException("规格选择错误");
+        }
+
+        $picked = [];
+        foreach ((array)$sku as $name => $value) {
+            if (!is_scalar($value) && $value !== null) {
+                throw new JSONException("规格选择错误");
+            }
+            $value = (string)$value;
+            if ($value === '') {
+                continue;
+            }
+            $name = (string)$name;
+            if (!isset($groups[$name])) {
+                throw new JSONException("规格选择错误");
+            }
+            if (!array_key_exists($value, $groups[$name])) {
+                throw new JSONException("{$name}选择错误");
+            }
+            $picked[$name] = $value;
+        }
+
+        foreach ($groups as $name => $options) {
+            if (!isset($picked[$name])) {
+                throw new JSONException("请选择{$name}");
+            }
+        }
+
+        return $picked ?: null;
     }
 
     private function echoSafe(mixed $value, int $limit = 32): string

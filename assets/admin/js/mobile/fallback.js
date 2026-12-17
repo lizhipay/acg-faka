@@ -1781,6 +1781,8 @@
         if (/解锁/.test(label)) return 'lock_open';
         if (/锁定|冻结/.test(label)) return 'lock';
         if (/编辑|修改|配置|设置/.test(label)) return 'edit';
+        if (/演示/.test(label)) return 'open_in_new';
+        if (/评论/.test(label)) return 'forum';
         if (/查看|详细/.test(label)) return 'visibility';
         if (/余额/.test(label)) return 'account_balance_wallet';
         if (/硬币|元气/.test(label)) return 'monetization_on';
@@ -1795,6 +1797,8 @@
         if (/购买|支付/.test(label)) return 'shopping_bag';
         if (/解绑|转移/.test(label)) return 'move_up';
         if (/官网|访问/.test(label)) return 'open_in_new';
+        if (/企业版/.test(label)) return 'workspace_premium';
+        if (/授权/.test(label)) return 'key';
         return danger ? 'warning' : 'arrow_forward';
     }
 

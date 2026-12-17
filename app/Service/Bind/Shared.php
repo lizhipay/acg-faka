@@ -23,6 +23,12 @@ class Shared implements \App\Service\Shared
     #[Inject]
     private Client $http;
 
+    /** 大多数对接接口的超时（秒）：trade / inventory / item 等要快速失败，别让买家干等 */
+    private const DEFAULT_TIMEOUT = 30;
+
+    /** items 拉的是上游全站商品树，体积大、耗时长（#1214：约 8MB / ~39s / 3458 件），单独放宽超时 */
+    private const ITEMS_TIMEOUT = 90;
+
     public function mcyRequest(string $url, string $appId, string $appKey, array $data = []): array
     {
         try {
@@ -53,9 +59,9 @@ class Shared implements \App\Service\Shared
         }
     }
 
-    private function post(string $url, string $appId, string $appKey, array $data = []): array
+    private function post(string $url, string $appId, string $appKey, array $data = [], int $timeout = self::DEFAULT_TIMEOUT): array
     {
-        return (array)$this->request($url, $appId, $appKey, $data, false);
+        return (array)$this->request($url, $appId, $appKey, $data, false, $timeout);
     }
 
     /**
@@ -70,14 +76,14 @@ class Shared implements \App\Service\Shared
         return $this->request($url, $appId, $appKey, $data, true);
     }
 
-    private function request(string $url, string $appId, string $appKey, array $data, bool $optional): ?array
+    private function request(string $url, string $appId, string $appKey, array $data, bool $optional, int $timeout = self::DEFAULT_TIMEOUT): ?array
     {
         $data = array_merge($data, ["app_id" => $appId, "app_key" => $appKey]);
         $data['sign'] = Str::generateSignature($data, $appKey);
         try {
             $response = Http::make()->post($url, [
                 'form_params' => $data,
-                'timeout' => 30,
+                'timeout' => $timeout,
 
                 'allow_redirects' => false,
             ]);
@@ -87,11 +93,18 @@ class Shared implements \App\Service\Shared
                 && in_array($e->getResponse()->getStatusCode(), [404, 405], true)) {
                 return null;
             }
+            //把「超时」和「连不上 / 被拒」分开报：超时多半是上游数据量大（尤其 items 拉全站商品树），
+            //笼统报成「防火墙拦截」会让人去查 WAF / IP 白名单，排查成本很高（#1214）。
+            $lower = strtolower($e->getMessage());
+            $isTimeout = str_contains($lower, 'timed out') || str_contains($lower, 'timeout') || str_contains($lower, 'curl error 28');
             //「对方」这个说法本身就是转售身份的暗示——它会出现在免登录的商品详情页上。
             //站长自己操作时保留原文，其余场合只给通用文案。
             //连不上、超时：请求可能已经到了上游并成交，所以是「不确定」而不是「被拒绝」
+            $ownerMsg = $isTimeout
+                ? "请求超时（{$timeout}秒）：上游商品数据量较大时容易超时，请稍后重试"
+                : "连接失败, 疑似被对方防火墙拦截";
             throw new SharedTradeFailure(SharedPayload::guardMessage(
-                "连接失败, 疑似被对方防火墙拦截",
+                $ownerMsg,
                 "商品暂时无法购买，请稍后重试"
             ), SharedTradeFailure::UNCERTAIN, '连接上游失败：' . mb_substr($e->getMessage(), 0, 160));
         }
@@ -267,10 +280,10 @@ class Shared implements \App\Service\Shared
 
             return SharedCurrency::tree(array_values($category), $factor);
         } elseif ($shared->type == 2) {
-            return SharedCurrency::tree((array)$this->post($shared->domain . "/plugin/SharedStock/api/items", $shared->app_id, $shared->app_key), $factor);
+            return SharedCurrency::tree((array)$this->post($shared->domain . "/plugin/SharedStock/api/items", $shared->app_id, $shared->app_key, [], self::ITEMS_TIMEOUT), $factor);
         }
 
-        return SharedCurrency::tree((array)$this->post($shared->domain . "/shared/commodity/items", $shared->app_id, $shared->app_key), $factor);
+        return SharedCurrency::tree((array)$this->post($shared->domain . "/shared/commodity/items", $shared->app_id, $shared->app_key, [], self::ITEMS_TIMEOUT), $factor);
     }
 
     /**
@@ -1008,6 +1021,32 @@ class Shared implements \App\Service\Shared
     }
 
     /**
+     * 对接商品要写进本地 stock 列的库存（#1212）。读不到返回 null，调用方保持原值。
+     *
+     * item() 里的 stock 只在 > 0 时可信：3.1.3 以前的上游 item() / items() 是整行 toArray 出站，
+     * 卡密商品的 stock 列没人维护、恒为 0；套娃转售又关了同步的上游，这一列也可能是陈旧的 0。
+     * 照单全收的话，同步一次整站对接商品都显示售罄（前台列表读的就是这一列）。
+     * 读不到正数就改问实时库存（getItemStock：新上游走 stock 接口，≤3.1.1 走 inventory 的 count），
+     * 与下单时的库存校验同一个口径。
+     */
+    public function remoteStock(\App\Model\Shared $shared, Commodity $commodity, array $remoteItem): ?int
+    {
+        $value = $remoteItem['stock'] ?? null;
+        if (!is_numeric($value) || (int)$value <= 0) {
+            try {
+                $value = $this->getItemStock((clone $commodity), $shared, (string)$commodity->shared_code);
+            } catch (\Throwable $e) {
+                return null;
+            }
+            if (!is_numeric($value)) {
+                return null;
+            }
+        }
+        //本地列是 int(11)
+        return max(0, min(2147483647, (int)$value));
+    }
+
+    /**
      * 上游的发货留言是不可信内容：按商户富文本同一套 RichHtml 净化后才入库。本地列是 varchar(255) utf8，
      * 四字节字符（表情）存不进去先剔掉；净化后仍超长就不动本地留言，不截断 HTML。
      * 上游把留言清空时返回 ''，开着同步的商品跟着清空。
@@ -1138,7 +1177,10 @@ class Shared implements \App\Service\Shared
                 : 0;
         }
         $commodity->widget = is_array($remoteItem['widget']) ? json_encode($remoteItem['widget']) : $remoteItem['widget'];
-        $commodity->stock = $remoteItem['stock'];
+        $stock = $this->remoteStock($shared, $commodity, $remoteItem);
+        if ($stock !== null) {
+            $commodity->stock = $stock;
+        }
 
         $commodity->shared_stock = [];
         $commodity->save();

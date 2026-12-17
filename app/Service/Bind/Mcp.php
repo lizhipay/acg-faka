@@ -3,6 +3,12 @@ declare(strict_types=1);
 
 namespace App\Service\Bind;
 
+use App\Util\Mcp\Args;
+use App\Util\Mcp\FeedbackTools;
+use App\Util\Mcp\GrantTools;
+use App\Util\Mcp\PluginIcon;
+use App\Util\Mcp\PluginTools;
+use App\Util\Mcp\Toolset;
 use App\Util\PluginPacker;
 use Kernel\Annotation\Inject;
 use Kernel\Exception\JSONException;
@@ -12,7 +18,8 @@ use Kernel\Exception\JSONException;
  *
  * 校验入参 → 复用 \App\Service\App 的开发者方法中转到商店。
  *
- * 图标仍以 base64 传入，原始字节直接作为 icon 字段（与后台 developerCreatePlugin 一致）。
+ * 图标以 base64 传入，或 icon_from_plugin=true 直接读本机插件目录里的 icon.png（PluginIcon，
+ * 不接受任何调用方给的路径）；原始字节直接作为 icon 字段（与后台 developerCreatePlugin 一致）。
  *
  * 插件包**默认由服务端自己打**（PluginPacker）：调用方只给 plugin_id 和版本号，
  * 服务端按 id 反查 plugin_key/type、定位本机插件目录、同步版本号、打包、直传商店。
@@ -31,12 +38,20 @@ use Kernel\Exception\JSONException;
  * 拖走支付密钥），reveal_sensitive=true 才给真实值且会被审计；STATUS 不允许经
  * config_set 绕过启停校验。
  *
+ * 3.8.8 起的商店工具按职责分在 App\Util\Mcp 下：PluginTools（单个插件状态、简介）、
+ * GrantTools（手动授权、私有模式）、FeedbackTools（评论、回复、通知、反馈汇总）。
+ *
  * @package App\Service\Bind
  */
 class Mcp implements \App\Service\Mcp
 {
     #[Inject]
     private \App\Service\App $app;
+
+    /**
+     * @var Toolset[]|null
+     */
+    private ?array $toolsets = null;
 
     /**
      * 图标解码后体积上限（2MB）。
@@ -53,6 +68,7 @@ class Mcp implements \App\Service\Mcp
      */
     public function tools(): array
     {
+        $sets = $this->toolsets();
         return [
             [
                 "name" => "list_plugins",
@@ -69,23 +85,25 @@ class Mcp implements \App\Service\Mcp
                     ],
                 ],
             ],
+            ...$sets['plugin']->tools(),
             [
                 "name" => "create_plugin",
-                "description" => "创建一个新插件（初始状态=开发中）。创建成功后需再用 upload_install_kit 上传安装包提交审核。plugin_key 一旦占用不可更改。",
+                "description" => "在应用商店创建一个新插件（初始状态=开发中），成功后返回 plugin_id，接着用 upload_install_kit 上传安装包提交审核。建议先在本机写好插件再创建：通用扩展放 app/Plugin/<plugin_key>/，支付扩展放 app/Pay/<plugin_key>/，网站模版放 app/View/User/Theme/<plugin_key>/。plugin_key 一经创建不能更改，必须和本机插件的文件夹名、命名空间完全一致：大写字母开头（商店会把首字母转成大写），只能用英文字母、数字和下划线，4-32 位，被别人占用时换一个。插件名称 4-32 字、简介 1-255 字，都不能有表情符号等四字节字符。图标二选一：icon_from_plugin=true 直接读本机插件目录里的 icon.png（或 Icon.png），适合刚把图标文件放进插件目录的情况；或 icon_base64 传图片的 base64。图标只支持 PNG/JPG/GIF/WebP，≤2MB，边长 16-2048 像素，建议 512x512 正方形。创建前先和用户确认名称、标识、类型和价格。",
                 "inputSchema" => [
                     "type" => "object",
                     "properties" => [
-                        "plugin_key" => ["type" => "string", "pattern" => "^[A-Za-z]+$", "minLength" => 4, "maxLength" => 32, "description" => "插件唯一标识，仅英文字母，须与插件文件夹名一致"],
-                        "plugin_name" => ["type" => "string", "minLength" => 4, "maxLength" => 32, "description" => "插件名称"],
+                        "plugin_key" => ["type" => "string", "pattern" => "^[A-Z][A-Za-z0-9_]{3,31}$", "minLength" => 4, "maxLength" => 32, "description" => "插件唯一标识，例如 HelloWorld：大写字母开头，只能有英文字母、数字和下划线，必须和本机插件文件夹名一致"],
+                        "plugin_name" => ["type" => "string", "minLength" => 4, "maxLength" => 32, "description" => "插件名称，4-32 字"],
                         "type" => ["type" => "integer", "enum" => [0, 1, 2], "description" => "0=通用扩展，1=支付扩展，2=网站模版"],
-                        "group" => ["type" => "integer", "enum" => [0, 1, 2], "default" => 0, "description" => "0=不启用，1=专业版/企业版免费，2=企业版免费"],
-                        "version" => ["type" => "string", "default" => "1.0.0", "description" => "版本号，如 1.0.0"],
-                        "description" => ["type" => "string", "maxLength" => 60, "description" => "插件简介，60 字以内"],
-                        "web_site" => ["type" => "string", "default" => "#", "description" => "插件官网/演示地址，可留空"],
-                        "price" => ["type" => "number", "minimum" => 0, "default" => 0, "description" => "市场售价，0=免费"],
-                        "icon_base64" => ["type" => "string", "description" => "插件图标图片的 base64（png/jpg/gif，建议 120x120，≤2MB）"],
+                        "group" => ["type" => "integer", "enum" => [0, 1, 2], "default" => 0, "description" => "会员免费：0=不参与，1=专业版、企业版用户免费，2=企业版用户免费"],
+                        "version" => ["type" => "string", "pattern" => "^[0-9]+(\\.[0-9]+)*$", "maxLength" => 32, "default" => "1.0.0", "description" => "版本号，如 1.0.0，要和插件自己的版本号一致"],
+                        "description" => ["type" => "string", "minLength" => 1, "maxLength" => 255, "description" => "插件简介，1-255 字，纯文本"],
+                        "web_site" => ["type" => "string", "default" => "#", "description" => "演示地址，可留空（商店目前创建时一律记为 #）"],
+                        "price" => ["type" => "number", "minimum" => 0, "default" => 0, "description" => "市场售价（元），0=免费"],
+                        "icon_from_plugin" => ["type" => "boolean", "default" => false, "description" => "true=读取本机插件目录里的 icon.png（或 Icon.png）作为图标，与 icon_base64 二选一"],
+                        "icon_base64" => ["type" => "string", "description" => "插件图标图片的 base64（PNG/JPG/GIF/WebP，≤2MB，边长 16-2048），与 icon_from_plugin 二选一"],
                     ],
-                    "required" => ["plugin_key", "plugin_name", "type", "description", "icon_base64"],
+                    "required" => ["plugin_key", "plugin_name", "type", "description"],
                 ],
             ],
             [
@@ -117,7 +135,7 @@ class Mcp implements \App\Service\Mcp
             ],
             [
                 "name" => "set_price",
-                "description" => "修改自己插件的市场售价。",
+                "description" => "修改自己插件的市场售价（元），0=免费。立即生效，不需要重新审核。改之前先和用户确认价格。",
                 "inputSchema" => [
                     "type" => "object",
                     "properties" => [
@@ -127,6 +145,8 @@ class Mcp implements \App\Service\Mcp
                     "required" => ["plugin_id", "price"],
                 ],
             ],
+            ...$sets['grant']->tools(),
+            ...$sets['feedback']->tools(),
             [
                 "name" => "local_plugins",
                 "description" => "列出本机已安装的通用插件（app/Plugin 目录）及运行状态。本地运维类工具（启停/配置/日志）用这里的 plugin_key 定位插件。status：1=运行中，0=已停止。",
@@ -208,6 +228,19 @@ class Mcp implements \App\Service\Mcp
     }
 
     /**
+     * 按职责拆出去的商店工具组
+     * @return Toolset[]
+     */
+    private function toolsets(): array
+    {
+        return $this->toolsets ??= [
+            "plugin" => new PluginTools($this->app),
+            "grant" => new GrantTools($this->app),
+            "feedback" => new FeedbackTools($this->app),
+        ];
+    }
+
+    /**
      * @param string $name
      * @param array $arguments
      * @return array
@@ -216,6 +249,9 @@ class Mcp implements \App\Service\Mcp
     public function call(string $name, array $arguments): array
     {
         $storeTools = ["list_plugins", "create_plugin", "upload_install_kit", "submit_update", "set_price"];
+        foreach ($this->toolsets() as $set) {
+            array_push($storeTools, ...$set->names());
+        }
 
         //商店中转与插件启停都依赖已授权的加密内核（_plugin_* 函数），离线时直接拒绝；
         //配置/日志类是纯本地文件操作，离线也能用
@@ -244,8 +280,25 @@ class Mcp implements \App\Service\Mcp
             "plugin_config_set" => $this->pluginConfigSet($arguments),
             "plugin_log_read" => $this->pluginLogRead($arguments),
             "plugin_log_clear" => $this->pluginLogClear($arguments),
-            default => throw new JSONException("未知的工具：{$name}"),
+            default => $this->callToolset($name, $arguments),
         };
+    }
+
+    /**
+     * @param string $name
+     * @param array $arguments
+     * @return array
+     * @throws JSONException
+     */
+    private function callToolset(string $name, array $arguments): array
+    {
+        foreach ($this->toolsets() as $set) {
+            $result = $set->call($name, $arguments);
+            if ($result !== null) {
+                return $result;
+            }
+        }
+        throw new JSONException("未知的工具：{$name}");
     }
 
     /**
@@ -303,14 +356,19 @@ class Mcp implements \App\Service\Mcp
      */
     private function createPlugin(array $args): array
     {
-        $pluginKey = trim((string)($args['plugin_key'] ?? ""));
-        if (!preg_match('/^[A-Za-z]+$/', $pluginKey) || mb_strlen($pluginKey) < 4 || mb_strlen($pluginKey) > 32) {
-            throw new JSONException("plugin_key 仅支持英文字母，长度 4-32 位");
+        //与商店 /developer/create 同一规则：字母开头的字母、数字、下划线 4-32 位。
+        //商店会把首字母转成大写，而它要和本机文件夹名、命名空间完全一致，所以这里直接要求大写开头
+        $pluginKey = Args::string($args, "plugin_key");
+        if (!preg_match('/^[A-Za-z][A-Za-z0-9_]{3,31}$/D', $pluginKey)) {
+            throw new JSONException("plugin_key 只能用英文字母、数字和下划线，字母开头，长度 4-32 位，并且要和本机插件文件夹名完全一致");
+        }
+        if (!ctype_upper($pluginKey[0])) {
+            throw new JSONException("plugin_key 要以大写字母开头（商店会把首字母转成大写，本机文件夹名和命名空间也要一致），例如 " . ucfirst($pluginKey));
         }
 
-        $pluginName = trim((string)($args['plugin_name'] ?? ""));
+        $pluginName = Args::string($args, "plugin_name");
         if (mb_strlen($pluginName) < 4 || mb_strlen($pluginName) > 32) {
-            throw new JSONException("plugin_name 长度需为 4-32 位");
+            throw new JSONException("plugin_name 长度需为 4-32 个字");
         }
 
         $type = (int)($args['type'] ?? -1);
@@ -323,19 +381,35 @@ class Mcp implements \App\Service\Mcp
             throw new JSONException("group 只能是 0 / 1 / 2");
         }
 
-        $description = trim((string)($args['description'] ?? ""));
-        if ($description === "" || mb_strlen($description) > 60) {
-            throw new JSONException("description 必填且不超过 60 字");
+        $description = Args::text(Args::string($args, "description"));
+        if ($description === "" || mb_strlen($description) > PluginTools::DESCRIPTION_MAX) {
+            throw new JSONException("description 必填且不超过 " . PluginTools::DESCRIPTION_MAX . " 个字");
+        }
+        //商店的名称、简介列是 utf8mb3，四字节字符会直接报数据库错误
+        if (Args::hasFourByte($pluginName . $description)) {
+            throw new JSONException("插件名称和简介不能包含表情符号等四字节字符");
         }
 
         $price = $this->normalizePrice($args['price'] ?? 0);
-        $version = trim((string)($args['version'] ?? "")) ?: "1.0.0";
-        $webSite = trim((string)($args['web_site'] ?? "")) ?: "#";
+        $version = Args::string($args, "version") ?: "1.0.0";
+        if (!preg_match('/^[0-9]+(\.[0-9]+)*$/D', $version) || strlen($version) > 32) {
+            throw new JSONException("version 格式不正确，应形如 1.0.0");
+        }
+        $webSite = Args::string($args, "web_site") ?: "#";
 
-        //解码图标：直接以原始字节作为 icon 字段（与后台 developerCreatePlugin 一致）
-        $icon = $this->decodeBase64((string)($args['icon_base64'] ?? ""), self::MAX_ICON_BYTES, "图标");
-        if (getimagesizefromstring($icon) === false) {
-            throw new JSONException("icon_base64 不是有效的图片");
+        //图标二选一：直接以原始字节作为 icon 字段（与后台 developerCreatePlugin 一致）
+        $fromPlugin = Args::flag($args, "icon_from_plugin", false);
+        $base64 = Args::string($args, "icon_base64");
+        if ($fromPlugin && $base64 !== "") {
+            throw new JSONException("icon_from_plugin 和 icon_base64 只能选一个");
+        }
+        if ($fromPlugin) {
+            $icon = PluginIcon::fromPlugin($pluginKey, $type);
+        } elseif ($base64 !== "") {
+            $icon = $this->decodeBase64($base64, self::MAX_ICON_BYTES, "图标");
+            PluginIcon::check($icon);
+        } else {
+            throw new JSONException("请提供图标：icon_from_plugin=true（读取本机插件目录里的 icon.png），或 icon_base64");
         }
 
         $this->app->developerCreatePlugin([
@@ -350,7 +424,23 @@ class Mcp implements \App\Service\Mcp
             "price" => $price,
         ]);
 
-        return ["message" => "插件「{$pluginName}」创建成功，请用 upload_install_kit 上传安装包提交审核"];
+        //商店建好不回 id：按标识查回来，后面的工具都要用；查不到不影响创建结果
+        $pluginId = 0;
+        try {
+            $pluginId = (int)($this->toolsets()['plugin']->findPlugin(0, $pluginKey)['id'] ?? 0);
+        } catch (\Throwable) {
+        }
+
+        $dir = Toolset::DIRS[$type] . "/" . $pluginKey;
+        return [
+            "message" => "插件「{$pluginName}」创建成功",
+            "plugin_id" => $pluginId ?: null,
+            "plugin_key" => $pluginKey,
+            "local_dir" => $dir,
+            "local_dir_exists" => is_dir(BASE_PATH . "/" . $dir),
+            "next_step" => "在本机 {$dir}/ 写好插件后，用 upload_install_kit 打包上传并提交审核"
+                . ($pluginId > 0 ? "（plugin_id={$pluginId}）" : "（plugin_id 可用 get_plugin 按 plugin_key 查）") . "。",
+        ];
     }
 
     /**

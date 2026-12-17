@@ -32,16 +32,17 @@ class App implements \App\Service\App
      * @param string $uri
      * @param array $data
      * @param array|null $cookies
+     * @param array $options 额外的 Guzzle 请求选项（如超时）
      * @return mixed
      * @throws JSONException
      */
-    private function post(string $uri, array $data = [], ?array &$cookies = null): mixed
+    private function post(string $uri, array $data = [], ?array &$cookies = null, array $options = []): mixed
     {
         try {
             $form = [
                 "form_params" => $data,
                 "verify" => true
-            ];
+            ] + $options;
             if (is_array($cookies)) {
                 $form["cookies"] = CookieJar::fromArray([
                     "GOLANG_ID" => $cookies['GOLANG_ID']
@@ -75,21 +76,22 @@ class App implements \App\Service\App
      * @throws GuzzleException
      * @throws JSONException
      */
-    private function storeRequest(string $uri, array $data = []): mixed
+    private function storeRequest(string $uri, array $data = [], array $options = []): mixed
     {
+        //没登录过商店时 config/store.php 可能不存在，这时按 appId=0 发，由商店当成未登录
         $store = config("store");
-        $data['sign'] = Str::generateSignature($data, (string)$store["app_key"]);
+        $data['sign'] = Str::generateSignature($data, (string)($store["app_key"] ?? ""));
         $response = $this->client->post(self::APP_URL . $uri, [
             "form_params" => $data,
-            "headers" => ["appId" => (int)$store['app_id'], "appKey" => _plugin_get_hwid()],
+            "headers" => ["appId" => (int)($store['app_id'] ?? 0), "appKey" => _plugin_get_hwid()],
             "verify" => true
-        ]);
+        ] + $options);
         $res = (array)json_decode((string)$response->getBody()->getContents(), true);
 
-        if ($res['code'] != 200) {
-            throw new JSONException($res['msg']);
+        if (($res['code'] ?? 0) != 200) {
+            throw new JSONException((string)($res['msg'] ?? "应用商店请求错误"));
         }
-        return $res['data'];
+        return $res['data'] ?? null;
     }
 
     /**
@@ -508,7 +510,12 @@ class App implements \App\Service\App
      */
     public function install(): void
     {
-        $this->post("/open/project/install", ["key" => "faka"]);
+        //只是向应用商店登记一次安装，失败无所谓。客户端默认不设超时，商店连不上时
+        //会把整个安装请求拖到网关超时，安装页只剩「服务器返回了意外的响应」（#1219）
+        $this->post("/open/project/install", ["key" => "faka"], options: [
+            RequestOptions::CONNECT_TIMEOUT => 3,
+            RequestOptions::TIMEOUT => 5,
+        ]);
     }
 
     /**
@@ -570,6 +577,59 @@ class App implements \App\Service\App
     public function authors(): array
     {
         return (array)$this->storeRequest("/store/authors");
+    }
+
+    /**
+     * @param int $limit
+     * @return array
+     * @throws GuzzleException
+     * @throws JSONException
+     */
+    public function recommend(int $limit): array
+    {
+        //控制台每次打开都会调：商店慢或连不上时要尽快放弃，不能拖住这个请求
+        return (array)$this->storeRequest("/store/recommend", ["limit" => $limit], [
+            RequestOptions::CONNECT_TIMEOUT => 3,
+            RequestOptions::TIMEOUT => 6
+        ]);
+    }
+
+    /**
+     * 插件互动：签名与 storeRequest 相同，但把「旧版商店没有这组接口、连不上、回的不是 JSON」统一成
+     * SOCIAL_UNAVAILABLE，前端据此安静降级，不把这类错误当成业务提示弹给站长
+     * @param string $action
+     * @param array $data
+     * @param bool $quick
+     * @return array
+     * @throws JSONException
+     */
+    public function social(string $action, array $data = [], bool $quick = false): array
+    {
+        if (!in_array($action, ['stats', 'detail', 'comments', 'replies', 'comment', 'delete', 'like', 'rate', 'pin', 'resolve', 'notices', 'noticeRead', 'authorSummary', 'storefront'], true)) {
+            throw new JSONException("参数错误");
+        }
+        $store = config("store");
+        $data['sign'] = Str::generateSignature($data, (string)($store["app_key"] ?? ""));
+        try {
+            $response = $this->client->post(self::APP_URL . "/store/social/" . $action, [
+                "form_params" => $data,
+                "headers" => ["appId" => (int)($store['app_id'] ?? 0), "appKey" => _plugin_get_hwid()],
+                "verify" => true,
+                RequestOptions::CONNECT_TIMEOUT => $quick ? 3 : 5,
+                RequestOptions::TIMEOUT => $quick ? 6 : 15
+            ]);
+            $res = json_decode((string)$response->getBody()->getContents(), true);
+        } catch (\Throwable) {
+            $res = null;
+        }
+        if (!is_array($res) || !isset($res['code'])) {
+            throw new JSONException("应用商店暂时无法连接", self::SOCIAL_UNAVAILABLE);
+        }
+        if ((int)$res['code'] !== 200) {
+            $msg = is_scalar($res['msg'] ?? null) ? trim((string)$res['msg']) : '';
+            throw new JSONException($msg !== '' ? mb_substr($msg, 0, 200) : "应用商店请求错误");
+        }
+        return is_array($res['data'] ?? null) ? $res['data'] : [];
     }
 
     /**
@@ -673,6 +733,144 @@ class App implements \App\Service\App
     public function developerPluginPriceSet(array $data): array
     {
         return $this->storeRequest("/developer/priceSet", $data);
+    }
+
+    /**
+     * @param array $data
+     * @return array
+     * @throws GuzzleException
+     * @throws JSONException
+     */
+    public function developerDescriptionSet(array $data): array
+    {
+        //商店会先过一遍内容审核，给足时间；连不上时也别一直挂着
+        return (array)$this->storeRequest("/developer/descriptionSet", $data, [
+            RequestOptions::CONNECT_TIMEOUT => 5,
+            RequestOptions::TIMEOUT => 30
+        ]);
+    }
+
+    /**
+     * 商店要求先确认（对方已经有这个插件的授权）时保留成 code 409，其余失败照 storeRequest 只带商店的原话
+     * @param array $data
+     * @return array
+     * @throws JSONException
+     */
+    public function developerGrant(array $data): array
+    {
+        $store = config("store");
+        $data['sign'] = Str::generateSignature($data, (string)($store["app_key"] ?? ""));
+        try {
+            $response = $this->client->post(self::APP_URL . "/developer/grant", [
+                "form_params" => $data,
+                "headers" => ["appId" => (int)($store['app_id'] ?? 0), "appKey" => _plugin_get_hwid()],
+                "verify" => true,
+                RequestOptions::CONNECT_TIMEOUT => 5,
+                RequestOptions::TIMEOUT => 20
+            ]);
+            $res = json_decode((string)$response->getBody()->getContents(), true);
+        } catch (\Throwable) {
+            throw new JSONException("应用商店暂时无法连接");
+        }
+        if (!is_array($res) || !isset($res['code'])) {
+            throw new JSONException("应用商店暂时无法连接");
+        }
+        if ((int)$res['code'] === 200) {
+            return is_array($res['data'] ?? null) ? $res['data'] : [];
+        }
+        $msg = is_scalar($res['msg'] ?? null) ? mb_substr((string)$res['msg'], 0, 200) : '';
+        if ((int)$res['code'] === 409 || preg_match('/已經擁有|已经拥有/u', $msg)) {
+            throw new JSONException($msg !== '' ? $msg : "对方已经拥有这个插件的授权", 409);
+        }
+        throw new JSONException($msg !== '' ? $msg : "应用商店请求错误");
+    }
+
+    /**
+     * @param array $data
+     * @return array
+     * @throws GuzzleException
+     * @throws JSONException
+     */
+    public function developerGrants(array $data): array
+    {
+        return (array)$this->storeRequest("/developer/grants", $data, [
+            RequestOptions::CONNECT_TIMEOUT => 5,
+            RequestOptions::TIMEOUT => 15
+        ]);
+    }
+
+    /**
+     * @param array $data
+     * @return array
+     * @throws GuzzleException
+     * @throws JSONException
+     */
+    public function developerGrantRevoke(array $data): array
+    {
+        return (array)$this->storeRequest("/developer/grantRevoke", $data, [
+            RequestOptions::CONNECT_TIMEOUT => 5,
+            RequestOptions::TIMEOUT => 15
+        ]);
+    }
+
+    /**
+     * @param array $data
+     * @return array
+     * @throws GuzzleException
+     * @throws JSONException
+     */
+    public function developerPrivateSet(array $data): array
+    {
+        return (array)$this->storeRequest("/developer/privateSet", $data, [
+            RequestOptions::CONNECT_TIMEOUT => 5,
+            RequestOptions::TIMEOUT => 15
+        ]);
+    }
+
+    /**
+     * 开发者提现：签名与 storeRequest 相同；商店没有这组接口回 WITHDRAW_UNSUPPORTED，
+     * 连不上或回的不是 JSON 回 WITHDRAW_UNAVAILABLE，商店拒绝时带上商店的错误码与原话
+     * @param string $action
+     * @param array $data
+     * @return array
+     * @throws JSONException
+     */
+    public function withdraw(string $action, array $data = []): array
+    {
+        if (!in_array($action, ['withdrawInfo', 'withdrawBind', 'withdrawQuote', 'withdrawApply', 'withdrawList'], true)) {
+            throw new JSONException("参数错误");
+        }
+        $store = config("store");
+        $data['sign'] = Str::generateSignature($data, (string)($store["app_key"] ?? ""));
+        try {
+            $response = $this->client->post(self::APP_URL . "/developer/" . $action, [
+                "form_params" => $data,
+                "headers" => ["appId" => (int)($store['app_id'] ?? 0), "appKey" => _plugin_get_hwid()],
+                "verify" => true,
+                "http_errors" => false,
+                RequestOptions::CONNECT_TIMEOUT => 5,
+                //报价时商店可能要先去取汇率（最多十几秒）
+                RequestOptions::TIMEOUT => in_array($action, ['withdrawQuote', 'withdrawInfo'], true) ? 30 : 20
+            ]);
+            $status = $response->getStatusCode();
+            $res = json_decode((string)$response->getBody()->getContents(), true);
+        } catch (\Throwable) {
+            throw new JSONException("应用商店暂时无法连接", self::WITHDRAW_UNAVAILABLE);
+        }
+        if ($status === 404) {
+            throw new JSONException("应用商店暂未开放提现", self::WITHDRAW_UNSUPPORTED);
+        }
+        if (!is_array($res) || !isset($res['code'])) {
+            throw new JSONException("应用商店暂时无法连接", self::WITHDRAW_UNAVAILABLE);
+        }
+        if ((int)$res['code'] !== 200) {
+            $msg = is_scalar($res['msg'] ?? null) ? trim((string)$res['msg']) : '';
+            $code = (int)$res['code'];
+            //只转发商店提现接口自己的错误码（4xxxx/5xxxx），其余一律当一般错误；42002/42003 是核心前端的二次验证码，不能转
+            $forward = $code >= 40000 && $code <= 59999 && !in_array($code, [42002, 42003], true);
+            throw new JSONException($msg !== '' ? mb_substr($msg, 0, 200) : "应用商店请求错误", $forward ? $code : 0);
+        }
+        return is_array($res['data'] ?? null) ? $res['data'] : [];
     }
 
     /**

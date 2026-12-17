@@ -18,6 +18,39 @@
         line-height: 1;
     }
 
+    .md-store-sync-log-layer .sync-remote-progress:not(:empty) {
+        display: inline-block;
+        margin-left: 8px;
+        border-radius: 999px;
+        padding: 0 8px;
+        background: rgba(var(--md-primary-rgb), .12);
+        color: var(--md-primary);
+        font-size: 12px;
+        font-variant-numeric: tabular-nums;
+        font-weight: 700;
+        line-height: 20px;
+        vertical-align: 1px;
+    }
+
+    .md-sync-resume {
+        line-height: 1.8;
+        font-variant-numeric: tabular-nums;
+    }
+
+    .md-sync-resume__hint {
+        margin-top: 8px;
+        text-wrap: balance;
+    }
+
+    :root[data-theme] .swal2-actions .swal2-deny.swal2-styled.md-sync-restart {
+        border: 1px solid rgba(var(--md-primary-rgb), .5);
+        border-radius: var(--md-radius);
+        background: transparent !important;
+        box-shadow: none;
+        color: var(--md-primary) !important;
+        font-weight: 500;
+    }
+
     @media (max-width: 991.98px) {
         html[data-admin-layout="mobile"] .md-store-sync-log-layer .log-textarea {
             box-sizing: border-box;
@@ -107,5 +140,5 @@
 </div>
 <!--end::Content-->
 
-#{ready("/assets/admin/controller/shared/store.js?rev=1158-factory-base")}
+#{ready("/assets/admin/controller/shared/store.js?rev=1213-sync-batches")}
 #{include file="../Footer.html"}

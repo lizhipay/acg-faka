@@ -729,7 +729,7 @@
             var seen = [];
             selectors.forEach(function (selector) {
                 root.querySelectorAll(selector).forEach(function (source) {
-                    if (seen.indexOf(source) < 0 && !source.closest('.admin-mobile-context-tabs, [data-admin-mobile-overlay-host]') && cloneLabel(source)) seen.push(source);
+                    if (seen.indexOf(source) < 0 && !source.closest('.admin-mobile-context-tabs, [data-admin-mobile-overlay-host], [data-admin-mobile-local-tabs]') && cloneLabel(source)) seen.push(source);
                 });
             });
             return seen;

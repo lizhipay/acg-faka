@@ -820,6 +820,219 @@
     }
 
     // ---------------------------------------------------------------------------------------------
+    // 每日推荐：第一格企业版，后面最多 8 个官方插件/主题（商店把首次上架 7 天内的排最前，其余按天轮换）。
+    // 本机已是企业版、没有后台商店权限或商店连不上时，整块不显示
+    // ---------------------------------------------------------------------------------------------
+    /** 商店页（store/home.js）读同一个键：首次拿到列表后直接打开对应的购买窗口 */
+    const STORE_INTENT_KEY = 'acg_store_intent';
+    /** 本机是专业版才说「升级」，其余一律「开通」（账号在别的机器有授权也一样，不说「重新开通」） */
+    const ENTERPRISE_COPY = {
+        new: ['开通企业版', '全部插件免费 · 专属技术支持'],
+        upgrade: ['升级企业版', '当前设备由专业版升级 · 全部插件免费']
+    };
+    const recommended = new Map();
+
+    /** 商店的名称/简介可能带标签：只取纯文字（悬停提示、判空用），和显示走同一个过滤器，脚本之类的内容不会混进来 */
+    const plainText = value => {
+        let text;
+        if (typeof component !== 'undefined' && typeof component.plainInlineText === 'function') {
+            text = component.plainInlineText(value);
+        } else {
+            const template = document.createElement('template');
+            template.innerHTML = String(value ?? '');
+            template.content.querySelectorAll('script, style, template, noscript').forEach(node => node.remove());
+            text = template.content.textContent;
+        }
+        return String(text || '').replace(/\s+/g, ' ').trim();
+    };
+    /**
+     * 商店的名称/简介带少量排版（粗体、文字颜色）：交给后台共用的过滤器（和应用商店页同一套）保留，
+     * 卡片本身就是链接，过滤后剩下的链接和换行再拆成文字；共用过滤器不在时退回纯文字
+     */
+    const storeInline = value => {
+        const template = document.createElement('template');
+        if (typeof component !== 'undefined' && typeof component.sanitizeInlineHtml === 'function') {
+            template.innerHTML = component.sanitizeInlineHtml(value);
+            template.content.querySelectorAll('a').forEach(link => link.replaceWith(...Array.from(link.childNodes)));
+            template.content.querySelectorAll('br').forEach(br => br.replaceWith(' '));
+        } else {
+            template.content.append(plainText(value));
+        }
+        return template.content;
+    };
+    /** 商店统一按人民币标价，与站点货币无关 */
+    const storePrice = value => '¥' + (toCents(value) / 100).toLocaleString('en-US', {maximumFractionDigits: 2});
+    const formatRecDate = value => {
+        const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(value || ''));
+        if (!match) return '';
+        const date = new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3]));
+        try {
+            return new Intl.DateTimeFormat(locale, {month: 'short', day: 'numeric'}).format(date);
+        } catch (error) {
+            return `${match[2]}-${match[3]}`;
+        }
+    };
+
+    function buildRecLead(enterprise) {
+        const mode = Object.prototype.hasOwnProperty.call(ENTERPRISE_COPY, enterprise?.mode) ? enterprise.mode : 'new';
+        const [title, description] = ENTERPRISE_COPY[mode];
+        const node = document.createElement('a');
+        node.className = 'dash-rec__item dash-rec__item--lead';
+        node.href = '/admin/store/home';
+        node.dataset.recIntent = 'enterprise';
+
+        const icon = span('dash-rec__icon dash-rec__icon--lead');
+        icon.append(materialIcon('workspace_premium'));
+        const body = span('dash-rec__body');
+        const name = span('dash-rec__name');
+        name.append(span('dash-rec__label', i18n(title)));
+        body.append(name, span('dash-rec__desc', i18n(description)));
+        const side = span('dash-rec__side');
+        const discount = toCents(enterprise?.discount);
+        side.append(
+            span('dash-rec__price dash-num', storePrice(enterprise?.price)),
+            span('dash-rec__perk', discount > 0
+                ? i18n('已抵扣 {amount}').replace('{amount}', () => storePrice(discount / 100))
+                : i18n('终身可用'))
+        );
+        node.append(icon, body, side);
+        return node;
+    }
+
+    function buildRecItem(plugin) {
+        const theme = Number(plugin.type) === 2;
+        const name = plainText(plugin.plugin_name) || String(plugin.plugin_key || '');
+        const description = plainText(plugin.description);
+        const node = document.createElement('a');
+        node.className = 'dash-rec__item';
+        node.href = '/admin/store/home';
+        node.dataset.recId = String(plugin.id);
+        node.title = description ? `${name}\n${description}` : name;
+
+        const icon = span('dash-rec__icon');
+        const fallback = () => icon.replaceChildren(materialIcon(theme ? 'palette' : 'extension'));
+        const src = safeHttpUrl(plugin.icon);
+        if (src) {
+            const image = document.createElement('img');
+            image.alt = '';
+            image.loading = 'lazy';
+            image.decoding = 'async';
+            image.addEventListener('error', fallback, {once: true});
+            image.src = src;
+            icon.append(image);
+        } else {
+            fallback();
+        }
+
+        //名字在前，类型标签（插件/主题）和「新上架」跟在后面
+        const label = span('dash-rec__label');
+        label.append(plainText(plugin.plugin_name) ? storeInline(plugin.plugin_name) : name);
+        const title = span('dash-rec__name');
+        title.append(label, span(`dash-rec__tag dash-rec__tag--${theme ? 'theme' : 'plugin'}`, theme ? i18n('主题') : i18n('插件')));
+        if (plugin.fresh === true) title.append(span('dash-rec__tag dash-rec__tag--new', i18n('新上架')));
+        const body = span('dash-rec__body');
+        body.append(title);
+        if (description) {
+            const desc = span('dash-rec__desc');
+            desc.append(storeInline(plugin.description));
+            body.append(desc);
+        }
+
+        const side = span('dash-rec__side');
+        //「企业版专享」：标价超过 9999、企业版能用的插件不显示价格（主人 12-16 定，和应用商店页同一条件）
+        if (Number(plugin.price) > 9999 && [1, 2].includes(Number(plugin.group))) {
+            side.append(span('dash-rec__price dash-rec__price--exclusive', i18n('企业版专享')));
+        } else {
+            side.append(span('dash-rec__price dash-num', storePrice(plugin.price)));
+            if (Number(plugin.group) > 0) side.append(span('dash-rec__perk', i18n('企业版免费')));
+        }
+        node.append(icon, body, side);
+        return node;
+    }
+
+    function renderRecommend(card, data) {
+        const items = (Array.isArray(data.list) ? data.list : []).filter(item => Number(item?.id) > 0).slice(0, 8);
+        recommended.clear();
+        items.forEach(item => recommended.set(String(item.id), item));
+        card.querySelector('[data-dash-rec-list]').replaceChildren(buildRecLead(data.enterprise), ...items.map(buildRecItem));
+        card.querySelector('[data-dash-rec-date]').textContent = formatRecDate(data.date);
+
+        const hint = card.querySelector('[data-dash-rec-hint]');
+        if (data.login) {
+            hint.replaceChildren();
+            hint.hidden = true;
+        } else {
+            const link = document.createElement('a');
+            link.href = '/admin/store/home';
+            link.textContent = i18n('登录应用商店');
+            hint.replaceChildren(materialIcon('info'), span('', i18n('登录后会排除你已购买的项目')), link);
+            hint.hidden = false;
+        }
+        card.setAttribute('aria-busy', 'false');
+    }
+
+    function loadRecommend() {
+        const card = document.querySelector('[data-dash-rec]');
+        if (!card) return;
+        const hide = () => {
+            card.hidden = true;
+            card.setAttribute('aria-busy', 'false');
+        };
+        trackRequest($.post('/admin/api/app/recommend', res => {
+            if (!controllerActive) return;
+            if (res?.code == 200 && res.data && !res.data.hidden && res.data.enterprise) {
+                renderRecommend(card, res.data);
+                return;
+            }
+            hide();
+        }).fail((xhr, status) => {
+            if (!controllerActive || status === 'abort') return;
+            hide();
+        }));
+
+        // 只在普通左键点击时留下意图（pjax 随后换页）；新标签页打开的不弹购买窗口
+        card.querySelector('[data-dash-rec-list]')?.addEventListener('click', event => {
+            const item = event.target.closest('a.dash-rec__item');
+            if (!item || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+            const plugin = recommended.get(item.dataset.recId || '');
+            const intent = item.dataset.recIntent === 'enterprise' ? {kind: 'enterprise'} : (plugin ? {kind: 'plugin', plugin} : null);
+            if (!intent) return;
+            try {
+                window.sessionStorage.setItem(STORE_INTENT_KEY, JSON.stringify({...intent, at: Date.now()}));
+            } catch (error) {}
+        });
+    }
+
+    /** 手机上可以收起每日推荐：默认展开，记住选择（同官方公告） */
+    function initRecDisclosure() {
+        const card = document.querySelector('.dash-rec');
+        const button = card?.querySelector('.dash-rec__toggle');
+        const icon = button?.querySelector('.material-icons-outlined');
+        if (!card || !button || !icon) return;
+
+        const storageKey = 'admin-dashboard-recommend-collapsed';
+        let collapsed = false;
+        try {
+            collapsed = window.localStorage.getItem(storageKey) === '1';
+        } catch (error) {}
+
+        const render = () => {
+            card.classList.toggle('is-collapsed', collapsed);
+            button.setAttribute('aria-expanded', String(!collapsed));
+            button.setAttribute('aria-label', collapsed ? i18n('展开每日推荐') : i18n('收起每日推荐'));
+            icon.textContent = collapsed ? 'expand_more' : 'expand_less';
+        };
+        button.addEventListener('click', () => {
+            collapsed = !collapsed;
+            render();
+            try {
+                window.localStorage.setItem(storageKey, collapsed ? '1' : '0');
+            } catch (error) {}
+        });
+        render();
+    }
+
+    // ---------------------------------------------------------------------------------------------
     // 交互绑定
     // ---------------------------------------------------------------------------------------------
     /** role=tablist 的左右方向键切换 */
@@ -884,11 +1097,13 @@
     }
 
     initNewsDisclosure();
+    initRecDisclosure();
     bindInteractions();
     loadOverview();
     loadTrend();
     selectPeriod(0);
     loadNews();
+    loadRecommend();
 
     $(document)
         .off('pjax:beforeReplace.mdDashboard')

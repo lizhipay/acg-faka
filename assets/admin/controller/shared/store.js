@@ -1409,6 +1409,133 @@
     }
 
 
+    const normalizeSyncProgress = value => {
+        if (!value || typeof value !== 'object') return null;
+        const count = key => {
+            const number = Number(value[key]);
+            return Number.isSafeInteger(number) && number > 0 ? number : 0;
+        };
+        return {
+            total: count('total'),
+            processed: count('processed'),
+            success: count('success'),
+            failed: count('failed'),
+            started_at: count('started_at'),
+            updated_at: count('updated_at'),
+            done: value.done === true
+        };
+    };
+    const formatSyncTime = seconds => {
+        const date = new Date(seconds * 1000);
+        if (!seconds || !Number.isFinite(date.getTime())) return '';
+        const pad = number => String(number).padStart(2, '0');
+        return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}`;
+    };
+
+    /**
+     * 同步远端商品的批次驱动（#1213）：服务端每次只跑一批，这里按 done 串行续批。
+     * 挂在 window 上，后台 pjax 换页不会打断；整页刷新或关闭会提示。进度以服务端为准，
+     * 中断后在同步日志里「继续同步」即可接着跑。
+     */
+    const syncRunner = window.__mdSharedStoreSyncRunnerV1 || (window.__mdSharedStoreSyncRunnerV1 = (() => {
+        const runs = new Map();
+        const emit = run => run.listeners.forEach(listener => {
+            try {
+                listener(run);
+            } catch (error) {
+            }
+        });
+        const settle = (run, notify) => {
+            run.running = false;
+            emit(run);
+            notify();
+        };
+        const step = (run, mode, busyTries = 0) => {
+            const label = run.name ? `${run.name}：` : '';
+            $.ajax({type: 'post', url: `/admin/api/store/syncRemote?id=${run.id}`, data: {mode: mode}, dataType: 'json'})
+                .done(res => {
+                    if (Number(res?.code) !== 200) {
+                        settle(run, () => message.error(label + (plainMessage(res?.msg) || i18n('同步任务执行失败，请检查同步日志'))));
+                        return;
+                    }
+                    if (res?.data?.busy === true) {
+                        //上一批的响应丢了但服务端还在跑完它：等锁放开再续，别当成失败
+                        if (mode !== 'start' && busyTries < 40) {
+                            setTimeout(() => step(run, mode, busyTries + 1), 3000);
+                            return;
+                        }
+                        settle(run, () => message.error(label + (plainMessage(res?.msg) || i18n('该店铺已有同步或维护任务正在执行，请稍后重试'))));
+                        return;
+                    }
+                    const previous = run.progress;
+                    const progress = normalizeSyncProgress(res?.data);
+                    const stalled = progress && !progress.done && previous
+                        && previous.started_at === progress.started_at
+                        && progress.processed <= previous.processed;
+                    if (!progress || stalled) {
+                        settle(run, () => message.error(label + i18n('服务器返回的进度无效')));
+                        return;
+                    }
+                    run.progress = progress;
+                    if (progress.done) {
+                        settle(run, () => message.success(`${label}${i18n('同步完成：成功')} ${progress.success} ${i18n('个，失败')} ${progress.failed} ${i18n('个')}`));
+                        return;
+                    }
+                    emit(run);
+                    step(run, 'continue');
+                })
+                .fail(() => settle(run, () => message.error(label + i18n('网络异常，同步已暂停，可在同步日志里继续'))));
+        };
+        window.addEventListener('beforeunload', event => {
+            if (!Array.from(runs.values()).some(run => run.running)) return;
+            event.preventDefault();
+            event.returnValue = '';
+        });
+        return {
+            get: (id, name) => {
+                let run = runs.get(id);
+                if (!run) {
+                    run = {id: id, name: '', running: false, progress: null, listeners: new Set()};
+                    runs.set(id, run);
+                }
+                if (name) run.name = name;
+                return run;
+            },
+            start: (run, mode) => {
+                if (run.running) return false;
+                run.running = true;
+                if (mode === 'start') run.progress = null;
+                emit(run);
+                step(run, mode);
+                return true;
+            },
+            subscribe: (run, listener) => {
+                run.listeners.add(listener);
+                return () => run.listeners.delete(listener);
+            }
+        };
+    })());
+    const askResumeSync = (progress, begin) => {
+        const time = formatSyncTime(progress.updated_at);
+        Swal.fire({
+            title: i18n('上次同步没有完成'),
+            html: `<div class="md-sync-resume">
+                <div class="md-sync-resume__stat">${i18n('已处理')} <b>${progress.processed}</b> / ${Math.max(progress.total, progress.processed)}${time ? ` · ${escapeHtml(time)}` : ''}</div>
+                <div class="md-sync-resume__hint">${i18n('继续同步只处理剩下的商品；从头同步会重新同步全部商品。')}</div>
+            </div>`,
+            icon: 'question',
+            showDenyButton: true,
+            showCancelButton: true,
+            confirmButtonText: i18n('继续同步'),
+            denyButtonText: i18n('从头同步'),
+            cancelButtonText: i18n('取消'),
+            customClass: {denyButton: 'md-sync-restart'}
+        }).then(result => {
+            if (result.isConfirmed) begin('resume');
+            else if (result.isDenied) begin('start');
+        });
+    };
+
     table.setColumns([
         {checkbox: true}
         , {
@@ -1450,6 +1577,7 @@
                             return;
                         }
                         let logPid = _LogPid = util.generateRandStr(16);
+                        const run = syncRunner.get(id, plainMessage(row?.name));
 
                         trackRequest($.get(`/admin/api/store/getSyncRemoteLog?id=${id}`)).done(response => {
                             if (!controllerActive) return;
@@ -1459,13 +1587,47 @@
                             }
                             const data = response?.data || {};
                             const mobile = mobileAdminEnabled();
-                            let syncing = false;
+                            let serverProgress = normalizeSyncProgress(data.progress);
+                            let $syncLayer = null;
                             let $logText = null;
+                            let unsubscribe = null;
+                            //服务端进度逐个商品落盘，随日志轮询带回来，比本窗口逐批收到的更新
+                            const currentProgress = () => {
+                                const local = run.progress;
+                                if (!local || !serverProgress) return local || serverProgress;
+                                if (local.started_at !== serverProgress.started_at) {
+                                    return local.started_at > serverProgress.started_at ? local : serverProgress;
+                                }
+                                return serverProgress.processed >= local.processed ? serverProgress : local;
+                            };
+                            const renderSyncState = () => {
+                                if (!$syncLayer) return;
+                                const progress = currentProgress();
+                                const paused = !run.running && progress && !progress.done;
+                                $syncLayer.find('.sync-remote-progress').text(progress && (run.running || paused)
+                                    ? `${progress.processed} / ${Math.max(progress.total, progress.processed)}`
+                                    : '');
+                                $syncLayer.find('.sync-item-btn').text(run.running
+                                    ? i18n('正在同步..')
+                                    : (paused ? i18n('继续同步') : i18n('开始同步')));
+                            };
+                            const setLogText = text => {
+                                const textarea = $logText?.get?.(0);
+                                if (!textarea) return;
+                                const pinned = textarea.scrollHeight - textarea.scrollTop - textarea.clientHeight < 48;
+                                textarea.value = text;
+                                if (pinned) textarea.scrollTop = textarea.scrollHeight;
+                            };
+                            const beginSync = mode => {
+                                if (!controllerActive || _LogPid !== logPid) return;
+                                if (mode === 'start') serverProgress = null;
+                                if (syncRunner.start(run, mode)) layer.msg(i18n("开始同步，请观察日志.."));
+                            };
                             openControllerLayer({
                                 type: 1,
                                 shade: 0.4,
                                 shadeClose: true,
-                                title: '<i class="fa-duotone fa-regular fa-ban-bug"></i> ' + i18n('同步日志'),
+                                title: '<i class="fa-duotone fa-regular fa-ban-bug"></i> ' + i18n('同步日志') + ' <span class="sync-remote-progress" aria-live="polite"></span>',
                                 btn: [util.icon("fa-duotone fa-regular fa-arrows-rotate") + "<span class='sync-item-btn'>" + i18n("开始同步") + "</span>", util.icon(`fa-duotone fa-regular fa-broom-wide`) + i18n("清空日志"), util.icon("fa-duotone fa-regular fa-xmark") + i18n("关闭")],
                                 content: '<textarea class="log-textarea form-control" style="width:100%;height:100%;resize:none;"></textarea>',
                                 area: mobile ? ["100%", "100%"] : ["860px", "660px"],
@@ -1473,39 +1635,18 @@
                                 maxmin: !mobile,
                                 resize: !mobile,
                                 move: !mobile,
-                                btn1: (index, layero) => {
-                                    if (syncing) {
+                                btn1: () => {
+                                    if (run.running) {
                                         layer.msg(i18n("同步任务正在进行，请勿重复提交"));
                                         return false;
                                     }
-                                    const startSync = () => {
-                                        if (!controllerActive || _LogPid !== logPid || syncing) return;
-                                        syncing = true;
-                                        layer.msg(i18n("开始同步，请观察日志.."));
-                                        layero.find('.sync-item-btn').html(i18n("正在同步.."));
-                                        trackRequest($.post(`/admin/api/store/syncRemote?id=${id}`))
-                                            .done(res => {
-                                                if (!controllerActive || _LogPid !== logPid) return;
-                                                if (res?.code === 200) {
-                                                    layer.msg(escapeHtml(plainMessage(res?.msg) || i18n("同步任务已结束")));
-                                                } else {
-                                                    message.error(plainMessage(res?.msg) || i18n("同步任务执行失败，请检查同步日志"));
-                                                }
-                                            })
-                                            .fail((xhr, status) => {
-                                                if (!controllerActive || _LogPid !== logPid || status === 'abort') return;
-                                                message.error("网络异常，无法确认同步任务状态，请检查同步日志后再操作");
-                                            })
-                                            .always(() => {
-                                                syncing = false;
-                                                if (!controllerActive || _LogPid !== logPid) return;
-                                                layero.find('.sync-item-btn').html(i18n("开始同步"));
-                                            });
-                                    };
-                                    if (mobileAdminEnabled()) {
-                                        message.ask('同步会批量更新该远端店铺关联的本地商品数据。确认现在开始吗？', startSync, i18n('确认同步商品？'), i18n('开始同步'));
+                                    const progress = currentProgress();
+                                    if (progress && !progress.done) {
+                                        askResumeSync(progress, beginSync);
+                                    } else if (mobileAdminEnabled()) {
+                                        message.ask('同步会批量更新该远端店铺关联的本地商品数据。确认现在开始吗？', () => beginSync('start'), i18n('确认同步商品？'), i18n('开始同步'));
                                     } else {
-                                        startSync();
+                                        beginSync('start');
                                     }
                                     return false;
                                 },
@@ -1530,8 +1671,13 @@
                                     return false;
                                 },
                                 success: (layero, index) => {
+                                    $syncLayer = $(layero);
                                     $logText = layero.find('.log-textarea');
                                     $logText.val(data?.log ?? '');
+                                    const textarea = $logText.get(0);
+                                    if (textarea) textarea.scrollTop = textarea.scrollHeight;
+                                    unsubscribe = syncRunner.subscribe(run, renderSyncState);
+                                    renderSyncState();
                                     util.timer(() => {
                                         return new Promise(resolve => {
                                             if (!controllerActive || _LogPid !== logPid) {
@@ -1543,9 +1689,11 @@
                                                     resolve(false);
                                                     return;
                                                 }
-                                                const nextLog = res?.data?.log ?? '';
-                                                if ($logText && nextLog != $logText.val()) {
-                                                    $logText.val(nextLog);
+                                                if (res?.code === 200) {
+                                                    const nextLog = res?.data?.log ?? '';
+                                                    if ($logText && nextLog != $logText.val()) setLogText(nextLog);
+                                                    serverProgress = normalizeSyncProgress(res?.data?.progress);
+                                                    renderSyncState();
                                                 }
                                                 resolve(true);
                                             })).fail(() => resolve(controllerActive && _LogPid === logPid));
@@ -1553,8 +1701,12 @@
                                     }, 1500);
                                 },
                                 end: () => {
+                                    if (unsubscribe) unsubscribe();
+                                    unsubscribe = null;
+                                    $syncLayer = null;
                                     $logText = null;
                                     if (_LogPid === logPid) _LogPid = null;
+                                    if (run.running && controllerActive) layer.msg(i18n('同步会在后台继续，完成后会提示'));
                                 }
                             });
                         }).fail((xhr, status) => {

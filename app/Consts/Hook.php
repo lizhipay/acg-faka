@@ -215,6 +215,7 @@ interface Hook
     /**
      * 店铺共享下单成功之后、订单落库之前，跑在付款事务里（#1167）。
      * 传参 \App\Model\Order $order, \App\Model\Commodity $commodity, \App\Model\Shared $shared, array $result
+     * $shared 是实际成交的店铺：3.8.8 起主货源拒单、由插件改从别的货源出货时（见 ORDER_SHARED_TRADE_FAILOVER），是那一家。
      *
      * $result：trade_no 上游订单号（V4 协议没有，为空串）；delivery_status 上游回报的发货状态，旧版上游不回报时为 null。
      * 此时 $order->secret 是上游返回的内容，delivery_status 是 1。订阅方要接手发货就改这两个字段：
@@ -225,6 +226,35 @@ interface Hook
 
     /** Bind\Shared::trade 把上游下单结果放进 App\Util\Context 的键，供 Order::orderSuccess 取用 */
     public const CONTEXT_SHARED_TRADE = 'shared.trade_result';
+
+    /*
+     * 对接商品换货源（3.8.8 起）。三个点位都传一个 \App\Entity\SharedFailover（按引用），
+     * 订阅方接手成功就调它的 cover() / deliver()，什么都不做 = 照旧。插件请写字面量以兼容旧核心。
+     * 只有「确定没成交」才会触发：超时、回应看不懂这类说不准的情况照旧挂起，预选卡订单不触发。
+     */
+
+    /**
+     * 下单前，主货源库存不够这一单（或查库存失败）。$failover->stage = stock，
+     * net 是本单实收、rent 是主货源进价。订阅方确认别的货源够货就 cover(库存, 本单进价)，
+     * 核心按这个进价记成本、做亏本校验后照常建单；没人 cover 就照旧报「库存不足」或原来的错误。
+     */
+    const ORDER_SHARED_STOCK_SHORT = 0x2203;
+
+    /**
+     * 付款后，主货源明确拒单（SharedTradeFailure::REJECTED）。跑在付款事务里。
+     * 订阅方在别的货源成交就 deliver(发货内容, 实际成交的店铺)，之后的 ORDER_SHARED_TRADE_AFTER
+     * 收到的是这家店铺；别的货源也说不准有没有成交时，订阅方抛 SharedTradeFailure（UNCERTAIN），
+     * 核心按原规则挂起。都不行就什么都不做，核心照旧处理主货源的拒单。
+     * 后台重新取货时，主货源重下仍被拒也会触发这一点。
+     */
+    const ORDER_SHARED_TRADE_FAILOVER = 0x2204;
+
+    /**
+     * 后台「重新向上游取货」，在核心去主货源查单之前。当初把这单交给别的货源、
+     * 结果说不准而挂起的订阅方，要在这里去那家货源查回或补下（同一个请求号），成交就 deliver()；
+     * 不是自己经手的订单不要动，核心会接着走主货源。
+     */
+    const ORDER_SHARED_RETRY_BEFORE = 0x2205;
 
     /* ───────────── 风控 / 人工审核 ─────────────
      *

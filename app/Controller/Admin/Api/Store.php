@@ -31,6 +31,9 @@ class Store extends Manage
     private const REMOTE_ITEM_TREE_LIMIT = 10000;
     private const CATEGORY_MODE_LOCAL = 0;
     private const CATEGORY_MODE_REMOTE = 1;
+    /** 同步远端商品单批的时间预算（秒），远低于 nginx / CDN 常见的 60~100 秒超时（#1213） */
+    private const SYNC_BATCH_SECONDS = 15;
+    private const SYNC_BATCH_LIMIT = 200;
 
     private ?\HTMLPurifier $remoteContentPurifier = null;
 
@@ -214,22 +217,86 @@ class Store extends Manage
     }
 
     /**
-     * @return resource
+     * @return resource|null 已有任务持锁时返回 null
      * @throws JSONException
      */
-    private function acquireSyncLock(int $id)
+    private function tryAcquireSyncLock(int $id)
     {
         if ($id < 1 || !is_dir(BASE_PATH . '/runtime')) {
             throw new JSONException('同步任务锁初始化失败');
         }
         $handle = @fopen(BASE_PATH . "/runtime/shared-store-sync-{$id}.lock", 'c');
-        if ($handle === false || !@flock($handle, LOCK_EX | LOCK_NB)) {
-            if (is_resource($handle)) {
-                fclose($handle);
-            }
-            throw new JSONException('该店铺已有同步或维护任务正在执行，请稍后重试');
+        if ($handle === false) {
+            throw new JSONException('同步任务锁初始化失败');
+        }
+        if (!@flock($handle, LOCK_EX | LOCK_NB)) {
+            fclose($handle);
+            return null;
         }
         return $handle;
+    }
+
+    /**
+     * @return resource
+     * @throws JSONException
+     */
+    private function acquireSyncLock(int $id)
+    {
+        return $this->tryAcquireSyncLock($id) ?? throw new JSONException('该店铺已有同步或维护任务正在执行，请稍后重试');
+    }
+
+    private function syncProgressPath(int $id): string
+    {
+        return BASE_PATH . "/runtime/shared-store-sync-{$id}.json";
+    }
+
+    /**
+     * 分批同步的进度（#1213）。cursor 是最后处理完的商品 ID；current 是正在处理的商品，
+     * 处理完清零——锁空着它却不是 0，说明上一个请求死在这个商品上了。
+     */
+    private function syncProgress(int $id): ?array
+    {
+        $raw = @file_get_contents($this->syncProgressPath($id));
+        $data = is_string($raw) ? json_decode($raw, true) : null;
+        if (!is_array($data)) {
+            return null;
+        }
+        $progress = [];
+        foreach (['total', 'cursor', 'processed', 'success', 'failed', 'current', 'started_at', 'updated_at'] as $key) {
+            $value = $data[$key] ?? 0;
+            $progress[$key] = is_int($value) && $value > 0 ? $value : 0;
+        }
+        $progress['done'] = ($data['done'] ?? false) === true;
+        return $progress;
+    }
+
+    /**
+     * @throws JSONException
+     */
+    private function saveSyncProgress(int $id, array $progress): void
+    {
+        $path = $this->syncProgressPath($id);
+        $temp = $path . '.tmp';
+        if (@file_put_contents($temp, json_encode($progress)) === false || !@rename($temp, $path)) {
+            @unlink($temp);
+            throw new JSONException('同步进度写入失败，请检查 runtime 目录权限');
+        }
+    }
+
+    private function syncProgressView(?array $progress): ?array
+    {
+        if ($progress === null) {
+            return null;
+        }
+        return [
+            'total' => $progress['total'],
+            'processed' => $progress['processed'],
+            'success' => $progress['success'],
+            'failed' => $progress['failed'],
+            'done' => $progress['done'],
+            'started_at' => $progress['started_at'],
+            'updated_at' => $progress['updated_at']
+        ];
     }
 
     /** @param resource $handle */
@@ -1225,7 +1292,8 @@ class Store extends Manage
                 $commodity->purchase_count = $item['purchase_count'];
                 $commodity->widget = $item['widget'];
                 $commodity->minimum = $item['minimum'];
-                $commodity->stock = $item['stock'];
+                //老上游 item() 里卡密商品的 stock 恒为 0，照抄会让刚接入的商品全部显示售罄（#1212）
+                $commodity->stock = $this->shared->remoteStock($shared, $commodity, $item) ?? $item['stock'];
 
                 $_config = Ini::toArray((string)$item['config']);
                 //没配置参数的商品成本只能落在 factory_price 这一列（种类/SKU 商品的成本在 config 的 category_cost / sku_cost，
@@ -1352,38 +1420,107 @@ class Store extends Manage
 
 
     /**
+     * 分批同步远端商品（#1213）：每个请求只跑一批（约 SYNC_BATCH_SECONDS 秒），进度记在 runtime，
+     * 前端按 done 串行续批。几千个商品一次跑完要一两个小时，必然被网关超时掐断。
+     * mode：start 从头开始；resume 用户从中断处继续（记一行日志）；continue 自动续下一批。
      * @param int $id
      * @return array
+     * @throws JSONException
      */
     public function syncRemote(int $id): array
     {
         if ($id < 1 || !Shared::query()->whereKey($id)->exists()) {
             throw new JSONException('未找到该店铺');
         }
-        $lock = $this->acquireSyncLock($id);
+        $mode = $_POST['mode'] ?? 'start';
+        if (!in_array($mode, ['start', 'resume', 'continue'], true)) {
+            throw new JSONException('同步参数不正确');
+        }
+        $lock = $this->tryAcquireSyncLock($id);
+        if ($lock === null) {
+            return $this->json(200, '该店铺已有同步或维护任务正在执行，请稍后重试', ['busy' => true]);
+        }
         try {
-            $list = \App\Model\Commodity::query()->where("shared_id", $id)->get();
             $logName = "sync_remote_item_{$id}";
-            \Kernel\Util\Log::inst()->clear($logName);
-            foreach ($list as $e) {
-                try {
-                    $state = $this->shared->syncRemoteItem($e->id);
-                    if ($state && $this->shared->priceSkipped()) {
-                        \Kernel\Util\Log::inst()->write(strip_tags($e->name) . " -> 价格未更新：查不到账号拿货价", $logName);
-                    } elseif ($state) {
-                        \Kernel\Util\Log::inst()->write(strip_tags($e->name) . " -> 同步成功", $logName);
-                    } else {
-                        \Kernel\Util\Log::inst()->write(strip_tags($e->name) . " -> 同步失败", $logName);
-                    }
-                } catch (\Throwable $x) {
-                    $failure = trim((string)preg_replace('/[\x00-\x1F\x7F]/u', '', strip_tags($x->getMessage())));
-                    \Kernel\Util\Log::inst()->write(strip_tags($e->name) . " -> 同步失败:" . mb_substr($failure, 0, 200), $logName);
+            $log = \Kernel\Util\Log::inst();
+            if ($mode === 'start') {
+                $total = \App\Model\Commodity::query()->where('shared_id', $id)->count();
+                $progress = [
+                    'total' => $total, 'cursor' => 0, 'processed' => 0, 'success' => 0, 'failed' => 0,
+                    'current' => 0, 'started_at' => time(), 'updated_at' => time(), 'done' => false
+                ];
+                $log->clear($logName);
+                $log->write("开始同步，共 {$total} 个商品", $logName);
+            } else {
+                $progress = $this->syncProgress($id) ?? throw new JSONException('没有可继续的同步任务，请重新开始同步');
+                if ($progress['done']) {
+                    return $this->json(200, null, $this->syncProgressView($progress));
                 }
+                if ($mode === 'resume') {
+                    $log->write("从中断处继续同步，已处理 {$progress['processed']} / {$progress['total']}", $logName);
+                }
+                if ($progress['current'] > 0) {
+                    //上个请求处理到这个商品时进程没了（比如被超时杀掉），跳过它，免得每次续跑都死在同一个商品上
+                    $name = \App\Model\Commodity::query()->whereKey($progress['current'])->value('name');
+                    $log->write(strip_tags((string)($name ?? "#{$progress['current']}")) . " -> 同步失败:上次处理到这个商品时请求中断，已跳过", $logName);
+                    $progress['cursor'] = max($progress['cursor'], $progress['current']);
+                    $progress['processed']++;
+                    $progress['failed']++;
+                    $progress['current'] = 0;
+                }
+            }
+
+            $deadline = microtime(true) + self::SYNC_BATCH_SECONDS;
+            $list = \App\Model\Commodity::query()
+                ->where('shared_id', $id)
+                ->where('id', '>', $progress['cursor'])
+                ->orderBy('id')
+                ->limit(self::SYNC_BATCH_LIMIT)
+                ->get(['id', 'name']);
+            foreach ($list as $e) {
+                $progress['current'] = (int)$e->id;
+                $progress['updated_at'] = time();
+                $this->saveSyncProgress($id, $progress);
+                $this->syncRemoteCommodity($e, $logName) ? $progress['success']++ : $progress['failed']++;
+                $progress['cursor'] = (int)$e->id;
+                $progress['processed']++;
+                $progress['current'] = 0;
+                if (microtime(true) >= $deadline) {
+                    break;
+                }
+            }
+
+            $progress['done'] = !\App\Model\Commodity::query()->where('shared_id', $id)->where('id', '>', $progress['cursor'])->exists();
+            $progress['updated_at'] = time();
+            $this->saveSyncProgress($id, $progress);
+            if ($progress['done']) {
+                $log->write("同步结束：共处理 {$progress['processed']} 个商品，成功 {$progress['success']} 个，失败 {$progress['failed']} 个", $logName);
             }
         } finally {
             $this->releaseSyncLock($lock);
         }
-        return $this->json();
+        return $this->json(200, null, $this->syncProgressView($progress));
+    }
+
+    private function syncRemoteCommodity(\App\Model\Commodity $commodity, string $logName): bool
+    {
+        $log = \Kernel\Util\Log::inst();
+        $name = strip_tags((string)$commodity->name);
+        try {
+            $state = $this->shared->syncRemoteItem((int)$commodity->id);
+            if ($state && $this->shared->priceSkipped()) {
+                $log->write($name . " -> 价格未更新：查不到账号拿货价", $logName);
+            } elseif ($state) {
+                $log->write($name . " -> 同步成功", $logName);
+            } else {
+                $log->write($name . " -> 同步失败", $logName);
+            }
+            return $state;
+        } catch (\Throwable $x) {
+            $failure = trim((string)preg_replace('/[\x00-\x1F\x7F]/u', '', strip_tags($x->getMessage())));
+            $log->write($name . " -> 同步失败:" . mb_substr($failure, 0, 200), $logName);
+            return false;
+        }
     }
 
     /**
@@ -1397,7 +1534,7 @@ class Store extends Manage
         }
         $logName = "sync_remote_item_{$id}";
         $log = \Kernel\Util\Log::inst()->get($logName);
-        return $this->json(data: ["log" => $log]);
+        return $this->json(data: ["log" => $log, "progress" => $this->syncProgressView($this->syncProgress($id))]);
     }
 
 
@@ -1442,6 +1579,9 @@ class Store extends Manage
             }
             return $deleted;
         });
+        foreach ($ids as $id) {
+            @unlink($this->syncProgressPath($id));
+        }
 
         ManageLog::log($this->getManage(), "[店铺共享]删除操作，共计：{$count}，ID：" . implode(',', $ids));
         return $this->json(200, '（＾∀＾）移除成功');

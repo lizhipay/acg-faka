@@ -203,6 +203,16 @@ interface Shared
     public function remoteCost(\App\Model\Shared $shared, Commodity $commodity, array $remoteItem): ?string;
 
     /**
+     * 对接商品要写进本地 stock 列的库存（#1212）：item() 的 stock 只在 > 0 时采用，否则改问实时库存。
+     * 读不到返回 null，调用方保持原值。
+     * @param \App\Model\Shared $shared
+     * @param Commodity $commodity 需带 shared_code
+     * @param array $remoteItem item() 的返回
+     * @return int|null
+     */
+    public function remoteStock(\App\Model\Shared $shared, Commodity $commodity, array $remoteItem): ?int;
+
+    /**
      * 上游发货留言的入库形态（#972）。上游没给（老版本上游、平台对接）或内容放不进本地列时返回 null，调用方保持本地留言不动。
      * @param array $remoteItem item() 的返回
      * @return string|null

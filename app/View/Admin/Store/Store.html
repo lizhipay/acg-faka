@@ -413,110 +413,37 @@
         }
     }
 
+    /* 购买窗口、手机版应用详情里的简介：完整显示并保留换行（主人 12-16 定：决定买不买时不能截断，也不能收进「展开」） */
+    .store-introduce__text {
+        max-width: 68ch;
+        color: var(--md-on-surface);
+        font-size: 14px;
+        line-height: 1.8;
+        white-space: pre-line;
+        overflow-wrap: anywhere;
+        word-break: break-word;
+    }
+
+    html[data-admin-layout="mobile"] .store-introduce__text {
+        color: var(--admin-mobile-text);
+    }
+
+    html[data-admin-layout="mobile"] .admin-mobile-overlay--app-market .admin-mobile-app-detail__hero {
+        align-items: start;
+    }
+
+    html[data-admin-layout="mobile"] .admin-mobile-overlay--app-market .admin-mobile-app-detail__hero small {
+        display: block;
+        margin-top: 6px;
+        overflow: visible;
+        -webkit-line-clamp: unset;
+        font-size: 13.5px;
+        line-height: 1.7;
+        white-space: pre-line;
+        overflow-wrap: anywhere;
+    }
+
     @media (max-width: 991.98px) {
-        html[data-admin-layout="mobile"][data-admin-mobile-recipe="admin-store-home"] .store-introduce,
-        html[data-admin-layout="mobile"][data-admin-mobile-recipe="admin-store-home"] .subscription-container,
-        html[data-admin-layout="mobile"][data-admin-mobile-recipe="admin-store-home"] .subscription-container * {
-            box-sizing: border-box;
-        }
-
-        html[data-admin-layout="mobile"][data-admin-mobile-recipe="admin-store-home"] .store-introduce {
-            color: var(--admin-mobile-muted);
-            line-height: 1.7;
-            overflow-wrap: anywhere;
-        }
-
-        html[data-admin-layout="mobile"][data-admin-mobile-recipe="admin-store-home"] .subscription-container {
-            display: grid;
-            gap: 12px;
-        }
-
-        html[data-admin-layout="mobile"][data-admin-mobile-recipe="admin-store-home"] .subscription-container .layout-box {
-            min-width: 0;
-            border: 1px solid var(--admin-mobile-line);
-            border-radius: 20px;
-            padding: 16px;
-            background: var(--admin-mobile-surface);
-            box-shadow: none;
-        }
-
-        html[data-admin-layout="mobile"][data-admin-mobile-recipe="admin-store-home"] .subscription-container .title {
-            margin-bottom: 13px;
-            color: var(--admin-mobile-text);
-            font-size: 15px;
-            font-weight: 750;
-            line-height: 1.55;
-            overflow-wrap: anywhere;
-        }
-
-        html[data-admin-layout="mobile"][data-admin-mobile-recipe="admin-store-home"] .subscription-list,
-        html[data-admin-layout="mobile"][data-admin-mobile-recipe="admin-store-home"] .pay-list {
-            display: grid;
-            width: 100%;
-            margin: 0;
-            gap: 9px;
-        }
-
-        html[data-admin-layout="mobile"][data-admin-mobile-recipe="admin-store-home"] .subscription-list {
-            grid-template-columns: minmax(0, 1fr);
-        }
-
-        html[data-admin-layout="mobile"][data-admin-mobile-recipe="admin-store-home"] .subscription-item {
-            display: flex;
-            min-width: 0;
-            min-height: 76px;
-            align-items: flex-start;
-            justify-content: center;
-            gap: 4px;
-            margin: 0;
-            border: 0;
-            border-radius: 16px;
-            padding: 13px 15px;
-            background: var(--admin-mobile-surface-2);
-            color: var(--admin-mobile-text);
-            overflow-wrap: anywhere;
-        }
-
-        html[data-admin-layout="mobile"][data-admin-mobile-recipe="admin-store-home"] .pay-list {
-            grid-template-columns: repeat(3, minmax(0, 1fr));
-        }
-
-        html[data-admin-layout="mobile"][data-admin-mobile-recipe="admin-store-home"] .pay-item {
-            display: flex;
-            min-width: 0;
-            min-height: 88px;
-            align-items: center;
-            justify-content: center;
-            flex-direction: column;
-            gap: 8px;
-            margin: 0;
-            border: 1px solid var(--admin-mobile-line);
-            border-radius: 17px;
-            padding: 12px 6px;
-            background: var(--admin-mobile-surface-2);
-            color: var(--admin-mobile-text);
-            font-size: 12px;
-            font-weight: 700;
-            line-height: 1.3;
-            text-align: center;
-            touch-action: manipulation;
-        }
-
-        html[data-admin-layout="mobile"][data-admin-mobile-recipe="admin-store-home"] .pay-item:active {
-            transform: scale(.97);
-        }
-
-        html[data-admin-layout="mobile"][data-admin-mobile-recipe="admin-store-home"] .pay-item[aria-disabled="true"] {
-            opacity: .48;
-            pointer-events: none;
-        }
-
-        html[data-admin-layout="mobile"][data-admin-mobile-recipe="admin-store-home"] .pay-item .item-icon {
-            width: 31px;
-            height: 31px;
-            object-fit: contain;
-        }
-
         html[data-admin-layout="mobile"][data-admin-mobile-recipe="admin-store-home"] .form-store-login .btn,
         html[data-admin-layout="mobile"][data-admin-mobile-recipe="admin-store-home"] .form-store-register .btn,
         html[data-admin-layout="mobile"][data-admin-mobile-recipe="admin-store-home"] .admin-store-auth-gate .btn {
@@ -767,28 +694,11 @@
     }
 
     @media (max-width: 359px) {
-        html[data-admin-layout="mobile"][data-admin-mobile-recipe="admin-store-home"] .pay-list {
-            grid-template-columns: minmax(0, 1fr);
-        }
-
-        html[data-admin-layout="mobile"][data-admin-mobile-recipe="admin-store-home"] .pay-item {
-            min-height: 62px;
-            flex-direction: row;
-            justify-content: flex-start;
-            padding-inline: 16px;
-            font-size: 14px;
-        }
-
         html[data-admin-layout="mobile"][data-admin-mobile-recipe="admin-store-home"] .admin-store-auth-captcha-row {
             grid-template-columns: minmax(0, 1fr) 112px;
         }
     }
 
-    @media (prefers-reduced-motion: reduce) {
-        html[data-admin-layout="mobile"][data-admin-mobile-recipe="admin-store-home"] .pay-item:active {
-            transform: none;
-        }
-    }
 </style>
 
 <!--begin::Content-->
@@ -828,5 +738,8 @@
 </div>
 <!--end::Content-->
 
-#{ready("/assets/admin/controller/store/home.js")}
+#{ready("/assets/admin/controller/store/social.js?rev=social-12")}
+#{ready("/assets/admin/controller/store/storefront.js?rev=social-16")}
+#{ready("/assets/admin/controller/store/purchase.js?rev=social-16")}
+#{ready("/assets/admin/controller/store/home.js?rev=social-14")}
 #{include file="../Footer.html"}

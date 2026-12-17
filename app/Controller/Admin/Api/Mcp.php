@@ -9,8 +9,7 @@ use App\Interceptor\Owner;
 use App\Interceptor\Waf;
 use App\Model\ManageLog;
 use App\Util\Client;
-use App\Util\Date;
-use App\Util\Opcache;
+use App\Util\McpAccess;
 use Kernel\Annotation\Interceptor;
 use Kernel\Exception\JSONException;
 
@@ -18,7 +17,7 @@ use Kernel\Exception\JSONException;
  * MCP 访问秘钥管理（后台会话保护）。
  *
  * 供开发者中心页面读取/重置/开关 MCP 接入秘钥。秘钥存于 config/mcp.php，
- * 与 config/store.php 同构、同在被 git 忽略的 /config 目录。
+ * 与 config/store.php 同构、同在被 git 忽略的 /config 目录；读写都走 App\Util\McpAccess（Claude 插件的一键接入共用）。
  *
  * @package App\Controller\Admin\Api
  */
@@ -28,19 +27,16 @@ use Kernel\Exception\JSONException;
 class Mcp extends Manage
 {
     /**
-     * config/mcp.php 绝对路径。
+     * Claude 插件提供一键接入的类（插件实现 connected(): bool 与 link(): string）
      */
-    private function configPath(): string
-    {
-        return BASE_PATH . "/config/mcp.php";
-    }
+    private const CLAUDE_BRIDGE = "\\App\\Plugin\\Claude\\Core\\DevMcp";
 
     /**
      * @return array
      */
     public function info(): array
     {
-        return $this->json(data: $this->payload((array)config("mcp")));
+        return $this->json(data: $this->payload(McpAccess::config()));
     }
 
     /**
@@ -50,22 +46,10 @@ class Mcp extends Manage
      */
     public function reset(): array
     {
-        $cfg = (array)config("mcp");
-        $data = [
-            "access_key" => bin2hex(random_bytes(32)),
-            "enabled" => true,
-            "key_version" => (int)($cfg['key_version'] ?? 0) + 1,
-            "created_at" => Date::current(),
-        ];
-
-        $path = $this->configPath();
-        setConfig($data, $path);
-        @chmod($path, 0600);
-        Opcache::invalidate($path);
+        $data = McpAccess::generate();
 
         ManageLog::log($this->getManage(), "重置了MCP访问秘钥(v{$data['key_version']})");
 
-        //config() 本请求已缓存旧值，直接用刚生成的 $data 返回
         return $this->json(200, "新的访问秘钥已生成", $this->payload($data));
     }
 
@@ -76,16 +60,13 @@ class Mcp extends Manage
      */
     public function toggle(): array
     {
-        $cfg = (array)config("mcp");
+        $cfg = McpAccess::config();
         if (empty($cfg['access_key'])) {
             throw new JSONException("请先生成访问秘钥");
         }
 
         $enabled = !((bool)($cfg['enabled'] ?? false));
-        $path = $this->configPath();
-        setConfig(["enabled" => $enabled], $path);
-        @chmod($path, 0600);
-        Opcache::invalidate($path);
+        McpAccess::write(["enabled" => $enabled]);
 
         ManageLog::log($this->getManage(), ($enabled ? "启用" : "停用") . "了MCP接口");
 
@@ -100,7 +81,7 @@ class Mcp extends Manage
      */
     private function payload(array $cfg): array
     {
-        $url = Client::getUrl() . "/admin/mcp/server";
+        $url = Client::getUrl() . McpAccess::endpointPath();
         return [
             "configured" => !empty($cfg['access_key']),
             "enabled" => (bool)($cfg['enabled'] ?? false),
@@ -109,6 +90,61 @@ class Mcp extends Manage
             "created_at" => (string)($cfg['created_at'] ?? ""),
             "key_version" => (int)($cfg['key_version'] ?? 0),
             "https" => str_starts_with($url, "https://"),
+            "claude" => $this->claude(),
         ];
+    }
+
+    /**
+     * Claude 插件的一键接入：插件已安装并在运行、给得出本站页面的链接时才显示。
+     * 插件没装、停用、出错都只当没有，开发者中心不能被插件拖垮
+     * @return array {installed, connected, link}
+     */
+    private function claude(): array
+    {
+        $hidden = ["installed" => false, "connected" => false, "link" => ""];
+        try {
+            $class = self::CLAUDE_BRIDGE;
+            $file = BASE_PATH . "/app/Plugin/Claude/Config/Config.php";
+            if (!class_exists($class) || !is_file($file)) {
+                return $hidden;
+            }
+            $config = require $file;
+            if (!is_array($config) || (int)($config['STATUS'] ?? 0) !== 1) {
+                return $hidden;
+            }
+            $link = method_exists($class, "link") ? $this->sameSiteLink((string)$class::link()) : "";
+            if ($link === "") {
+                return $hidden;
+            }
+            $connected = method_exists($class, "connected") && $class::connected() === true;
+            return ["installed" => true, "connected" => $connected, "link" => $link];
+        } catch (\Throwable) {
+            //插件出错时整块不显示
+            return $hidden;
+        }
+    }
+
+    /**
+     * 插件给的链接只收本站页面：相对路径原样，本站的完整网址转成路径，其余一律不要
+     * @param string $link
+     * @return string
+     */
+    private function sameSiteLink(string $link): string
+    {
+        $link = trim($link);
+        if ($link === "" || strlen($link) > 512 || preg_match('/[\x00-\x20\x7f\\\\]/', $link)) {
+            return "";
+        }
+        if (preg_match('#^https?://#i', $link)) {
+            $parts = parse_url($link);
+            $site = parse_url(Client::getUrl());
+            if (!is_array($parts) || !is_array($site) || isset($parts['user']) || isset($parts['pass'])
+                || strcasecmp((string)($parts['host'] ?? ""), (string)($site['host'] ?? "")) !== 0
+                || ($parts['port'] ?? null) !== ($site['port'] ?? null)) {
+                return "";
+            }
+            $link = ($parts['path'] ?? "/") . (isset($parts['query']) ? "?" . $parts['query'] : "") . (isset($parts['fragment']) ? "#" . $parts['fragment'] : "");
+        }
+        return str_starts_with($link, "/") && !str_starts_with($link, "//") ? $link : "";
     }
 }

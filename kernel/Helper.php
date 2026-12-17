@@ -388,11 +388,13 @@ if (!function_exists("maskSensitive")) {
             return $data;
         }
         static $pattern = '/(pass|pwd|secret|token|cookie|authorization|salt|private_?key|public_?key|app_?secret|api_?key|mch_?key|md5_?key|(^|_)key$|(^|_)sign$)/i';
+        //名字以 _key 结尾但本身是公开标识的字段，日志里要看得到（插件标识）
+        static $public = ['plugin_key' => true];
         $masked = [];
         foreach ($data as $k => $v) {
             if (is_array($v)) {
                 $masked[$k] = maskSensitive($v);
-            } elseif (is_string($k) && $v !== null && $v !== '' && preg_match($pattern, $k)) {
+            } elseif (is_string($k) && $v !== null && $v !== '' && !isset($public[strtolower($k)]) && preg_match($pattern, $k)) {
                 $masked[$k] = '***';
             } else {
                 $masked[$k] = $v;

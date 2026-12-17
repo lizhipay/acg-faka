@@ -1617,6 +1617,11 @@
         actions: {}
     });
 
+    //「企业版专享」：标价超过 9999、企业版能用（group 1/2）的插件不显示价格（与 store/home.js 同一条件）
+    function storeEnterpriseOnly(row) {
+        return Number(row && row.price) > 9999 && [1, 2].indexOf(Number(row && row.group)) >= 0;
+    }
+
     add({
         id: 'admin-store-home',
         title: '应用商店',
@@ -1644,6 +1649,7 @@
                 format: function (value, row) {
                     var price = Number(row && row.price);
                     if (!Number.isFinite(price)) return '-';
+                    if (storeEnterpriseOnly(row)) return i18n('企业版专享');
                     return price === 0 ? i18n('免费') : '￥' + price.toFixed(2);
                 },
                 benefits: [
@@ -1651,14 +1657,14 @@
                         label: '企业版免费',
                         tone: 'success',
                         show: function (row) {
-                            return Number(row && row.price) > 0 && [1, 2].indexOf(Number(row && row.group)) >= 0;
+                            return Number(row && row.price) > 0 && [1, 2].indexOf(Number(row && row.group)) >= 0 && !storeEnterpriseOnly(row);
                         }
                     },
                     {
                         label: '专业版免费',
                         tone: 'neutral',
                         show: function (row) {
-                            return Number(row && row.price) > 0 && Number(row && row.group) === 1;
+                            return Number(row && row.price) > 0 && Number(row && row.group) === 1 && !storeEnterpriseOnly(row);
                         }
                     }
                 ]
@@ -1672,7 +1678,7 @@
                 label: '授权',
                 format: function (value, row) {
                     if (Number(row && row.price) === 0) return i18n('免费使用');
-                    if (!row || !row.has || row.has.has !== true) return row && row.owned === true ? i18n('已购买，可转移授权') : i18n('尚未购买');
+                    if (!row || !row.has || row.has.has !== true) return row && row.owned === true ? i18n('已订阅，可转移授权') : i18n('尚未订阅');
                     if (/^(?:creator|official)$/i.test(String(value || ''))) return i18n('永久授权');
                     return value || i18n('已授权');
                 }
@@ -1684,7 +1690,7 @@
                     var installed = Number(row && row.install) === 1 ? i18n('已安装') : i18n('未安装');
                     if (Number(row && row.price) === 0) return installed + i18n(' · 免费使用');
                     if (row && row.has && row.has.has === true) return installed + i18n(' · 已授权');
-                    return installed + (row && row.owned === true ? i18n(' · 已购买') : i18n(' · 未购买'));
+                    return installed + (row && row.owned === true ? i18n(' · 已订阅') : i18n(' · 未订阅'));
                 }
             },
             {
@@ -1701,7 +1707,7 @@
             },
             {
                 field: 'web_site',
-                label: '官网',
+                label: '演示地址',
                 show: function (row) {
                     var website = String(row && row.web_site || '').trim();
                     return Boolean(website && website !== '#');
@@ -1716,7 +1722,9 @@
                 action('operation:1', i18n('更新')),
                 action('operation:2', i18n('解绑'), { danger: true }),
                 action('operation:4', i18n('购买')),
-                action('operation:5', i18n('访问官网')),
+                action('operation:7', i18n('开通企业版'), { icon: 'workspace_premium' }),
+                action('operation:5', i18n('查看演示')),
+                action('operation:6', i18n('评论'), { icon: 'forum' }),
                 action('operation:3', i18n('卸载'), { danger: true })
             ],
             toolbar: [
@@ -1751,7 +1759,25 @@
         match: { routes: ['/admin/store/developer'], queryUrls: ['/admin/api/app/developerPlugins'] },
         primary: [{field: 'plugin_name', label: '应用名称', inlineHtml: true}, field('description', i18n('简介'))],
         media: media('icon', 'rounded', 'developer_mode'),
-        status: [],
+        //上架状态直接显示在卡片上（含更新包审核），颜色和电脑版卡片的状态标签一致
+        status: [{
+            field: 'status',
+            label: i18n('发布状态'),
+            format: function (value, row) {
+                var status = Number(row && row.status);
+                var review = Number(row && row.audit_review_status);
+                if (status === 1 && review === 1) return i18n('更新审核中');
+                if (status === 1 && review === 3) return i18n('更新被驳回');
+                return {0: i18n('开发中'), 1: i18n('已上架'), 2: i18n('已驳回'), 3: i18n('审核中')}[status] || '';
+            },
+            tone: function (value, row) {
+                var status = Number(row && row.status);
+                var review = Number(row && row.audit_review_status);
+                if (status === 2 || (status === 1 && review === 3)) return 'danger';
+                if (status === 3 || (status === 1 && review === 1)) return 'warning';
+                return status === 1 ? 'success' : 'neutral';
+            }
+        }],
         metrics: [],
         autoMetrics: false,
         cardCta: {
@@ -1799,7 +1825,7 @@
             field('plugin_key', i18n('应用标识')),
             {
                 field: 'web_site',
-                label: '官网',
+                label: '演示地址',
                 show: function (row) {
                     var website = String(row && row.web_site || '').trim();
                     return Boolean(website && website !== '#');
@@ -1809,7 +1835,7 @@
         selection: false,
         actions: {
             primary: [action('operation:1', i18n('上传安装包')), action('operation:2', i18n('上传更新包'))],
-            more: [action('operation:0', i18n('设置定价')), action('operation:3', i18n('访问官网'))],
+            more: [action('operation:0', i18n('设置定价')), action('operation:5', i18n('编辑简介'), { icon: 'edit_note' }), action('operation:6', i18n('授权与私有'), { icon: 'key' }), action('operation:3', i18n('查看演示')), action('operation:4', i18n('评论'), { icon: 'forum' })],
             toolbar: [selector('.developerCreatePlugin', i18n('发布应用'), { role: 'primary' })]
         },
         workflow: 'developer-applications'

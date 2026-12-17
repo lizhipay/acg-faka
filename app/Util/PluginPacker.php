@@ -105,22 +105,24 @@ class PluginPacker
             throw new JSONException("插件标识不合法：{$pluginKey}");
         }
 
-        $dir = match ($type) {
-            self::TYPE_PLUGIN => BASE_PATH . "/app/Plugin/{$pluginKey}",
-            self::TYPE_PAY => BASE_PATH . "/app/Pay/{$pluginKey}",
-            self::TYPE_THEME => BASE_PATH . "/app/View/User/Theme/{$pluginKey}",
+        //报错只给站内相对路径：消息会回到后台和 MCP 客户端（AI 工具），不该带出服务器的绝对路径
+        $relative = match ($type) {
+            self::TYPE_PLUGIN => "app/Plugin/{$pluginKey}",
+            self::TYPE_PAY => "app/Pay/{$pluginKey}",
+            self::TYPE_THEME => "app/View/User/Theme/{$pluginKey}",
             default => throw new JSONException("未知的插件类型：{$type}"),
         };
+        $dir = BASE_PATH . "/" . $relative;
 
         $real = realpath($dir);
         if ($real === false || !is_dir($real)) {
-            throw new JSONException("本机找不到插件目录：{$dir}，请确认插件就装在这台服务器上");
+            throw new JSONException("本机找不到插件目录：{$relative}，请确认插件就装在这台服务器上");
         }
 
         //realpath 之后再确认没跑出站点根目录（软链接也挡住）
         $root = realpath(BASE_PATH);
         if ($root === false || !str_starts_with($real . DIRECTORY_SEPARATOR, $root . DIRECTORY_SEPARATOR)) {
-            throw new JSONException("插件目录不在站点内：{$dir}");
+            throw new JSONException("插件目录不在站点内：{$relative}");
         }
 
         return $real;

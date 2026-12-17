@@ -174,7 +174,8 @@ const _Dict = new class _Dict extends _DictUtil {
                 },
             ],
             "_store_plugin_owner": [
-                {id: 8, name: `${i18n('已购买')}`},
+                //「已订阅」：买过的、作者手动授权给你的、私有插件都在这里（3.8.8 起由「已购买」改名）
+                {id: 8, name: `${i18n('已订阅')}`},
                 {id: 7, name: `${i18n('企业版应用')}`},
                 {id: 1, name: `${i18n('官方应用')}`},
                 {id: 2, name: `${i18n('第三方应用')}`},
@@ -185,10 +186,11 @@ const _Dict = new class _Dict extends _DictUtil {
                 {id: 9, name: `${i18n('最新发布')}`},
                 {id: 10, name: `${i18n('最受欢迎')}`}
             ],
+            //开发者中心的上架状态：和卡片视图的状态标签同色（开发中灰、已上架绿、已驳回红、审核中橙）
             "_developer_plugin_status": [
                 {
                     id: 0,
-                    name: `<span class="a-badge a-badge-warning"><i class="fa-duotone fa-regular fa-clock-one-thirty"></i> ${i18n('开发中')}</span>`
+                    name: `<span class="a-badge a-badge-secondary"><i class="fa-duotone fa-regular fa-clock-one-thirty"></i> ${i18n('开发中')}</span>`
                 },
                 {
                     id: 1,
@@ -196,11 +198,11 @@ const _Dict = new class _Dict extends _DictUtil {
                 },
                 {
                     id: 2,
-                    name: `<span class="a-badge a-badge-dark"><i class="fa-duotone fa-regular fa-badge-check"></i> ${i18n('审核不通过')}</span>`
+                    name: `<span class="a-badge a-badge-danger"><i class="fa-duotone fa-regular fa-circle-xmark"></i> ${i18n('已驳回')}</span>`
                 },
                 {
                     id: 3,
-                    name: `<span class="a-badge a-badge-danger"><i class="fa-duotone fa-regular fa-badge-check"></i> ${i18n('审核中')}</span>`
+                    name: `<span class="a-badge a-badge-warning"><i class="fa-duotone fa-regular fa-hourglass-half"></i> ${i18n('审核中')}</span>`
                 }
             ],
             //更新包审核状态：已上架插件提交更新后的审核进度（开发者中心搜索用）

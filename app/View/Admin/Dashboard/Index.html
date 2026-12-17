@@ -1,4 +1,155 @@
 #{include file="../Header.html"}
+<style>
+    /* 每日推荐：样式跟着页面走，不进 _material.css。pjax 换页只换内容、不重载 <head> 的样式表，
+       样式表的 ?v= 又只随版本号变，放在包里时升级后（或浏览器缓存了旧包）新卡片会没有样式 */
+    @container dash (max-width: 1079.98px) {
+      /* 单列时紧跟在公告后面（同序号按文档顺序排，公告仍是第一张） */
+      :root[data-theme] .dash-rec { order: 1; }
+    }
+    /* 标题带图标，按基线对齐日期会偏低，改成居中 */
+    :root[data-theme] .dash-rec .dash-card__heading { align-items: center; }
+    :root[data-theme] .dash-rec__title { display: flex; align-items: center; gap: 8px; }
+    :root[data-theme] .dash-rec__title > .material-icons-outlined { color: var(--dash-accent); font-size: 20px; }
+    :root[data-theme] .dash-rec__more {
+      display: inline-flex;
+      align-items: center;
+      margin-right: -8px;
+      padding: 4px 4px 4px 10px;
+      border-radius: var(--md-radius-pill);
+      color: var(--dash-ink-2);
+      font-size: 12.5px;
+      font-weight: 500;
+      line-height: 20px;
+      text-decoration: none;
+      transition: background-color var(--md-dur-fast) var(--md-ease), color var(--md-dur-fast) var(--md-ease);
+    }
+    :root[data-theme] .dash-rec__actions { display: flex; align-items: center; gap: 4px; margin-left: auto; }
+    :root[data-theme] .dash-rec__more > .material-icons-outlined { font-size: 18px; }
+    :root[data-theme] .dash-rec__more:hover { background: var(--md-hover-overlay); color: var(--dash-accent); }
+    :root[data-theme] .dash-rec__more:focus-visible { outline: 2px solid var(--md-focus-ring); outline-offset: 1px; }
+    :root[data-theme] .dash-rec__list { display: grid; gap: 2px; margin: -4px -12px -8px; }
+    :root[data-theme] .dash-rec__item {
+      position: relative;
+      display: grid;
+      grid-template-columns: 40px minmax(0, 1fr) auto;
+      align-items: center;
+      gap: 12px;
+      min-height: 64px;
+      padding: 10px 12px;
+      border-radius: 12px;
+      color: var(--dash-ink);
+      text-decoration: none;
+      transition: background-color var(--md-dur-fast) var(--md-ease), box-shadow var(--md-dur-fast) var(--md-ease);
+    }
+    /* 列表里的分隔线从文字处起，不穿过图标 */
+    :root[data-theme] .dash-rec__item:not(.dash-rec__item--lead) + .dash-rec__item::before {
+      content: "";
+      position: absolute;
+      top: -1px;
+      right: 12px;
+      left: 64px;
+      height: 1px;
+      background: var(--dash-line);
+    }
+    :root[data-theme] a.dash-rec__item:hover::before,
+    :root[data-theme] a.dash-rec__item:hover + .dash-rec__item::before { opacity: 0; }
+    :root[data-theme] a.dash-rec__item:hover { background: var(--md-hover-overlay); color: var(--dash-ink); }
+    :root[data-theme] a.dash-rec__item:focus-visible { outline: 2px solid var(--md-focus-ring); outline-offset: -2px; }
+    :root[data-theme] .dash-rec__item--lead {
+      margin-bottom: 6px;
+      background: color-mix(in srgb, var(--dash-accent) 8%, transparent);
+      box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--dash-accent) 18%, transparent);
+    }
+    :root[data-theme] a.dash-rec__item--lead:hover { background: color-mix(in srgb, var(--dash-accent) 13%, transparent); }
+    :root[data-theme] .dash-rec__icon {
+      display: grid;
+      place-items: center;
+      width: 40px;
+      height: 40px;
+      overflow: hidden;
+      border-radius: 10px;
+      color: var(--dash-ink-2);
+    }
+    :root[data-theme] .dash-rec__icon > img { width: 100%; height: 100%; object-fit: cover; }
+    :root[data-theme] .dash-rec__icon > .material-icons-outlined { font-size: 22px; }
+    :root[data-theme] .dash-rec__icon--lead { border-radius: 50%; background: var(--dash-accent); color: var(--md-on-primary); }
+    :root[data-theme] .dash-rec__body { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+    /* 名字在前、标签在后：每个名字都从同一条线开始；名字太长时只截名字，标签一直看得到 */
+    :root[data-theme] .dash-rec__name { display: flex; align-items: center; gap: 6px; min-width: 0; color: var(--dash-ink); font-size: 13.5px; font-weight: 600; line-height: 20px; }
+    /* 「『」这类全角开括号自带左侧留白，行首去掉，名字才和其他行对齐（不支持的浏览器照旧） */
+    :root[data-theme] :is(.dash-rec__label, .dash-rec__desc) { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-spacing-trim: trim-start; }
+    :root[data-theme] .dash-rec__desc { color: var(--dash-ink-2); font-size: 12px; line-height: 18px; }
+    :root[data-theme] .dash-rec__tag {
+      flex: none;
+      padding: 0 6px;
+      border-radius: 4px;
+      background: var(--dash-fill);
+      color: var(--dash-ink-2);
+      font-size: 11px;
+      font-weight: 500;
+      line-height: 18px;
+      white-space: nowrap;
+    }
+    /* 插件淡紫、主题淡粉，新上架用主色；深色模式换成浅色字，对比度都在 4.5 以上 */
+    :root[data-theme] .dash-rec__tag--plugin { background: rgba(124, 77, 255, .12); color: #6a3fd8; }
+    :root[data-theme] .dash-rec__tag--theme { background: rgba(236, 72, 153, .12); color: #c2185b; }
+    :root[data-theme="dark"] .dash-rec__tag--plugin { background: rgba(167, 139, 250, .18); color: #c4b5fd; }
+    :root[data-theme="dark"] .dash-rec__tag--theme { background: rgba(244, 114, 182, .18); color: #f9a8d4; }
+    :root[data-theme] .dash-rec__tag--new { background: color-mix(in srgb, var(--dash-accent) 12%, transparent); color: var(--dash-accent); }
+    :root[data-theme] .dash-rec__side { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; white-space: nowrap; }
+    :root[data-theme] .dash-rec__price { color: var(--dash-ink); font-size: 14px; font-weight: 600; line-height: 20px; }
+    :root[data-theme] .dash-rec__item--lead .dash-rec__price { color: var(--dash-accent); font-size: 15px; }
+    :root[data-theme] .dash-rec__perk { color: var(--dash-accent); font-size: 11.5px; font-weight: 500; line-height: 16px; }
+    :root[data-theme] .dash-rec__price--exclusive { color: var(--dash-accent); font-size: 12.5px; font-weight: 650; }
+    :root[data-theme] .dash-rec__item--skel { grid-template-columns: 40px minmax(0, 1fr); }
+    :root[data-theme] .dash-rec__item--skel .dash-rec__icon { display: block; border-radius: 10px; }
+    :root[data-theme] .dash-rec__item--skel .dash-rec__body { gap: 8px; }
+    :root[data-theme] .dash-rec__item--skel .dash-skel--line { width: 72%; }
+    :root[data-theme] .dash-rec__hint {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 4px 6px;
+      margin: 16px 0 0;
+      padding-top: 12px;
+      border-top: 1px solid var(--dash-line);
+      color: var(--dash-ink-2);
+      font-size: 12.5px;
+      line-height: 18px;
+    }
+    :root[data-theme] .dash-rec__hint > .material-icons-outlined { color: var(--dash-ink-3); font-size: 16px; }
+    :root[data-theme] .dash-rec__hint > a { margin-left: auto; color: var(--dash-accent); font-weight: 500; text-decoration: none; }
+    :root[data-theme] .dash-rec__hint > a:hover { text-decoration: underline; }
+    @container (min-width: 620px) {
+      :root[data-theme] .dash-rec__list { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 12px; margin: 0; }
+      :root[data-theme] .dash-rec__item--lead { grid-column: 1 / -1; margin-bottom: 0; }
+      :root[data-theme] .dash-rec__item::before { display: none; }
+      :root[data-theme] a.dash-rec__item:not(.dash-rec__item--lead) { box-shadow: inset 0 0 0 1px var(--dash-line); }
+    }
+    /* 手机版可以收起（默认展开、记住选择，同官方公告）；桌面版一直展开 */
+    :root[data-theme] .dash-rec__toggle { display: none; }
+    html[data-admin-layout="mobile"][data-theme] .dash-rec__more { margin-right: 0; }
+    html[data-admin-layout="mobile"][data-theme] .dash-rec__toggle {
+      display: inline-grid;
+      width: 40px;
+      height: 40px;
+      margin: -8px -10px -8px 0;
+      padding: 0;
+      place-items: center;
+      border: 0;
+      border-radius: 50%;
+      background: transparent;
+      color: var(--admin-mobile-muted, var(--dash-ink-2));
+      touch-action: manipulation;
+    }
+    html[data-admin-layout="mobile"][data-theme] .dash-rec__toggle:active { background: var(--dash-fill); }
+    html[data-admin-layout="mobile"][data-theme] .dash-rec__toggle > .material-icons-outlined { font-size: 22px; }
+    html[data-admin-layout="mobile"][data-theme] .dash-rec.is-collapsed .dash-card__head { margin-bottom: -4px; }
+    html[data-admin-layout="mobile"][data-theme] .dash-rec.is-collapsed .dash-rec__panel { display: none; }
+    @media (prefers-reduced-motion: reduce) {
+      :root[data-theme] :is(.dash-rec__item, .dash-rec__more) { transition: none; }
+    }
+</style>
 #{js("/assets/static/echarts.min.js")}
 
 <!--begin::Content-->
@@ -30,31 +181,30 @@
                         </section>
                         <!--end::Announcements-->
 
-                        <!--begin::Account-->
-                        <section class="dash-card dash-account" aria-label="#{t('登录信息')}">
-                            <div class="dash-account__who">
-                                <img src="#{if $user.avatar}#{$user.avatar|escape:'html'}#{else}/favicon.ico#{/if}" alt="" class="dash-account__avatar">
-                                <div class="dash-account__id">
-                                    <strong class="dash-account__name">#{$user.nickname|escape:'html'}</strong>
-                                    <span class="dash-account__email">#{$user.email|escape:'html'}</span>
+                        <!--begin::Recommend-->
+                        <section class="dash-card dash-rec" aria-labelledby="dash-rec-title" aria-busy="true" data-dash-rec>
+                            <header class="dash-card__head">
+                                <div class="dash-card__heading">
+                                    <h2 class="dash-card__title dash-rec__title" id="dash-rec-title"><span class="material-icons-outlined" aria-hidden="true">auto_awesome</span>#{t("每日推荐")}</h2>
+                                    <span class="dash-card__caption dash-num" data-dash-rec-date></span>
                                 </div>
+                                <div class="dash-rec__actions">
+                                    <a class="dash-rec__more" href="/admin/store/home">#{t("应用商店")}<span class="material-icons-outlined" aria-hidden="true">chevron_right</span></a>
+                                    <button type="button" class="dash-rec__toggle" aria-expanded="true" aria-controls="dash-rec-panel" aria-label="#{t('收起每日推荐')}">
+                                        <span class="material-icons-outlined" aria-hidden="true">expand_less</span>
+                                    </button>
+                                </div>
+                            </header>
+                            <div class="dash-rec__panel" id="dash-rec-panel">
+                            <div class="dash-rec__list" data-dash-rec-list>
+                                <span class="dash-rec__item dash-rec__item--skel" aria-hidden="true"><span class="dash-rec__icon dash-skel"></span><span class="dash-rec__body"><span class="dash-skel dash-skel--line"></span><span class="dash-skel"></span></span></span>
+                                <span class="dash-rec__item dash-rec__item--skel" aria-hidden="true"><span class="dash-rec__icon dash-skel"></span><span class="dash-rec__body"><span class="dash-skel dash-skel--line"></span><span class="dash-skel"></span></span></span>
+                                <span class="dash-rec__item dash-rec__item--skel" aria-hidden="true"><span class="dash-rec__icon dash-skel"></span><span class="dash-rec__body"><span class="dash-skel dash-skel--line"></span><span class="dash-skel"></span></span></span>
                             </div>
-                            <dl class="dash-account__list">
-                                <div class="dash-account__row">
-                                    <dt>#{t("本次登录 IP")}</dt>
-                                    <dd class="dash-num">#{$user.login_ip|escape:'html'}</dd>
-                                </div>
-                                <div class="dash-account__row">
-                                    <dt>#{t("上次登录")}</dt>
-                                    #{if $user.last_login_ip}
-                                    <dd class="dash-num">#{$user.last_login_ip|escape:'html'}<small>#{$user.last_login_time|escape:'html'}</small></dd>
-                                    #{else}
-                                    <dd class="dash-account__muted">#{t("暂无记录")}</dd>
-                                    #{/if}
-                                </div>
-                            </dl>
+                            <p class="dash-rec__hint" data-dash-rec-hint hidden></p>
+                            </div>
                         </section>
-                        <!--end::Account-->
+                        <!--end::Recommend-->
                     </aside>
                     <div class="dash__main">
                         <!--begin::Earnings-->
@@ -269,5 +419,5 @@
 </div>
 <!--end::Content-->
 
-#{ready("/assets/admin/controller/dashboard/index.js")}
+#{ready("/assets/admin/controller/dashboard/index.js?rev=daily-picks-7")}
 #{include file="../Footer.html"}

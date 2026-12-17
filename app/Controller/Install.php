@@ -525,12 +525,16 @@ class Install extends User
     }
 
     /**
-     * 导入 lang/{语言}.json 词包到翻译表并重建缓存。
-     * 与 tools/i18n/import.php 同源，安装完成后自动执行一次。
+     * 导入 lang/{语言}.json 词包到翻译表并重建缓存，安装完成后自动执行一次。
+     *
+     * 翻译表是 Install.sql 刚建的空表，直接整批写入、最后只重建一次字典（#1219）。
+     * 以前走 Lang::storeBatch()：每条 updateOrInsert 两次查询、每 200 条就重建一遍整个字典，
+     * 一万多条词条在慢机器上要跑一两分钟，安装请求被网关掐断，页面只剩「服务器返回了意外的响应」。
      * @return void
      */
     private function importLanguagePacks(): void
     {
+        $now = date('Y-m-d H:i:s');
         foreach (\Kernel\Util\Lang::LANGS as $lang) {
             if ($lang === \Kernel\Util\Lang::SOURCE) {
                 continue;
@@ -548,19 +552,26 @@ class Install extends User
                 if (is_array($text)) {
                     $text = $text['text'] ?? '';
                 }
-                if (!is_string($text) || trim($text) === '') {
+                $source = (string)$source;
+                if ($source === '' || !is_string($text) || trim($text) === '') {
                     continue;
                 }
                 $rows[] = [
-                    'source' => (string)$source,
+                    'hash' => md5($source),
+                    'source' => $source,
                     'lang' => $lang,
                     'text' => trim($text),
                     'status' => 2,
                     'scene' => 'tpl',
+                    'create_time' => $now,
+                    'update_time' => $now,
                 ];
             }
             foreach (array_chunk($rows, 200) as $chunk) {
-                \Kernel\Util\Lang::storeBatch($chunk);
+                try {
+                    \Illuminate\Database\Capsule\Manager::table(\Kernel\Util\Lang::TABLE)->insertOrIgnore($chunk);
+                } catch (\Throwable $e) {
+                }
             }
         }
         \Kernel\Util\Lang::rebuild();

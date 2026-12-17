@@ -329,7 +329,7 @@
             message.warning('商品价格尚未加载完成，请稍后重试。');
             return;
         }
-        const payNames = {0: '支付宝', 1: '微信支付', 2: 'USDT（TRC20）'};
+        const payNames = {0: '支付宝', 1: '微信支付', 2: 'USDT（TRC20）', 3: 'Okpay'};
         const productName = escapeHtml(purchase.productName || '应用商店商品');
         const price = escapeHtml(purchasePrice);
         const payName = escapeHtml(payNames[purchase.payType] || '所选支付方式');
@@ -365,6 +365,20 @@
         const url = normalizeHttpUrl(source);
         return url ? `<a href="${escapeHtml(url)}" target="_blank" rel="noopener noreferrer">${escapeHtml(value)}</a>` : escapeHtml(value);
     };
+    //新版商店每行带 update_date（Y-m-d H:i:s），只取日期；旧版商店没有这个字段，返回空串
+    const pluginUpdatedDate = item => {
+        const match = /^(\d{4}-\d{2}-\d{2})(?!\d)/.exec(String(item?.update_date ?? ''));
+        return match && !match[1].startsWith('0000') ? match[1] : '';
+    };
+    const ensureUpdatedStyle = () => {
+        if (document.getElementById('md-store-updated-style')) return;
+        const style = document.createElement('style');
+        style.id = 'md-store-updated-style';
+        //放在版本号徽章下面；颜色走 token，跟随亮/暗色
+        style.textContent = `.md-store-updated{margin-top:4px;font-size:11.5px;line-height:1.3;font-weight:400;
+ color:var(--md-on-surface-med,rgba(0,0,0,.6));font-variant-numeric:tabular-nums;white-space:nowrap}`;
+        document.head.appendChild(style);
+    };
     const renderPluginIdentity = item => {
         const icon = normalizeHttpUrl(item?.icon);
         const iconHtml = icon ? `<img src="${escapeHtml(icon)}" class="md-plugin__icon" alt="">` : '<span class="md-plugin__icon material-icons-outlined" aria-hidden="true">apps</span>';
@@ -374,6 +388,10 @@
     //注意不能用 !level 判断有无授权——那会把「专业版(0)」和「没买过」混作一谈，
     //专业版用户因此看到的是「重新开通企业版」，而他要做的其实是升级。
     const isBoundPro = level => level !== null && level !== undefined && level !== '' && Number(level) === 0;
+    //「企业版专享」：标价超过 9999、企业版能用（group 1/2）的插件 3.8.8 起任何地方都不显示价格，
+    //没有使用权时只引导开通企业版（主人 12-16 定；商店数据没变，旧版核心照旧能单买）
+    const isEnterpriseOnly = row => Number(row?.price) > 9999 && [1, 2].includes(Number(row?.group));
+    const billFor = row => isEnterpriseOnly(row) ? _Bill() : _Bill(row);
     const configureEnterpriseCta = ($button, mode = 'new') => {
         const copy = {
             upgrade: ['升级企业版', '当前设备由专业版升级 · 全部插件免费'],
@@ -433,6 +451,46 @@
             <span class="material-icons-outlined admin-mobile-store-enterprise-cta__arrow" aria-hidden="true">arrow_forward</span>`);
     };
     const table = new Table("/admin/api/app/plugins", "#plugin-table");
+    //商店橱窗（企业版横幅、精选横排、卡片视图）：storefront.js 在本文件之前加载，商店登录确认后才 mount
+    let front = null;
+    //插件互动（点赞、评分、评论、通知）：social.js 在本文件之前加载；没加载到或商店不支持时整块不出现
+    //抽屉里的购买区用橱窗算好的价格和主按钮；横排里的插件不在列表这一页时，也从橱窗那里找整行数据
+    const social = window.StoreSocial && typeof window.StoreSocial.attach === 'function'
+        ? window.StoreSocial.attach({
+            scope: 'market',
+            table: table,
+            host: '#plugin-table',
+            purchase: row => billFor(row),
+            offer: row => front ? front.commerce(row) : null,
+            rowFor: id => front ? front.rowFor(id) : null
+        })
+        : null;
+    //橱窗横排的「查看全部」：清掉关键词、作者和分类，按对应的排序看完整列表；商店不支持那个排序时退回对应的分类胶囊
+    const showAllFor = kind => {
+        if (!controllerActive || !table.search) return false;
+        const sortKey = {fresh: 'newest', hot: 'install'}[kind];
+        //enterprise：企业版价值卡的「看包含哪些」，切到「企业版应用」分类
+        const stateKey = {fresh: '9', hot: '10', enterprise: '7'}[kind];
+        const state = typeof table.getState === 'function' ? table.getState() : null;
+        const $sort = table.search.$instance.find('select[name="sort"]');
+        const sortable = Boolean(sortKey) && $sort.find('option').toArray().some(option => option.value === sortKey);
+        table.search.setValue({keywords: '', author_id: '', sort: sortable ? sortKey : ''}, false);
+        if (sortable) {
+            if (state && state.value !== '') state.select('');
+            else table.search.submit();
+            return true;
+        }
+        return Boolean(stateKey && state && state.select(stateKey));
+    };
+    front = window.StoreFront && typeof window.StoreFront.attach === 'function'
+        ? window.StoreFront.attach({
+            table: table,
+            host: '#plugin-table',
+            social: social,
+            enterprise: () => _Bill(),
+            showAll: showAllFor
+        })
+        : null;
     const $StoreRoot = $('.store-content').first();
     const $StoreContent = $StoreRoot.parent();
 
@@ -824,92 +882,119 @@
 
     }
 
+    //控制台「每日推荐」点进来时留下的购买意图（dashboard/index.js 写入），读到就删，过期不用
+    const STORE_INTENT_KEY = 'acg_store_intent';
+    const STORE_INTENT_TTL = 10 * 60 * 1000;
+    const takeStoreIntent = () => {
+        try {
+            const raw = window.sessionStorage.getItem(STORE_INTENT_KEY);
+            if (!raw) return null;
+            window.sessionStorage.removeItem(STORE_INTENT_KEY);
+            const intent = JSON.parse(raw);
+            const age = Date.now() - Number(intent?.at);
+            return intent && typeof intent === 'object' && age >= 0 && age < STORE_INTENT_TTL ? intent : null;
+        } catch (error) {
+            return null;
+        }
+    };
+    const openStoreIntent = (intent, rows) => {
+        if (intent.kind === 'enterprise') {
+            _Bill();
+            return;
+        }
+        const id = Number(intent.plugin?.id) || 0;
+        if (intent.kind !== 'plugin' || id <= 0) return;
+        //当前页有这一行就用最新数据；刚买过（已拥有）就不弹了
+        const fresh = (Array.isArray(rows) ? rows : []).find(row => Number(row?.id) === id);
+        if (fresh?.has?.has) return;
+        billFor(fresh || intent.plugin);
+    };
+
+    // Purchase window: a plugin tab and/or an enterprise tab. Views live in purchase.js;
+    // prices, payment requests, the mobile confirmation and tab switching stay here.
     function _Bill(plugin = {}) {
-        let billModalIndex = 0;
-        let tabs = [];
+        const view = window.StorePurchase;
+        if (!view || typeof view.plugin !== 'function' || typeof view.enterprise !== 'function') {
+            message.error(i18n('购买窗口没有加载完整，请刷新页面后重试'));
+            return;
+        }
+        const tabs = [];
+        const panels = [];
         let enterpriseTabIndex = -1;
+        let enterprisePanel = null;
+        // The price this order is charged at comes from the plugin list (same as before);
+        // the storefront quote only adds what enterprise includes and how a deduction adds up
+        const enterprisePrice = normalizePurchasePrice(_GroupPrice);
+        const context = {
+            facts: front && typeof front.quote === 'function' ? front.quote() : null,
+            icons: front && typeof front.icons === 'function' ? front.icons(7) : [],
+            enterprisePrice: enterprisePrice
+        };
+        const mount = (dom, panel) => {
+            dom.empty().append(panel.node);
+            panels.push(panel);
+            return panel;
+        };
+
+        const switchToEnterprise = trigger => {
+            if (enterpriseTabIndex < 0) return;
+            const focusEnterprise = () => {
+                if (enterprisePanel) enterprisePanel.focus();
+            };
+            const mobileActivator = window.AdminMobile?.activatePopupTab;
+            if (typeof mobileActivator === 'function'
+                && mobileActivator.call(window.AdminMobile, trigger, enterpriseTabIndex, true)) {
+                focusEnterprise();
+                return;
+            }
+
+            const $layer = $(trigger).closest('.layui-layer');
+            const mobileTab = $(trigger).closest('.admin-mobile-popup-form').find(`[data-admin-mobile-popup-tab="${enterpriseTabIndex}"]`).get(0);
+            if (mobileTab) {
+                mobileTab.click();
+                $layer.find('.layui-layer-content').scrollTop(0);
+                focusEnterprise();
+                return;
+            }
+
+            const $popup = $(trigger).closest('.component-popup');
+            const $desktopTab = $popup.find('.layui-layer-title > span').eq(enterpriseTabIndex);
+            if ($desktopTab.length) {
+                $desktopTab.trigger('mousedown');
+                $popup.find('.layui-layer-content').scrollTop(0);
+                focusEnterprise();
+            }
+        };
 
         if (!util.isEmptyOrNotJson(plugin)) {
             const pluginPrice = normalizePurchasePrice(plugin.price);
-            const pluginPriceText = pluginPrice === null ? '价格加载中' : `¥${escapeHtml(pluginPrice)}`;
-            const pluginOriginalPrice = pluginPrice === null ? '请稍后重试' : `${i18n('原价')}:${escapeHtml(pluginPrice * 2)}`;
-            const pluginDisabled = pluginPrice === null ? ' aria-disabled="true"' : '';
             const pluginId = Number(plugin.id) || 0;
+            // Private plugins are never covered by enterprise, so they get no "free with enterprise" copy
+            const privatePlugin = Boolean(social && typeof social.info === 'function' && social.info(pluginId)?.private);
+            const upsell = plugin.group > 0 && !privatePlugin;
             tabs.push({
-                name: `<div class="common-item">${normalizeHttpUrl(plugin?.icon) ? `<img src="${escapeHtml(normalizeHttpUrl(plugin.icon))}" class="item-icon" style="width:20px;height:20px;" alt="">` : ''}<div class="item-name" style="font-size:1rem;">${renderStoreInlineHtml(plugin?.plugin_name || '')}</div></div>`,
+                name: view.tabTitle.plugin(plugin),
                 form: [
                     {
                         title: false,
                         name: "introduce_plugin",
                         type: "custom",
                         complete: (form, dom) => {
-                            let payList = '', selectedSubscription, selectAmount;
-                            dom.html(`<div>     
-<div class="alert alert-success" role="alert">
-                    <p class="mb-0">
-                      ${i18n('您所购买的插件，将统一归属于您的应用商店账户名下。无论您更换服务器或重新安装程序，只需登录购买时所使用的应用商店账户，即可迅速将产品绑定至新的网站上。')}
-                    </p>
-                  </div>          
-            
-                    <div class="mb-3 store-introduce">
-                      ${renderStoreInlineHtml(i18n(plugin.description))}
-                    </div>
-                    
-                    <div class="subscription-container">
-                        <div class="layout-box">
-                                <div class="title"><i class="fa-duotone fa-regular fa-clock"></i> ${i18n('订阅类型')}</div>
-                                <div class="subscription-list online-pay"><div class="subscription-item" data-amount="${pluginPrice === null ? '' : escapeHtml(pluginPrice)}"${pluginDisabled}><span class="text-warning fs-3 fw-bold">${pluginPriceText}</span><span class="text-muted" style="font-size:13px;text-decoration:line-through;">${pluginOriginalPrice}</span><span class="text-warning" style="font-size:12px;">${i18n('终身可用')}</span></div></div>
-                        </div>
-                        
-                    
-                     
-                        
-                        <div class="layout-box">
-                                        <div class="title"><i class="fa-duotone fa-regular fa-star-shooting"></i> ${i18n('付款购买')} ${plugin.group > 0 ? `<span class="text-success"> ${i18n('此插件企业版免费用，开通企业版更省钱更超值！')}<a href="#" data-acg-noop class="text-primary open-group-enterprise-click">${i18n('点我开企业版')}</a></span>` : ""}</div>
-                                            <div class="pay-list online-pay">
-                                                <div data-id="${pluginId}" data-type="0" data-pay="0" class="pay-item online-pay-click"${pluginDisabled}><img class="item-icon" src="/assets/common/images/alipay.png"><span>${i18n('支付宝')}</span></div>
-                                                <div data-id="${pluginId}" data-type="0" data-pay="1" class="pay-item online-pay-click"${pluginDisabled}><img class="item-icon" src="/assets/common/images/wx.png"><span>${i18n('微信支付')}</span></div>
-                                                <div data-id="${pluginId}" data-type="0" data-pay="2" class="pay-item online-pay-click"${pluginDisabled}><img class="item-icon" src="/assets/common/images/usdt.png"><span>USDT(TRC20)</span></div>
-                                                <div data-id="${pluginId}" data-type="0" data-pay="3" class="pay-item online-pay-click"${pluginDisabled}><img class="item-icon" src="/assets/common/images/okpay.png"><span>Okpay(${i18n('推荐')})</span></div>
-                                            </div>
-   
-                        </div> 
-                    </div>
-              </div>`);
-
-                            dom.find('.open-group-enterprise-click').off('click.mdStoreEnterpriseTab').on('click.mdStoreEnterpriseTab', event => {
-                                event.preventDefault();
-                                event.stopPropagation();
-                                if (enterpriseTabIndex < 0) return;
-
-                                const mobileActivator = window.AdminMobile?.activatePopupTab;
-                                if (typeof mobileActivator === 'function'
-                                    && mobileActivator.call(window.AdminMobile, event.currentTarget, enterpriseTabIndex, true)) {
-                                    return;
-                                }
-
-                                const $popup = $(event.currentTarget).closest('.component-popup');
-                                const $desktopTab = $popup.find('.layui-layer-title > span').eq(enterpriseTabIndex);
-                                if ($desktopTab.length) {
-                                    $desktopTab.trigger('mousedown');
-                                    $popup.find('.layui-layer-content').scrollTop(0);
-                                }
-                            });
-
-                            const $onlinePay = dom.find(".online-pay-click"); 
-                            $onlinePay.click(function () {
-                                const type = $(this).data("type");
-                                const pay = $(this).data("pay");
-                                let pluginId = $(this).data("id");
-                                pluginId = pluginId ? pluginId : 0;
-                                requestPurchase({
-                                    type: type,
+                            mount(dom, view.plugin({
+                                plugin: plugin,
+                                price: pluginPrice,
+                                upsell: upsell,
+                                facts: context.facts,
+                                enterprisePrice: context.enterprisePrice,
+                                onUpsell: event => switchToEnterprise(event.currentTarget),
+                                onPay: payType => requestPurchase({
+                                    type: 0,
                                     pluginId: pluginId,
-                                    payType: pay,
+                                    payType: payType,
                                     productName: storePlainText(plugin.plugin_name || plugin.name || '应用插件'),
                                     price: pluginPrice
-                                });
-                            });
+                                })
+                            }));
                         }
                     }
                 ]
@@ -919,84 +1004,91 @@
         if (util.isEmptyOrNotJson(plugin) || plugin.group > 0) {
             enterpriseTabIndex = tabs.length;
             tabs.push({
-                name: `<div class="common-item open-group-enterprise"><i class="fa-duotone fa-regular fa-user me-1"></i> <div class="item-name" style="font-size: 1rem;">${i18n('开通企业版')}(${i18n('推荐')})</div></div>`,
+                name: view.tabTitle.enterprise(),
                 form: [
                     {
                         title: false,
                         name: "introduce_group",
                         type: "custom",
                         complete: (form, dom) => {
-                            let payList = '', selectedSubscription, selectAmount;
-                            const enterprisePrice = normalizePurchasePrice(_GroupPrice);
-                            const enterprisePriceText = enterprisePrice === null ? '价格加载中' : `¥${escapeHtml(enterprisePrice)}`;
-                            const enterpriseOriginalPrice = enterprisePrice === null ? '请稍后重试' : `${i18n('原价')}:${escapeHtml(enterprisePrice * 2)}`;
-                            const enterpriseDisabled = enterprisePrice === null ? ' aria-disabled="true"' : '';
-                            dom.html(`<div>     
-<div class="alert alert-success" role="alert">
-                    <p class="mb-0">
-                      ${i18n('您所购买的企业版，将统一归属于您的应用商店账户名下。无论您更换服务器或重新安装程序，只需登录购买时所使用的应用商店账户，即可迅速将产品绑定至新的网站上。')}
-                    </p>
-                  </div>          
-            
-                    <div class="mb-3 store-introduce text-success">
-                     <p class="text-danger">1.${i18n('全部官方插件')}/${i18n('主题免费使用，包括后期会继续上架数百上千种插件')}/${i18n('主题')}</p>
-                     <p>2.${i18n('技术支持')}</p>
-                     <p>3.${i18n('企业版专属售后通道')}</p>
-                     <p>4.${i18n('内侧版、预览版抢先体验')}</p>
-                     <p>5.${i18n('企业版专用功能建议通道，可有效提交新功能需求')}</p>
-                    </div>
-                    
-                    <div class="subscription-container">
-                        <div class="layout-box">
-                                <div class="title">${i18n('订阅类型')}</div>
-                                <div class="subscription-list online-pay"><div class="subscription-item"${enterpriseDisabled}><span class="text-warning fs-3 fw-bold">${enterprisePriceText}</span><span class="text-muted" style="font-size:13px;text-decoration:line-through;">${enterpriseOriginalPrice}</span><span class="text-warning" style="font-size:12px;">${i18n('终身可用')}</span></div></div>
-                        </div>
-                        <div class="layout-box">
-                                        <div class="title">${i18n('付款购买')}</div>
-                                            <div class="pay-list online-pay">
-                                                <div data-id="0" data-type="2" data-pay="0" class="pay-item online-pay-click"${enterpriseDisabled}><img class="item-icon" src="/assets/common/images/alipay.png"><span>${i18n('支付宝')}</span></div>
-                                                <div data-id="0" data-type="2" data-pay="1" class="pay-item online-pay-click"${enterpriseDisabled}><img class="item-icon" src="/assets/common/images/wx.png"><span>${i18n('微信支付')}</span></div>
-                                                <div data-id="0" data-type="2" data-pay="2" class="pay-item online-pay-click"${enterpriseDisabled}><img class="item-icon" src="/assets/common/images/usdt.png"><span>USDT(TRC20)</span></div>
-                                                <div data-id="0" data-type="2" data-pay="3" class="pay-item online-pay-click"${enterpriseDisabled}><img class="item-icon" src="/assets/common/images/okpay.png"><span>Okpay(${i18n('推荐')})</span></div>
-                                            </div>
-   
-                        </div>
-                    </div>
-              </div>`);
-                            const $onlinePay = dom.find(".online-pay-click");
-                            $onlinePay.click(function () {
-                                if (enterprisePrice === null) {
-                                    message.warning('企业版价格尚未加载完成，请关闭窗口后稍后重试。');
-                                    return;
+                            enterprisePanel = mount(dom, view.enterprise({
+                                price: enterprisePrice,
+                                facts: context.facts,
+                                icons: context.icons,
+                                onPay: payType => {
+                                    if (enterprisePrice === null) {
+                                        message.warning('企业版价格尚未加载完成，请关闭窗口后稍后重试。');
+                                        return;
+                                    }
+                                    requestPurchase({
+                                        type: 2,
+                                        pluginId: 0,
+                                        payType: payType,
+                                        productName: '企业版',
+                                        price: enterprisePrice
+                                    });
                                 }
-                                const type = $(this).data("type");
-                                const pay = $(this).data("pay");
-                                let pluginId = $(this).data("id");
-                                pluginId = pluginId ? pluginId : 0;
-                                requestPurchase({
-                                    type: type,
-                                    pluginId: pluginId,
-                                    payType: pay,
-                                    productName: '企业版',
-                                    price: enterprisePrice
-                                });
-                            });
+                            }));
                         }
                     }
                 ]
-            })
+            });
         }
 
-
+        const opener = document.activeElement;
         component.popup({
             submit: false,
             tab: tabs,
             maxmin: false,
             autoPosition: true,
+            adaptiveHeight: true,
             width: "780px",
             renderComplete: (unique, index) => {
-                billModalIndex = index;
+                const $layer = $(`#layui-layer${index}`);
+                if (tabs.length > 1) bindPopupTabKeys($layer);
+                // Desktop layers leave focus on the page behind; the mobile sheet moves it itself
+                if (!mobileAdminEnabled()) $layer.find('[autofocus]').get(0)?.focus({preventScroll: true});
+            },
+            end: () => {
+                if (opener && opener !== document.body && opener.isConnected && typeof opener.focus === 'function') opener.focus({preventScroll: true});
             }
+        });
+
+        // Opened before the storefront finished loading (e.g. from the dashboard): fill in the numbers when it does
+        if (!context.facts && front && typeof front.whenQuote === 'function') {
+            front.whenQuote().then(facts => {
+                if (!facts || !controllerActive) return;
+                context.facts = facts;
+                context.icons = typeof front.icons === 'function' ? front.icons(7) : [];
+                panels.forEach(panel => panel.update(context));
+            });
+        }
+    }
+
+    // Desktop tab bar of a layer popup: make the tab titles reachable and operable by keyboard
+    function bindPopupTabKeys($layer) {
+        const $tabs = $layer.find('.layui-layer-title > span');
+        if ($tabs.length < 2) return;
+        const sync = () => $tabs.each((index, tab) => {
+            const selected = tab.classList.contains('layui-this');
+            tab.setAttribute('aria-selected', String(selected));
+            tab.setAttribute('tabindex', selected ? '0' : '-1');
+        });
+        $layer.find('.layui-layer-title').attr('role', 'tablist');
+        $tabs.attr('role', 'tab');
+        sync();
+        $tabs.on('mousedown.mdStoreBillTabs', () => setTimeout(sync, 0));
+        $tabs.on('keydown.mdStoreBillTabs', event => {
+            const index = $tabs.index(event.currentTarget);
+            let next = index;
+            if (event.key === 'ArrowRight') next = (index + 1) % $tabs.length;
+            else if (event.key === 'ArrowLeft') next = (index - 1 + $tabs.length) % $tabs.length;
+            else if (event.key !== 'Enter' && event.key !== ' ') return;
+            event.preventDefault();
+            const $target = $tabs.eq(next);
+            $target.trigger('mousedown');
+            sync();
+            $target.trigger('focus');
         });
     }
 
@@ -1299,7 +1391,7 @@
             table.setColumns([
                 {
                     field: 'plugin_name', title: '软件名称', formatter: function (val, item) {
-                        return renderPluginIdentity(item);
+                        return renderPluginIdentity(item) + (social ? social.meta(item) : '');
                     }
                 }
                 ,
@@ -1320,17 +1412,25 @@
                     field: 'description', title: '简介', formatter: value => renderStoreInlineHtml(value || '-')
                 },
                 {
-                    field: 'web_site', title: '官网', formatter: renderExternalLink
+                    field: 'web_site', title: '演示地址', formatter: renderExternalLink
                 },
                 {
                     field: 'version', title: '版本', formatter: function (val, item) {
-                        return '<span class="a-badge a-badge-secondary">' + escapeHtml(item?.version || '-') + '</span>';
+                        const badge = '<span class="a-badge a-badge-secondary">' + escapeHtml(item?.version || '-') + '</span>';
+                        //新版商店带 update_date，日期放在版本号下面
+                        const updated = pluginUpdatedDate(item);
+                        if (!updated) return badge;
+                        ensureUpdatedStyle();
+                        return badge + `<div class="md-store-updated">${i18n('更新于')} ${escapeHtml(updated)}</div>`;
                     }
                 },
                 {
                     field: 'price', title: '价格', formatter: function (val, item) {
                         if (item.price == 0) {
                             return format.badge(`${i18n('免费')}`, "a-badge-success");
+                        }
+                        if (isEnterpriseOnly(item)) {
+                            return `<span class="a-badge-group nowrap">${format.badge(`<i class="fa-duotone fa-regular fa-crown"></i> ${i18n('企业版专享')}`, "a-badge-warning")}</span>`;
                         }
 
                         let html = " <span class='a-badge a-badge-danger'>￥" + escapeHtml(item.price) + "</span> ";
@@ -1573,7 +1673,8 @@
                         }, {
                             icon: 'fa-duotone fa-regular fa-cart-shopping',
                             title: "购买",
-                            show: item => item.price > 0 && item?.has?.has == false,
+                            //企业版专享的不单卖，换成最后那个「开通企业版」
+                            show: item => item.price > 0 && item?.has?.has == false && !isEnterpriseOnly(item),
                             formatter: (item) => {
                                 return `<a type="button" class="a-badge-glass text-primary me-1 mb-1"><i class="fa-duotone fa-regular fa-cart-shopping"></i> <span class="btn-title">${item.owned == true ? i18n("重新购买") : i18n("立即购买")}</a>`;
                             },
@@ -1584,9 +1685,24 @@
                         }, {
                             icon: 'fa-duotone fa-regular fa-earth-asia text-primary',
                             class: 'admin-mobile-operation-only text-primary',
-                            title: '访问官网',
+                            title: '查看演示',
                             show: row => mobileAdminEnabled() && Boolean(row.web_site) && row.web_site !== '#',
                             click: (event, value, row) => openExternal(row.web_site)
+                        }, {
+                            //必须排在最后：手机端按位置（operation:N）认操作，插在前面会把「查看演示」挤错位
+                            //商店确认支持之前先藏着（ss-op），确认不支持就不再渲染
+                            icon: 'fa-duotone fa-regular fa-comment',
+                            title: '评论',
+                            class: 'text-primary ss-op',
+                            show: () => Boolean(social) && social.available() !== false,
+                            click: (event, value, row) => social && social.open(row, event?.currentTarget)
+                        }, {
+                            //企业版专享且本机还没有使用权：走原来的开通企业版窗口。同样按位置认（operation:7），新按钮只能往后加
+                            icon: 'fa-duotone fa-regular fa-crown',
+                            title: '开通企业版',
+                            class: 'text-warning',
+                            show: item => isEnterpriseOnly(item) && item?.has?.has == false,
+                            click: () => _Bill()
                         },
                     ]
                 }
@@ -1624,12 +1740,103 @@
                 }
             });
 
+            /* ── 排序 ──────────────────────────────────────────────────────
+               支持哪些排序由商店决定：列表接口回传了 sorts，才在第一次拿到列表时插入
+               下拉框，旧版商店没有这项就整个不出现。作者筛选固定插在关键词后面，排序
+               插在作者后面（还没有作者就插在关键词后面），两个接口谁先回来，顺序都是
+               「关键词、作者、排序」。
+               上次选的排序记在本地，下次进来第一页就按它排。读出来先从本地删掉，等商店
+               确认支持再写回：商店不认或者请求失败，坏值都不会留到下一次。 */
+            const SORT_STORAGE_KEY = 'acg_store_plugin_sort';
+            const sortLabels = () => ({
+                default: i18n('默认排序'),
+                newest: i18n('最新上架'),
+                oldest: i18n('最早上架'),
+                updated: i18n('最近更新'),
+                updated_asc: i18n('最久未更新'),
+                name: i18n('名称 A→Z'),
+                name_desc: i18n('名称 Z→A'),
+                install: i18n('安装最多'),
+                price: i18n('价格从低到高'),
+                price_desc: i18n('价格从高到低')
+            });
+            const storeSort = value => {
+                try {
+                    value ? localStorage.setItem(SORT_STORAGE_KEY, value) : localStorage.removeItem(SORT_STORAGE_KEY);
+                } catch (error) {
+                    //无痕模式等用不了 localStorage 时只是记不住，排序照常
+                }
+            };
+            let pendingSort = '';
+            try {
+                pendingSort = String(localStorage.getItem(SORT_STORAGE_KEY) || '');
+            } catch (error) {
+                pendingSort = '';
+            }
+            if (!/^[a-z_]{1,24}$/.test(pendingSort) || pendingSort === 'default') pendingSort = '';
+            storeSort('');
+            //null：还没拿到成功的列表；true/false：商店支不支持排序
+            let sortSupported = null;
+            let lastSort = '';
+            //下拉框出来之前，第一页由这里带上次的排序；之后 sort 由搜索表单自己提交
+            table.setParamsFilter(params => {
+                if (sortSupported === null && pendingSort) params.sort = pendingSort;
+                return params;
+            });
+            table.onResponse(res => {
+                if (!controllerActive || !table.search || sortSupported === false) return;
+                if (Number(res?.code) !== 200) {
+                    if (sortSupported === null) pendingSort = '';
+                    return;
+                }
+                if (sortSupported) {
+                    //选择、手机端「重置」都会改下拉框的值，成功返回后按当前值记下来
+                    const value = String(table.search.getValue('sort') ?? '');
+                    if (value !== lastSort) storeSort(lastSort = value);
+                    return;
+                }
+                const labels = sortLabels();
+                const keys = (Array.isArray(res?.sorts) ? res.sorts : [])
+                    .filter((key, index, list) => Object.prototype.hasOwnProperty.call(labels, key) && list.indexOf(key) === index);
+                const initial = keys.includes(pendingSort) ? pendingSort : '';
+                pendingSort = '';
+                sortSupported = keys.some(key => key !== 'default');
+                if (!sortSupported) return;
+                table.search.createSearch({
+                    title: "排序",
+                    name: "sort",
+                    type: "select",
+                    dict: keys.filter(key => key !== 'default').map(key => ({id: key, name: labels[key]})),
+                    //跟作者筛选一样，选完立刻生效
+                    change: search => search.submit()
+                }, table.search.item?.author_id ? "author_id" : "keywords", "after");
+                //组件给下拉框垫的空选项叫「全部」，在排序里它就是商店的默认排序
+                table.search.$instance.find('select[name="sort"] option[value=""]').text(labels.default);
+                table.search.setValue('sort', initial, false);
+                storeSort(lastSort = initial);
+            });
+
+            let intentChecked = false;
             table.onResponse(data => {
                 _GroupPrice = data?.purchase?.enterprise;
+                //第一次成功拿到列表时（企业版价格也到了）才处理控制台带过来的购买意图
+                if (intentChecked || data?.code != 200) return;
+                intentChecked = true;
+                const intent = takeStoreIntent();
+                if (intent) openStoreIntent(intent, data?.data?.list);
             });
+
+            //每页列表回来后批量取这一页的点赞、评分、评论数；表格画完再填进名称下方
+            if (social) {
+                table.onResponse(res => social.loaded(res));
+                table.onComplete(() => social.painted());
+            }
+            //卡片视图跟着表格每次画完一起重画
+            if (front) table.onComplete(() => front.painted());
 
             table.setState("owner", "_store_plugin_owner");
             table.render();
+            if (front) front.mount({level: res?.data?.level});
         },
         error: () => {
             if (!controllerActive) return;
@@ -1660,6 +1867,8 @@
         $(document).off('pjax:beforeReplace' + namespace);
         destroyNestedTable(pluginUnbindTable);
         destroyNestedTable(proUnbindTable);
+        if (front) front.destroy();
+        if (social) social.destroy();
         destroyNestedTable(table);
         pluginUnbindTable = null;
         proUnbindTable = null;
