@@ -1059,6 +1059,7 @@ class Order implements \App\Service\Order
             hook(Hook::USER_API_ORDER_TRADE_PAY_BEGIN, $lockedCommodity, $order, $pay);
 
             $url = "";
+            $resume = null;
             if ((float)$order->amount <= 0) {
                 //0 元直发**只对「本就免费」的商品成立**：零售价/会员价/各价格档全为 0、无成本、非货源。
                 //否则一个被留空或填 0 的价格档、分站四舍五入抹零、100% 会员折扣，或对接方选中 0 价档，
@@ -1133,6 +1134,7 @@ class Order implements \App\Service\Order
                         switch ($trade->getType()) {
                             case \App\Pay\Pay::TYPE_REDIRECT:
                                 $url = $order->pay_url;
+                                $resume = $owner == 0 ? 'guest' : 'member';
                                 break;
                             case \App\Pay\Pay::TYPE_LOCAL_RENDER:
                                 $url = '/user/pay/order.' . $order->trade_no . ".1";
@@ -1159,7 +1161,11 @@ class Order implements \App\Service\Order
             // Same rule as the order query: shown only once paid, and a gateway order is still unpaid here.
             $leaveMessage = (int)$order->status === 1 ? \App\Model\Order::resolveLeaveMessage($order->leave_message, null) : null;
 
-            return ['url' => $url, 'amount' => $order->amount, 'tradeNo' => $order->trade_no, 'secret' => $secret, 'leave_message' => $leaveMessage];
+            $result = ['url' => $url, 'amount' => $order->amount, 'tradeNo' => $order->trade_no, 'secret' => $secret, 'leave_message' => $leaveMessage];
+            if ($resume !== null) {
+                $result['resume'] = $resume;
+            }
+            return $result;
         });
         $result["stock"] = $shopService->getItemStock($commodity, $race, $sku);
         return $this->presentDelivery($result);
