@@ -145,6 +145,11 @@
     // The gateway notify can land after the buyer's redirect, so an unpaid order is polled until it settles.
     const returnNo = String(util.getParam('tradeNo') ?? '').trim();
     if (/^\d{1,32}$/.test(returnNo)) {
+        try {
+            if (JSON.parse(sessionStorage.getItem('acg:pending-checkout'))?.tradeNo === returnNo) {
+                sessionStorage.removeItem('acg:pending-checkout');
+            }
+        } catch (e) {}
         const shownKey = `acg:secret-shown:${returnNo}`;
         const tableEl = document.querySelector('#bill-table');
         const alive = () => !!tableEl && document.body.contains(tableEl);

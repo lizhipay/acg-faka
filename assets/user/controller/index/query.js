@@ -270,6 +270,11 @@
     });
 
     if (/^\d{18}$/.test(util.getParam("tradeNo"))) {
+        try {
+            if (JSON.parse(sessionStorage.getItem('acg:pending-checkout'))?.tradeNo === util.getParam("tradeNo")) {
+                sessionStorage.removeItem('acg:pending-checkout');
+            }
+        } catch (e) {}
         $('.btn-search-query').click();
     }
 }();
