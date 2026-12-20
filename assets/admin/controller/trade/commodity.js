@@ -159,7 +159,8 @@
             fail: () => controllerActive && message.error('网络异常，无法预览商品删除影响，已阻止删除')
         });
     };
-    const modal = (title, assign = {}) => {
+    //after：保存成功后额外要做的事（商品详情抽屉用来刷新自己）
+    const modal = (title, assign = {}, after = null) => {
         if (!controllerActive) return;
         let groupRevision = 0;
 
@@ -800,17 +801,21 @@
             height: "auto",
             width: "960px",
             done: () => {
-                if (controllerActive && table) table.refresh();
+                if (!controllerActive) return;
+                table?.refresh();
+                after && after();
             }
         });
     }
 
-    const uploadCard = (commodityId) => {
+    const uploadCard = (commodityId, after = null) => {
         if (!controllerActive) return;
         let skuRevision = 0;
         const createForms = [];
         const refresh = () => {
-            if (controllerActive && table) table.refresh();
+            if (!controllerActive) return;
+            table?.refresh();
+            after && after();
         };
         // File cards (card_type 2) come from card-file-upload.js; without it the form stays text-only.
         const fileCards = window.CardFileUploader ? window.CardFileUploader.cardForm({isActive: () => controllerActive, done: refresh}) : null;
@@ -982,7 +987,7 @@ ACC_JP_6M_0KLD-22MM-PP31║${i18n('地区')}:${i18n('日区')}·${i18n('时长')
         });
     }
 
-    const banCommodity = row => {
+    const banCommodity = (row, after = null) => {
         if (!controllerActive) return;
         component.popup({
             submit: '/admin/api/commodity/ban',
@@ -1008,20 +1013,80 @@ ACC_JP_6M_0KLD-22MM-PP31║${i18n('地区')}:${i18n('日区')}·${i18n('时长')
             width: "380px",
             maxmin: false,
             done: () => {
-                if (controllerActive && table) table.refresh();
+                if (!controllerActive) return;
+                table?.refresh();
+                after && after();
             }
         });
     };
 
-    const unbanCommodity = row => {
+    const unbanCommodity = (row, after = null) => {
         if (!controllerActive) return;
         message.ask(i18n('解除后商户可以自行重新上架，商品目前仍是下架状态。'), () => {
             util.post('/admin/api/commodity/unban', {id: row.id}, res => {
                 if (!controllerActive || !table) return;
                 message.success(res.msg || i18n('已解除'));
                 table.refresh();
+                after && after();
             });
         }, i18n('解除平台下架'), i18n('确认解除'));
+    };
+
+    const cloneOf = row => {
+        const clone = {...row};
+        delete clone.id;
+        delete clone.shared_code;
+        delete clone.code;
+        delete clone.shared_id;
+        delete clone.shared;
+        return clone;
+    };
+
+    const deleteCommodity = (id, name, after = null) => {
+        confirmCommodityDelete([id], name, () => {
+            util.post('/admin/api/commodity/del', {list: [id]}, () => {
+                if (!controllerActive || !table) return;
+                message.success("删除成功");
+                table.refresh();
+                after && after();
+            });
+        });
+    };
+
+    //表格开关同一个接口（table.setUpdate），只改这一个字段
+    const updateCommodity = (id, field, value) => new Promise((resolve, reject) => {
+        if (!controllerActive) {
+            reject();
+            return;
+        }
+        util.post('/admin/api/commodity/save', {[field]: value, id: id}, res => {
+            if (controllerActive) table?.refresh();
+            resolve(res);
+        }, res => {
+            if (controllerActive) message.error(res?.msg || i18n('操作失败'));
+            reject(res);
+        }, () => {
+            if (controllerActive) message.error(i18n('网络错误，请稍后重试'));
+            reject();
+        });
+    });
+
+    //编辑、克隆要整行数据：当前页里有就用表格里的那一行，没有（从网址直接打开的）就按 ID 取一条
+    const withRow = (id, run) => {
+        const row = (table?.getRows?.() || []).find(item => String(item?.id) === String(id));
+        if (row) {
+            run(row);
+            return;
+        }
+        util.post({
+            url: '/admin/api/commodity/data',
+            data: {page: 1, limit: 1, 'equal-id': id},
+            done: res => {
+                if (!controllerActive) return;
+                const found = (res?.data?.list || []).find(item => String(item?.id) === String(id));
+                found ? run(found) : message.error(i18n('商品不存在'));
+            }
+        });
     };
 
     // 拖动排序：公共实现在 drag-sort.js（与分类管理共用，行为一模一样）。电脑版拖手柄，手机版长按整张卡片。
@@ -1029,6 +1094,7 @@ ACC_JP_6M_0KLD-22MM-PP31║${i18n('地区')}:${i18n('日区')}·${i18n('时长')
     const dragEnabled = Boolean(window.MdTableDragSort);
     let dragSort = null;
     let categoryTree = null;
+    let drawer = null;
 
     table = new Table("/admin/api/commodity/data", "#commodity-table");
     table.setUpdate("/admin/api/commodity/save");
@@ -1036,8 +1102,9 @@ ACC_JP_6M_0KLD-22MM-PP31║${i18n('地区')}:${i18n('日区')}·${i18n('时长')
         {checkbox: true}
         , {
             field: 'name', title: '商品', formatter: (val, item) => {
+                //列表里显示缩略图（cover_thumb，没有时用原图），点开放大仍是原图（data-preview）
                 const cover = item.cover
-                    ? `<img src="${escapeAttr(item.cover)}" data-id="${item.id}" class="render-image md-commodity-cell__cover" alt="${i18n('放大图片')}">`
+                    ? `<img src="${escapeAttr(item.cover_thumb || item.cover)}" data-preview="${escapeAttr(item.cover)}" data-id="${item.id}" class="render-image md-commodity-cell__cover" alt="${i18n('放大图片')}" width="44" height="44" loading="lazy" decoding="async">`
                     : `<span class="md-commodity-cell__cover md-commodity-cell__cover--ph"><i class="fa-duotone fa-regular fa-image"></i></span>`;
                 const path = Array.isArray(item.category_path) ? item.category_path : [];
                 const sep = `<span class="md-commodity-cell__cat-sep">›</span>`;
@@ -1103,149 +1170,20 @@ ACC_JP_6M_0KLD-22MM-PP31║${i18n('地区')}:${i18n('日区')}·${i18n('时长')
         {
             field: 'recommend', title: '推荐', type: "switch", text: "已推荐|未推荐", reload: true, class: "nowrap"
         },
+        //操作列不再显示：编辑、克隆、加卡、平台下架、删除都在商品详情抽屉里（commodity-drawer.js）。
+        //留一个隐藏的按钮给手机版卡片用（recipes.js 的 openAction: 'operation:0'）
         {
-            field: 'operation', class: "action-col", title: '操作', type: 'button', buttons: [
+            field: 'operation', title: '操作', type: 'button', visible: false, buttons: [
                 {
-                    icon: 'fa-duotone fa-regular fa-pen-to-square',
+                    icon: 'fa-duotone fa-regular fa-eye',
                     class: "text-primary",
-                    click: (event, value, row, index) => {
-                        modal(util.icon("fa-duotone fa-regular fa-pen-to-square me-1") + i18n("修改商品"), row);
-                    }
-                },
-                {
-                    icon: 'fa-duotone fa-regular fa-copy',
-                    class: "text-warning",
-                    click: (event, value, row, index) => {
-                        const clone = {...row};
-                        delete clone.id;
-                        delete clone.shared_code;
-                        delete clone.code;
-                        delete clone.shared_id;
-                        delete clone.shared;
-                        modal(util.icon("fa-duotone fa-regular fa-copy me-1") + i18n("克隆商品"), clone);
-                    }
-                },
-                {
-                    icon: 'fa-duotone fa-regular fa-ban',
-                    class: "text-danger",
-                    title: '平台下架',
-                    show: row => Number(row.owner?.id || 0) > 0 && Number(row.ban) !== 1,
-                    click: (event, value, row) => banCommodity(row)
-                },
-                {
-                    icon: 'fa-duotone fa-regular fa-lock-open',
-                    class: "text-success",
-                    title: '解除平台下架',
-                    show: row => Number(row.ban) === 1,
-                    click: (event, value, row) => unbanCommodity(row)
-                },
-                {
-                    icon: 'fa-duotone fa-regular fa-trash-can',
-                    class: "text-danger",
-                    click: (event, value, row, index) => {
-                        confirmCommodityDelete([row.id], row.name, () => {
-                            util.post('/admin/api/commodity/del', {list: [row.id]}, res => {
-                                if (!controllerActive || !table) return;
-                                message.success("删除成功");
-                                table.refresh();
-                            });
-                        });
-                    }
-                },
-                {
-                    icon: 'fa-duotone fa-regular fa-key text-success',
-                    class: 'admin-mobile-operation-only text-success',
-                    title: '添加卡密',
-                    show: row => mobileAdminEnabled() && Number(row.shared_id || 0) <= 0 && Number(row.delivery_way) === 0,
-                    click: (event, value, row) => uploadCard(row.id)
+                    title: '查看详情',
+                    //抽屉脚本没载入时（极少见）退回编辑弹窗，至少还能改商品
+                    click: (event, value, row) => drawer ? drawer.open(row.id) : modal(util.icon("fa-duotone fa-regular fa-pen-to-square me-1") + i18n("修改商品"), row)
                 }
             ]
         },
     ]);
-
-    // 双击「商品」列 → MUI 详情弹窗；hover 提示「双击查看详细信息」（取代原「更多信息」按钮列）
-    table.setColumnDetail({
-        column: 'name',
-        trigger: 'dblclick',
-        header: false,
-        title: (row) => row.name,
-        fields: [
-        {field: 'id', title: '商品ID'},
-        {
-            field: 'card_success_count', title: '已出售'
-        },
-        {
-            field: 'api_status', title: 'API对接', dict: "_commodity_api_status"
-        },
-        {
-            field: 'delivery_way', title: '发货方式', dict: "_commodity_delivery_way"
-        },
-        {
-            field: 'delivery_auto', title: '付款即发货',
-            formatter: (value, row) => Number(row.delivery_way) === 1 && Number(row.shared_id || 0) <= 0 ? escapeHtml(i18n(Number(value) === 1 ? '是' : '否')) : '-'
-        },
-        {
-            field: 'delivery_auto_mode', title: '出库顺序', dict: "_commodity_delivery_auto_mode"
-        },
-        {
-            field: 'code', title: '对接代码'
-        },
-        {
-            field: 'contact_type', title: '联系方式', dict: "_contact_type"
-        },
-        {
-            field: 'password_status', title: '订单密码', dict: "_commodity_api_status"
-        },
-        {
-            field: 'coupon', title: '优惠卷', dict: "_commodity_api_status"
-        },
-        {
-            field: 'shared_sync', title: '价格同步(对接)', dict: "_commodity_api_status"
-        },
-        {
-            field: 'inventory_sync', title: '数量同步(对接)', dict: "_commodity_api_status"
-        },
-        {
-            field: 'seckill_status', title: '商品秒杀', dict: "_commodity_api_status"
-        },
-        {
-            field: 'seckill_start_time', title: '秒杀时间(开始)'
-        },
-        {
-            field: 'seckill_end_time', title: '秒杀时间(结束)'
-        },
-        {
-            field: 'draft_status', title: '预选卡密', dict: "_commodity_api_status"
-        },
-        {
-            field: 'draft_premium', title: '预选加价'
-        },
-        {
-            field: 'inventory_hidden', title: '隐藏库存', dict: "_commodity_api_status"
-        },
-        {
-            field: 'send_email', title: '发送邮件', dict: "_commodity_api_status"
-        },
-        {
-            field: 'only_user', title: '仅限会员购买(需登录)', dict: "_commodity_api_status"
-        },
-        {
-            field: 'purchase_count', title: '限购数量(需登录)'
-        },
-        {
-            field: 'minimum', title: '单次最低购买数量'
-        },
-        {
-            field: 'level_disable', title: '禁用所有折扣(含优惠券)', dict: "_commodity_api_status"
-        },
-        {
-            field: 'hide', title: '隐藏商品', dict: "_commodity_api_status"
-        },
-        {
-            field: 'create_time', title: '创建时间'
-        },
-        ]
-    });
 
     table.setSearch([
         {
@@ -1279,9 +1217,18 @@ ACC_JP_6M_0KLD-22MM-PP31║${i18n('地区')}:${i18n('日区')}·${i18n('时长')
     ]);
     table.setState("status", "_commodity_status");
 
-    table.onComplete(() => {
+    //分类树 attach 时已经取过一次：列表第一次带数据渲染完不必再取（之前那次是占位渲染，还没有数据）；之后（增删改、筛选后）照旧刷新数量
+    let listLoaded = false;
+    table.onComplete((_, __, response) => {
         dragSort?.sync();
-        categoryTree?.refreshSoon();
+        if (!response) return;
+        if (listLoaded) {
+            categoryTree?.refreshSoon();
+        } else {
+            //网址带 ?view=ID（分享、刷新、从会员详情返回）：列表第一次出来后还原商品详情
+            drawer?.openFromUrl();
+        }
+        listLoaded = true;
     });
 
     // 左侧分类树（取代原来的「商品分类」下拉）：点分类筛选商品，含全部下级分类；跟随上方的显示范围
@@ -1339,6 +1286,31 @@ ACC_JP_6M_0KLD-22MM-PP31║${i18n('地区')}:${i18n('日区')}·${i18n('时长')
     }
 
     table.render();
+
+    //商品详情抽屉：单击商品行打开（勾选框、开关、链接、封面这些有自己交互的地方除外）
+    if (window.CommodityDrawer && window.RecordDrawer && window.RecordDrawer.create) {
+        drawer = CommodityDrawer.create({
+            rows: () => table?.getRows?.() || [],
+            edit: (id, after) => withRow(id, row => modal(util.icon("fa-duotone fa-regular fa-pen-to-square me-1") + i18n("修改商品"), row, after)),
+            clone: (id, after) => withRow(id, row => modal(util.icon("fa-duotone fa-regular fa-copy me-1") + i18n("克隆商品"), cloneOf(row), after)),
+            uploadCard: (id, after) => uploadCard(id, after),
+            ban: (id, after) => banCommodity({id: id}, after),
+            unban: (id, after) => unbanCommodity({id: id}, after),
+            remove: (id, name, after) => deleteCommodity(id, name, after),
+            update: updateCommodity,
+            filterCategory: id => {
+                if (!controllerActive || !table || !(Number(id) > 0)) return;
+                if (categoryTree?.choose) {
+                    categoryTree.choose(Number(id));
+                } else {
+                    table.setWhere('category_tree', Number(id));
+                    table.reload({pageNumber: 1});
+                }
+            },
+            qrcode: (link, title) => showQrcode(link, title)
+        });
+        drawer.attach('#commodity-table');
+    }
 
 
     $('.btn-app-create').off(namespace).on('click' + namespace, function () {
@@ -1523,15 +1495,30 @@ ACC_JP_6M_0KLD-22MM-PP31║${i18n('地区')}:${i18n('日区')}·${i18n('时长')
         openSkuStock($(this).data("id"));
     });
 
+    //表格组件按 <img> 的 src 放大图片，而这里的 src 是缩略图：在捕获阶段先接住点击（与回车、空格），放大原图
+    const zoomOriginal = event => {
+        const img = event.target instanceof Element ? event.target.closest('#commodity-table img[data-preview]') : null;
+        if (!img || (event.type === 'keydown' && !['Enter', ' '].includes(event.key))) return;
+        event.preventDefault();
+        event.stopPropagation();
+        component.previewImage(img.getAttribute('data-preview'));
+    };
+    document.addEventListener('click', zoomOriginal, true);
+    document.addEventListener('keydown', zoomOriginal, true);
+
     function destroy() {
         if (!controllerActive) return;
         controllerActive = false;
+        document.removeEventListener('click', zoomOriginal, true);
+        document.removeEventListener('keydown', zoomOriginal, true);
         $('.btn-app-create, .delist, .listed, .btn-app-del, .handle').off(namespace);
         $(document).off(namespace);
         dragSort?.destroy();
         dragSort = null;
         categoryTree?.destroy();
         categoryTree = null;
+        drawer?.destroy();
+        drawer = null;
         if (table && !table.isDestroyed && typeof table.destroy === 'function') table.destroy();
         table = null;
         if (window.__mdTradeCommodityDestroy === destroy) delete window.__mdTradeCommodityDestroy;

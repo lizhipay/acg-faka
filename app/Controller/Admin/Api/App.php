@@ -7,12 +7,15 @@ use App\Interceptor\ManageSession;
 use App\Interceptor\Owner;
 use App\Interceptor\Waf;
 use App\Model\ManageLog;
+use App\Util\Client;
 use App\Util\Opcache;
-use App\Util\PayConfig;
 use App\Util\PluginPacker;
+use App\Util\StoreCache;
+use App\Util\StoreGithubTickets;
+use App\Util\StoreMedia;
+use App\Util\StoreProfile;
 use App\Util\StoreWithdraw;
 use App\Util\Str;
-use App\Util\Theme;
 use App\Util\Throttle;
 use Kernel\Annotation\Inject;
 use Kernel\Annotation\Interceptor;
@@ -31,11 +34,38 @@ class App extends Manage
     private array $localPlugins = [];
 
     /**
+     * 跟着商店账户走的缓存：登录、改资料、购买、授权变动之后要作废
+     */
+    private const ACCOUNT_CACHES = ['service', 'recommend', 'storefront'];
+
+    /**
+     * 购买要等付完款才在商店生效，这段时间里账户相关的数据每次都去商店取（秒）
+     */
+    private const PURCHASE_HOLD = 900;
+
+    /**
      * @return array
      */
     public function versions(): array
     {
-        return $this->json(200, "ok", $this->app->getVersions());
+        return $this->json(200, "ok", $this->versionList());
+    }
+
+    /**
+     * 版本列表（全部版本与更新说明）。每次打开后台都会查一次：10 分钟内直接用本地这份，
+     * 过期了先用旧的、回应送出后再去商店刷新；商店连不上时继续用上一份（最多 7 天）
+     * @return array
+     * @throws \Throwable
+     */
+    private function versionList(): array
+    {
+        return StoreCache::remember('versions', ["node" => \App\Service\App::APP_URL], 600, 86400, function (): array {
+            $versions = $this->app->getVersions();
+            if (!isset($versions[0]['version'])) {
+                throw new JSONException("应用商店请求错误");
+            }
+            return $versions;
+        }, 604800);
     }
 
     /**
@@ -43,7 +73,7 @@ class App extends Manage
      */
     public function latest(): array
     {
-        $versions = $this->app->getVersions();
+        $versions = $this->versionList();
         $latestVersion = $versions[0]['version'];
         $local = config("app")['version'];
         $latest = $latestVersion == $local;
@@ -64,7 +94,8 @@ class App extends Manage
      */
     public function ad(): array
     {
-        return $this->json(200, "ok", $this->app->ad());
+        //控制台公告：所有站长看到的都一样，10 分钟内用本地这份，商店连不上时继续用上一份
+        return $this->json(200, "ok", StoreCache::remember('ad', ["node" => \App\Service\App::APP_URL], 600, 86400, fn(): array => $this->app->ad(), 259200));
     }
 
 
@@ -99,11 +130,7 @@ class App extends Manage
             throw new JSONException("所有选项都不能为空");
         }
         $register = $this->app->register((string)$_POST['username'], (string)$_POST['password'], (string)$_POST['captcha'], (array)$_POST['cookie']);
-        setConfig([
-            "app_id" => $register["id"],
-            "app_key" => $register["key"],
-        ], BASE_PATH . "/config/store.php");
-        Opcache::invalidate(BASE_PATH . "/config/store.php");
+        $this->saveStoreLogin($register);
         return $this->json(200, "success");
     }
 
@@ -116,12 +143,55 @@ class App extends Manage
             throw new JSONException("所有选项都不能为空");
         }
         $login = $this->app->login($_POST['username'], $_POST['password']);
+        $this->saveStoreLogin($login);
+        return $this->json(200, "success");
+    }
+
+    private function saveStoreLogin(array $login): void
+    {
         setConfig([
             "app_id" => $login["id"],
             "app_key" => $login["key"],
         ], BASE_PATH . "/config/store.php");
         Opcache::invalidate(BASE_PATH . "/config/store.php");
-        return $this->json(200, "success");
+        StoreCache::forget(self::ACCOUNT_CACHES);
+    }
+
+    public function githubStart(): array
+    {
+        $this->requirePost();
+        $purpose = $this->request->unsafePost('purpose');
+        $host = Client::getHost();
+        $ticket = match ($purpose) {
+            'login' => $this->app->githubTicket($host),
+            'bind' => $this->app->profile('githubTicket', ['purpose' => 'bind', 'origin_host' => $host]),
+            default => throw new JSONException("参数错误")
+        };
+        return $this->json(200, "ok", StoreGithubTickets::remember($ticket, $purpose));
+    }
+
+    public function githubPoll(): array
+    {
+        $this->requirePost();
+        $id = StoreProfile::githubPublicId($this->request->unsafePost('public_id'));
+        if ($id === null) {
+            throw new JSONException("参数错误");
+        }
+        $ticket = StoreGithubTickets::find($id);
+        if (!$ticket) {
+            return $this->json(200, "ok", ['status' => 'expired']);
+        }
+        $data = $this->app->githubPoll($id, $ticket['secret']);
+        if (in_array($data['status'] ?? null, ['done', 'failed', 'expired'], true) && !StoreGithubTickets::consume($ticket)) {
+            return $this->json(200, "ok", ['status' => 'expired']);
+        }
+        $result = StoreProfile::githubPoll($data, $ticket['purpose'], $ticket['secret']);
+        if ($result['status'] === 'done' && $result['purpose'] === 'login') {
+            $this->saveStoreLogin($data);
+        } elseif ($result['status'] === 'done') {
+            StoreCache::forget(['service']);
+        }
+        return $this->json(200, "ok", $result);
     }
 
     /**
@@ -186,7 +256,7 @@ class App extends Manage
         if (is_string($plugins['sort'] ?? null) && preg_match('/^[a-z_]{1,24}$/D', $plugins['sort'])) {
             $json['sort'] = $plugins['sort'];
         }
-        return $json;
+        return $this->pluginAvatars($json);
     }
 
     /**
@@ -199,7 +269,8 @@ class App extends Manage
         //这是个筛选框的数据源，不是主流程：商店没这个接口、或临时抽风时
         //只当"没有作者可筛"处理，前端据此不显示下拉框，绝不能把应用商店页面带崩
         try {
-            $authors = $this->app->authors();
+            //公开名单，各站一样：一小时内用本地这份
+            $authors = StoreCache::remember('authors', ["node" => \App\Service\App::APP_URL], 3600, 86400, fn(): array => $this->app->authors(), 259200);
         } catch (\Throwable $e) {
             return $this->json(200, "ok", []);
         }
@@ -211,7 +282,7 @@ class App extends Manage
             if ($id <= 0 || $username === '') {
                 continue;
             }
-            $list[] = ["id" => $id, "name" => $username];
+            $list[] = ["id" => $id, "name" => $username, "avatar" => StoreProfile::avatar($author['avatar'] ?? null)];
         }
         return $this->json(200, "ok", $list);
     }
@@ -225,7 +296,8 @@ class App extends Manage
     public function recommend(): array
     {
         try {
-            $data = $this->app->recommend(8);
+            //按账户、按天推荐：10 分钟内用本地这份；购买、换账户、授权变动时作废
+            $data = StoreCache::remember('recommend', StoreCache::account() + ["date" => date('Y-m-d')], 600, 21600, fn(): array => $this->app->recommend(8), 21600);
         } catch (\Throwable) {
             throw new JSONException("应用商店暂时无法连接");
         }
@@ -258,7 +330,7 @@ class App extends Manage
                 "type" => $type,
                 "group" => (int)($row['group'] ?? 0),
                 "fresh" => (bool)($row['fresh'] ?? false)
-            ];
+            ] + $this->pluginAvatars($row, onlyAvatars: true);
             if (count($list) >= 8) {
                 break;
             }
@@ -289,8 +361,24 @@ class App extends Manage
      */
     public function storefront(): array
     {
-        //各排只放官方插件（主人 12-16 定）：多要一些再挑出官方的
-        $data = $this->app->social("storefront", ["limit" => 20], true);
+        //各排只放官方插件（主人 12-16 定）：多要一些再挑出官方的。
+        //商店给的原始数据按账户缓存 3 分钟（点赞、评分、购买、换账户时作废），本机安装状态与翻译每次现算
+        $data = StoreCache::remember('storefront', StoreCache::account(), 180, 3600, function (): array {
+            $data = $this->app->social("storefront", ["limit" => 20], true);
+            //新上架的官方插件不到 3 个时，改用「官方应用」按最新上架排序来补；补不上前端整排不显示
+            if ($this->officialCount((array)($data['fresh'] ?? [])) < 3) {
+                try {
+                    $plugins = $this->app->plugins(["owner" => 1, "page" => 1, "limit" => 20, "group" => 0, "sort" => "newest"], [
+                        \GuzzleHttp\RequestOptions::CONNECT_TIMEOUT => 3,
+                        \GuzzleHttp\RequestOptions::TIMEOUT => 6
+                    ]);
+                    $data['fresh_fallback'] = (array)($plugins['rows'] ?? []);
+                } catch (\Throwable) {
+                    // 商店慢或旧版不支持排序时就不补
+                }
+            }
+            return $data;
+        }, 3600);
         $enterprise = is_array($data['enterprise'] ?? null) ? $data['enterprise'] : [];
         $level = $enterprise['level'] ?? null;
         $result = [
@@ -309,25 +397,34 @@ class App extends Manage
         foreach (['fresh', 'hot', 'top_rated'] as $shelf) {
             $result[$shelf] = $this->storefrontRows((array)($data[$shelf] ?? []));
         }
-        //新上架的官方插件不到 3 个时，改用「官方应用」按最新上架排序来补；补不上前端整排不显示
-        if (count($result['fresh']) < 3) {
-            try {
-                $plugins = $this->app->plugins(["owner" => 1, "page" => 1, "limit" => 20, "group" => 0, "sort" => "newest"]);
-                $fallback = $this->storefrontRows((array)($plugins['rows'] ?? []));
-                if (count($fallback) > count($result['fresh'])) {
-                    $result['fresh'] = $fallback;
-                }
-            } catch (\Throwable) {
-                // 商店慢或旧版不支持排序时就不补
+        if (count($result['fresh']) < 3 && is_array($data['fresh_fallback'] ?? null)) {
+            $fallback = $this->storefrontRows($data['fresh_fallback']);
+            if (count($fallback) > count($result['fresh'])) {
+                $result['fresh'] = $fallback;
             }
         }
         return $this->json(200, "ok", $result);
     }
 
     /**
-     * The whole enterprise category (every author, paid and free), sent by newer stores only.
-     * Passed through only when complete and self-consistent; otherwise nothing is added and the
-     * page keeps the official-only numbers with their original wording.
+     * 一排里有几个官方插件（与 storefrontRows() 的挑法相同，只数数）
+     * @param array $rows
+     * @return int
+     */
+    private function officialCount(array $rows): int
+    {
+        $count = 0;
+        foreach ($rows as $row) {
+            if (is_array($row) && (int)($row['id'] ?? 0) > 0 && (int)(is_array($row['user'] ?? null) ? ($row['user']['official'] ?? 0) : 0) === 1) {
+                $count++;
+            }
+        }
+        return $count;
+    }
+
+    /**
+     * 企业版整类（所有作者、付费与免费），只有新版商店会给。
+     * 字段齐全且前后一致才透传；否则什么都不加，页面照旧只显示官方插件的数字与原本的文案。
      * @param array $enterprise
      * @return array
      */
@@ -440,6 +537,7 @@ class App extends Manage
             "private" => (bool)($plugin['private'] ?? false),
             "author" => [
                 "name" => mb_substr((string)($author['name'] ?? ''), 0, 64),
+                "avatar" => StoreProfile::avatar($author['avatar'] ?? null),
                 "official" => (bool)($author['official'] ?? false)
             ]
         ];
@@ -531,7 +629,12 @@ class App extends Manage
      */
     public function socialComment(): array
     {
-        $data = ["plugin_id" => $this->socialId("plugin_id"), "content" => $this->socialContent()];
+        $images = StoreMedia::ids($_POST['images'] ?? null);
+        $data = ["plugin_id" => $this->socialId("plugin_id"), "content" => $this->socialContent($images !== [])];
+        //没有附图时请求与旧版完全相同，旧商店照常接收
+        if ($images) {
+            $data['images'] = implode(',', $images);
+        }
         $replyTo = $this->socialId("reply_to", false);
         if ($replyTo > 0) {
             $data['reply_to'] = $replyTo;
@@ -540,9 +643,35 @@ class App extends Manage
             $data['kind'] = in_array($kind, [0, 1, 2], true) ? $kind : 0;
         }
         $result = $this->app->social("comment", $data);
+        StoreCache::forget(['storefront']);
         $comment = $result['comment'] ?? null;
         //发表成功但商店回的结构不对时不报错，前端会重新拉列表
         return $this->json(200, "ok", ["comment" => $replyTo > 0 ? $this->socialReply($comment) : $this->socialThread($comment)]);
+    }
+
+    /**
+     * 插件互动：上传评论截图（发言前先传，发言时带上 images）。图片走 unsafePost，不经过全局清洗
+     * @return array
+     * @throws JSONException
+     */
+    public function socialUpload(): array
+    {
+        if ($this->request->method() !== 'POST') {
+            throw new JSONException("请求方式不正确");
+        }
+        $data = $this->app->social("upload", ["image" => StoreMedia::image($this->request->unsafePost('image'))]);
+        return $this->json(200, "ok", StoreMedia::upload($data));
+    }
+
+    /**
+     * 插件互动：移除截图（自己上传的，或自己插件下的）
+     * @return array
+     * @throws JSONException
+     */
+    public function socialImageRemove(): array
+    {
+        $this->app->social("imageRemove", ["id" => $this->socialId("id")]);
+        return $this->json(200, "ok", ["ok" => true]);
     }
 
     /**
@@ -553,6 +682,7 @@ class App extends Manage
     public function socialDelete(): array
     {
         $this->app->social("delete", ["comment_id" => $this->socialId("comment_id")]);
+        StoreCache::forget(['storefront']);
         return $this->json(200, "ok", ["ok" => true]);
     }
 
@@ -564,6 +694,7 @@ class App extends Manage
     public function socialLike(): array
     {
         $data = $this->app->social("like", ["plugin_id" => $this->socialId("plugin_id")]);
+        StoreCache::forget(['storefront']);
         return $this->json(200, "ok", [
             "liked" => (bool)($data['liked'] ?? false),
             "likes" => max(0, (int)($data['likes'] ?? 0))
@@ -582,6 +713,7 @@ class App extends Manage
             throw new JSONException("参数错误");
         }
         $data = $this->app->social("rate", ["plugin_id" => $this->socialId("plugin_id"), "score" => (int)$score]);
+        StoreCache::forget(['storefront']);
         //只转评分相关的三项：商店没给的不补 0，免得前端拿 0 盖掉点赞、评论数
         $stats = is_array($data['stats'] ?? null) ? $data['stats'] : null;
         return $this->json(200, "ok", [
@@ -641,7 +773,7 @@ class App extends Manage
                 ],
                 "comment_id" => max(0, (int)($row['comment_id'] ?? 0)),
                 "thread_id" => max(0, (int)($row['thread_id'] ?? 0)),
-                "actor" => array_intersect_key($this->socialUser($row['actor'] ?? null), ["name" => 1, "role" => 1, "hue" => 1]),
+                "actor" => array_intersect_key($this->socialUser($row['actor'] ?? null), ["name" => 1, "role" => 1, "hue" => 1, "avatar" => 1]),
                 "summary" => mb_substr((string)($row['summary'] ?? ''), 0, 200),
                 "is_read" => (bool)($row['is_read'] ?? false),
                 "create_date" => $this->socialDate($row['create_date'] ?? '')
@@ -674,6 +806,8 @@ class App extends Manage
             $query = ["ids" => implode(",", $ids)];
         }
         $data = $this->app->social("noticeRead", $query);
+        //账户信息里带着未读数
+        StoreCache::forget(['service']);
         return $this->json(200, "ok", ["unread" => max(0, (int)($data['unread'] ?? 0))]);
     }
 
@@ -696,9 +830,9 @@ class App extends Manage
                 //私有模式与有效的手动授权数（旧版商店没有这两项时按否、0）
                 "private" => (bool)($row['private'] ?? false),
                 "grants" => max(0, (int)($row['grants'] ?? 0))
-            ];
+            ] + $this->pluginAvatars($row, onlyAvatars: true);
         }
-        return $this->json(200, "ok", ["list" => $list]);
+        return $this->json(200, "ok", ["list" => $list] + $this->pluginAvatars($data, onlyAvatars: true));
     }
 
     /**
@@ -776,10 +910,13 @@ class App extends Manage
      * @return string
      * @throws JSONException
      */
-    private function socialContent(): string
+    private function socialContent(bool $optional = false): string
     {
         $text = $this->base64Text('content_b64');
         $length = mb_strlen($text);
+        if ($length < 1 && $optional) {
+            return '';
+        }
         if ($length < 1) {
             throw new JSONException("请输入评论内容");
         }
@@ -856,8 +993,10 @@ class App extends Manage
             "name" => mb_substr(trim((string)($user['name'] ?? '')), 0, 64),
             "role" => in_array($role, [0, 1, 2], true) ? $role : 0,
             "hue" => (((int)($user['hue'] ?? 0)) % 360 + 360) % 360,
+            "avatar" => StoreProfile::avatar($user['avatar'] ?? null),
             "rating" => min(5, max(0, (int)($user['rating'] ?? 0))),
-            "is_me" => (bool)($user['is_me'] ?? false)
+            "is_me" => (bool)($user['is_me'] ?? false),
+            "enterprise" => $role !== 2 && ($user['enterprise'] ?? false) === true
         ];
     }
 
@@ -878,8 +1017,10 @@ class App extends Manage
             "content" => (string)($row['content'] ?? ''),
             "create_date" => $this->socialDate($row['create_date'] ?? ''),
             "user" => $this->socialUser($row['user'] ?? null),
+            "images" => StoreMedia::images($row['images'] ?? null),
             "reply_to" => $to === null ? null : [
                 "name" => mb_substr(trim((string)($to['name'] ?? '')), 0, 64),
+                "avatar" => StoreProfile::avatar($to['avatar'] ?? null),
                 "role" => in_array((int)($to['role'] ?? 0), [0, 1, 2], true) ? (int)$to['role'] : 0
             ],
             "state" => ($row['state'] ?? '') === 'hidden' ? 'hidden' : 'visible',
@@ -910,6 +1051,7 @@ class App extends Manage
             "content" => (string)($row['content'] ?? ''),
             "create_date" => $this->socialDate($row['create_date'] ?? ''),
             "user" => $this->socialUser($row['user'] ?? null),
+            "images" => StoreMedia::images($row['images'] ?? null),
             "pinned" => (bool)($row['pinned'] ?? false),
             "resolved" => (bool)($row['resolved'] ?? false),
             "reply_count" => max(0, (int)($row['reply_count'] ?? 0)),
@@ -924,6 +1066,20 @@ class App extends Manage
         ];
     }
 
+    private function pluginAvatars(array $row, bool $onlyAvatars = false): array
+    {
+        $fields = $onlyAvatars ? [] : $row;
+        if (array_key_exists('avatar', $row)) {
+            $fields['avatar'] = StoreProfile::avatar($row['avatar']);
+        }
+        foreach (['user', 'author'] as $key) {
+            if (is_array($row[$key] ?? null) && array_key_exists('avatar', $row[$key])) {
+                $fields[$key]['avatar'] = StoreProfile::avatar($row[$key]['avatar']);
+            }
+        }
+        return $fields;
+    }
+
     /**
      * 商店的插件条目补上本机状态：装没装（install）、本机版本（local_version），图标补成商店完整地址。
      * plugin_key 会拼进目录路径，不是合法标识的一律当作没安装
@@ -932,46 +1088,57 @@ class App extends Manage
      */
     private function localPlugin(array $plugin): array
     {
-        $key = (string)($plugin['plugin_key'] ?? '');
+        $plugin = $this->pluginAvatars($plugin);
         $type = $plugin['type'] ?? null;
-        if ($type == 0) {
-            $installPath = BASE_PATH . "/app/Plugin/{$key}";
-            $infoFile = $installPath . "/Config/Info.php";
-        } elseif ($type == 1) {
-            $installPath = BASE_PATH . "/app/Pay/{$key}";
-            $infoFile = $installPath . "/Config/Info.php";
-        } elseif ($type == 2) {
-            $installPath = BASE_PATH . "/app/View/User/Theme/{$key}";
-            $infoFile = $installPath . "/Config.php";
-        } else {
+        $local = $type == 0 ? $this->localInfo(0, (string)($plugin['plugin_key'] ?? ''))
+            : ($type == 1 ? $this->localInfo(1, (string)($plugin['plugin_key'] ?? ''))
+                : ($type == 2 ? $this->localInfo(2, (string)($plugin['plugin_key'] ?? '')) : null));
+        if ($local === null) {
             return $plugin;
         }
-        //同一个插件可能同时出现在橱窗的几排里，本机状态按类型+标识只查一次（只在这次请求内）
-        $cacheKey = (int)$type . ":" . $key;
-        if (!isset($this->localPlugins[$cacheKey])) {
-            $installed = preg_match('/^[A-Za-z0-9_-]+$/D', $key) && is_dir($installPath) && file_exists($infoFile);
-            $version = null;
-            if ($installed && $type == 2) {
-                //主题的 Config.php 声明的是接口，同一请求里再 require 一次会直接致命错误，交给自动加载（与 Helper 相同）
-                $namespace = "App\\View\\User\\Theme\\{$key}\\Config";
-                if (interface_exists($namespace)) {
-                    $version = $namespace::INFO["VERSION"] ?? null;
-                }
-            } elseif ($installed) {
-                $config = require($infoFile);
-                if (is_array($config)) {
-                    $version = $type == 0 ? ($config[\App\Consts\Plugin::VERSION] ?? null) : ($config["version"] ?? null);
-                }
-            }
-            $this->localPlugins[$cacheKey] = ["install" => $installed ? 1 : 0, "version" => $version];
-        }
-        $local = $this->localPlugins[$cacheKey];
         if ($local["version"] !== null) {
             $plugin['local_version'] = $local["version"];
         }
         $plugin['install'] = $local["install"];
         $plugin['icon'] = \App\Service\App::APP_URL . "/" . ($plugin['icon'] ?? '');
         return $plugin;
+    }
+
+    /**
+     * 本机有没有装这个插件 / 支付插件 / 模板，装了的话是哪个版本。只读 Info.php 或模板声明，不加载配置表单；
+     * 同一个插件可能同时出现在橱窗的几排里，按类型+标识只查一次（只在这次请求内）
+     * @param int $type 0 通用插件、1 支付插件、2 模板
+     * @param string $key 会拼进目录路径，不是合法标识的一律当作没安装
+     * @return array{install: int, version: mixed}
+     */
+    private function localInfo(int $type, string $key): array
+    {
+        $cacheKey = $type . ":" . $key;
+        if (isset($this->localPlugins[$cacheKey])) {
+            return $this->localPlugins[$cacheKey];
+        }
+        if ($type === 2) {
+            $installPath = BASE_PATH . "/app/View/User/Theme/{$key}";
+            $infoFile = $installPath . "/Config.php";
+        } else {
+            $installPath = BASE_PATH . ($type === 1 ? "/app/Pay/{$key}" : "/app/Plugin/{$key}");
+            $infoFile = $installPath . "/Config/Info.php";
+        }
+        $installed = preg_match('/^[A-Za-z0-9_-]+$/D', $key) && is_dir($installPath) && file_exists($infoFile);
+        $version = null;
+        if ($installed && $type === 2) {
+            //主题的 Config.php 声明的是接口，同一请求里再 require 一次会直接致命错误，交给自动加载（与 Helper 相同）
+            $namespace = "App\\View\\User\\Theme\\{$key}\\Config";
+            if (interface_exists($namespace)) {
+                $version = $namespace::INFO["VERSION"] ?? null;
+            }
+        } elseif ($installed) {
+            $config = require($infoFile);
+            if (is_array($config)) {
+                $version = $type === 0 ? ($config[\App\Consts\Plugin::VERSION] ?? null) : ($config["version"] ?? null);
+            }
+        }
+        return $this->localPlugins[$cacheKey] = ["install" => $installed ? 1 : 0, "version" => $version];
     }
 
     /**
@@ -999,76 +1166,117 @@ class App extends Manage
     }
 
     /**
+     * 插件更新提示：本机的通用插件、支付插件、模板各有几个能更新，外加商店的插件目录（前端存进 localStorage）。
+     * 目录 2 分钟内直接用；过期了先回旧的，回应送出后由一个请求（文件锁）去商店刷新；从来没取过（或升级后被清掉）时当场取
      * @return array
      */
     public function getUpdates(): array
     {
         $file = BASE_PATH . "/runtime/plugin/store.cache";
         $update = BASE_PATH . "/runtime/plugin/update.cache";
-
-        $filectime = filectime($file);
-
-        if ($filectime + 120 > time()) {
-            $updateData = (array)json_decode((string)file_get_contents($update), true) ?: [];
-            return array_merge($this->json(200, "ok"), $updateData);
-        }
-
-        $plugins = $this->app->plugins([
-            "type" => -1,
-            "page" => 1,
-            "limit" => 1000,
-            "group" => 0,
-        ]);
-
-        //appStroe缓存
-        $appStore = (array)json_decode((string)file_get_contents($file), true) ?: [];
-
-        $generalPlugin = 0;
-        $themePlugin = 0;
-        $payPlugin = 0;
-
-        foreach ($plugins['rows'] as $plugin) {
-            $appStore[$plugin['plugin_key']] = [
-                "icon" => $plugin['icon'],
-                "name" => $plugin['plugin_name'],
-                "version" => $plugin['version'],
-                "update_content" => $plugin['update_content'],
-                "id" => $plugin['id'],
-                "type" => $plugin['type']  // 0 = 通用插件，2 = 模版 , 1 = 支付插件
+        clearstatcache(true, $file);
+        $mtime = is_file($file) ? (int)filemtime($file) : 0;
+        $counts = $mtime > 0 ? json_decode((string)@file_get_contents($update), true) : null;
+        if (is_array($counts) && isset($counts['generalPlugin'], $counts['payPlugin'], $counts['themePlugin'])) {
+            $counts = [
+                'generalPlugin' => (int)$counts['generalPlugin'],
+                'payPlugin' => (int)$counts['payPlugin'],
+                'themePlugin' => (int)$counts['themePlugin']
             ];
-
-            switch ($plugin['type']) {
-                case 0:
-                    $plg = \Kernel\Util\Plugin::getPlugin($plugin['plugin_key']);
-                    if (!empty($plg)) {
-                        if ($plg['VERSION'] !== $plugin['version']) {
-                            $generalPlugin++;
-                        }
-                    }
-                    break;
-                case 1:
-                    $plg = PayConfig::info($plugin['plugin_key']);
-                    if (!empty($plg)) {
-                        if ($plg['version'] !== $plugin['version']) {
-                            $payPlugin++;
-                        }
-                    }
-                    break;
-                case 2:
-                    $plg = Theme::getConfig($plugin['plugin_key']);
-                    if (!empty($plg)) {
-                        if ($plg['info']['VERSION'] !== $plugin['version']) {
-                            $themePlugin++;
-                        }
-                    }
-                    break;
+            if ($mtime + 120 > time()) {
+                StoreCache::mark('plugin-updates', 'hit');
+                return array_merge($this->json(200, "ok"), $counts);
             }
+            StoreCache::defer('plugin-updates', fn() => $this->refreshUpdates(true));
+            StoreCache::mark('plugin-updates', 'stale');
+            $appStore = (array)json_decode((string)@file_get_contents($file), true) ?: [];
+            return array_merge($this->json(200, "ok", $appStore), $counts);
         }
+        $fresh = $this->refreshUpdates(false);
+        if ($fresh === null) {
+            //别的请求正在取，这次先不显示更新数
+            StoreCache::mark('plugin-updates', 'busy');
+            return $this->json(200, "ok");
+        }
+        StoreCache::mark('plugin-updates', 'miss');
+        return array_merge($this->json(200, "ok", $fresh[0]), $fresh[1]);
+    }
 
-        $updateData = ['generalPlugin' => $generalPlugin, 'payPlugin' => $payPlugin, 'themePlugin' => $themePlugin];
-        file_put_contents($file, json_encode($appStore));
-        file_put_contents($update, json_encode($updateData));
-        return array_merge($this->json(200, "ok", $appStore), $updateData);
+    /**
+     * 到商店取插件目录、算出各类能更新的数量，写回 store.cache / update.cache。
+     * 同一时间只有一个请求在做（文件锁）；本机版本只读各自的 Info.php / 模板声明，不加载配置表单
+     * @param bool $background 回应送出后的刷新：拿到锁时目录已被别的请求刷新过就不再取；失败时 2 分钟后再试
+     * @return array|null [目录, 更新数]；别的请求正在刷新时为 null
+     * @throws \Throwable
+     */
+    private function refreshUpdates(bool $background): ?array
+    {
+        $file = BASE_PATH . "/runtime/plugin/store.cache";
+        $update = BASE_PATH . "/runtime/plugin/update.cache";
+        $lock = StoreCache::lock('plugin-updates');
+        if ($lock === null) {
+            return null;
+        }
+        try {
+            clearstatcache(true, $file);
+            if ($background && is_file($file) && (int)filemtime($file) + 120 > time()) {
+                return null;
+            }
+            try {
+                $plugins = $this->app->plugins([
+                    "type" => -1,
+                    "page" => 1,
+                    "limit" => 1000,
+                    "group" => 0,
+                ]);
+            } catch (\Throwable $e) {
+                //商店连不上：把旧目录的时间往后挪，2 分钟内照旧用它，不让每个请求都去等一次超时
+                if ($background && is_file($file)) {
+                    @touch($file);
+                }
+                throw $e;
+            }
+
+            //appStroe缓存
+            $appStore = (array)json_decode((string)@file_get_contents($file), true) ?: [];
+
+            $generalPlugin = 0;
+            $themePlugin = 0;
+            $payPlugin = 0;
+
+            foreach ((array)($plugins['rows'] ?? []) as $plugin) {
+                $appStore[$plugin['plugin_key']] = [
+                    "icon" => $plugin['icon'],
+                    "name" => $plugin['plugin_name'],
+                    "version" => $plugin['version'],
+                    "update_content" => $plugin['update_content'],
+                    "id" => $plugin['id'],
+                    "type" => $plugin['type']  // 0 = 通用插件，2 = 模版 , 1 = 支付插件
+                ];
+
+                $type = (int)$plugin['type'];
+                $local = in_array($type, [0, 1, 2], true) ? $this->localInfo($type, (string)$plugin['plugin_key']) : null;
+                //模板的声明加载不了时不算（与以前读模板配置失败时一致）
+                if (!$local || !$local['install'] || ($type === 2 && $local['version'] === null) || $local['version'] === $plugin['version']) {
+                    continue;
+                }
+                if ($type === 0) {
+                    $generalPlugin++;
+                } elseif ($type === 1) {
+                    $payPlugin++;
+                } else {
+                    $themePlugin++;
+                }
+            }
+
+            $updateData = ['generalPlugin' => $generalPlugin, 'payPlugin' => $payPlugin, 'themePlugin' => $themePlugin];
+            //目录最后写：别的请求看到目录变新时，更新数一定已经是新的
+            StoreCache::put($update, (string)json_encode($updateData));
+            StoreCache::put($file, (string)json_encode($appStore));
+            return [$appStore, $updateData];
+        } finally {
+            StoreCache::unlock($lock);
+        }
     }
 
     /**
@@ -1087,6 +1295,8 @@ class App extends Manage
     public function purchase(): array
     {
         $purchase = $this->app->purchase((int)$_POST['type'], (int)$_POST['plugin_id'], (int)$_POST['payType']);
+        //付完款等级、已购才会变：之后一段时间账户信息、推荐、橱窗每次都去商店取
+        StoreCache::forget(self::ACCOUNT_CACHES, self::PURCHASE_HOLD);
         return $this->json(200, "下单成功", $purchase);
     }
 
@@ -1171,6 +1381,7 @@ class App extends Manage
         $plugins = $this->app->developerPlugins($query);
 
         foreach ($plugins['rows'] as &$plugin) {
+            $plugin = $this->pluginAvatars($plugin);
             $plugin['icon'] = \App\Service\App::APP_URL . "/{$plugin['icon']}";
         }
         unset($plugin);
@@ -1183,7 +1394,26 @@ class App extends Manage
             "total" => $plugins['count']
         ]);
         $json['user'] = $plugins['user'];
-        return $json;
+        return $this->pluginAvatars($json);
+    }
+
+    /**
+     * 开发者中心状态胶囊与概况上的数字：每种状态只向商店要总数（各取 1 条、同时发出），
+     * 不再把整份插件列表（最多 2000 条）拉回来在本机数。筛选条件与胶囊点下去时列表用的相同
+     * @return array
+     * @throws JSONException
+     */
+    public function developerCounts(): array
+    {
+        return $this->json(200, "ok", $this->developerCall(fn() => $this->app->developerCounts([
+            "all" => [],
+            "live" => ["status" => 1],
+            "draft" => ["status" => 0],
+            "review" => ["status" => 3],
+            "rejected" => ["status" => 2],
+            "update-review" => ["status" => 1, "audit_review_status" => 1],
+            "update-rejected" => ["status" => 1, "audit_review_status" => 3]
+        ])));
     }
 
 
@@ -1310,7 +1540,10 @@ class App extends Manage
      */
     public function developerDeletePlugin(): array
     {
-        return $this->json(200, "删除成功", $this->app->developerDeletePlugin($_POST));
+        $result = $this->app->developerDeletePlugin($_POST);
+        //自己的插件可能就在橱窗、推荐里
+        StoreCache::forget(['storefront', 'recommend']);
+        return $this->json(200, "删除成功", $result);
     }
 
     /**
@@ -1356,7 +1589,9 @@ class App extends Manage
      */
     public function developerPluginPriceSet(): array
     {
-        return $this->json(200, "新的定价已生效", $this->app->developerPluginPriceSet($_POST));
+        $result = $this->app->developerPluginPriceSet($_POST);
+        StoreCache::forget(['storefront', 'recommend']);
+        return $this->json(200, "新的定价已生效", $result);
     }
 
     /**
@@ -1383,6 +1618,7 @@ class App extends Manage
         } catch (\Throwable) {
             throw new JSONException("应用商店暂时无法连接");
         }
+        StoreCache::forget(['storefront', 'recommend']);
         $saved = is_array($data) && is_scalar($data['description'] ?? null) ? (string)$data['description'] : $description;
         return $this->json(200, "简介已更新", ["description" => $saved]);
     }
@@ -1474,6 +1710,7 @@ class App extends Manage
         $pluginId = $this->socialId("plugin_id");
         $value = $this->socialSwitch("value");
         $data = $this->developerCall(fn() => $this->app->developerPrivateSet(["plugin_id" => $pluginId, "value" => $value]));
+        StoreCache::forget(['storefront', 'recommend']);
         $private = isset($data['private']) ? (bool)$data['private'] : $value === 1;
         return $this->json(200, $private ? "已设为私有" : "已取消私有", ["private" => $private]);
     }
@@ -1503,6 +1740,7 @@ class App extends Manage
         }
         $manage = $this->confirmOwnerPassword();
         $data = $this->withdrawCall("withdrawBind", ["address" => $address, "confirm_address" => $confirm]);
+        StoreCache::forget(['service']);
         $wallet = is_array($data['wallet'] ?? null) ? StoreWithdraw::wallet($data['wallet']) : null;
         ManageLog::log($manage, "绑定开发者提现收款地址 " . ($wallet['masked'] ?? '') . "（TRC20）");
         return $this->json(200, "收款地址已绑定", ["wallet" => $wallet]);
@@ -1539,6 +1777,8 @@ class App extends Manage
             throw new JSONException("送出的金额和报价不一致，请重新确认", 40902);
         }
         $data = $this->withdrawCall("withdrawApply", ["quote_id" => $quoteId, "amount" => $amount, "usdt_net" => $net]);
+        //账户信息里带着开发者余额
+        StoreCache::forget(['service']);
         $row = StoreWithdraw::withdrawal($data['withdraw'] ?? null);
         $duplicate = (bool)($data['duplicate'] ?? false);
         $manage = $this->getManage();
@@ -1675,6 +1915,7 @@ class App extends Manage
     public function unbind(): array
     {
         $this->app->unbind((int)$_POST['auth_id']);
+        StoreCache::forget(self::ACCOUNT_CACHES);
         return $this->json(200, "绑定授权成功");
     }
 
@@ -1698,6 +1939,7 @@ class App extends Manage
         $path = BASE_PATH . "/config/store.php";
         setConfig($config, $path);
         Opcache::invalidate($path);
+        StoreCache::forget(self::ACCOUNT_CACHES);
         return $this->json(200, "线路切换成功");
     }
 
@@ -1715,6 +1957,7 @@ class App extends Manage
     public function bindLevel(): array
     {
         $this->app->bindLevel((int)$_POST['auth_id']);
+        StoreCache::forget(self::ACCOUNT_CACHES);
         return $this->json(200, "绑定授权成功");
     }
 
@@ -1723,7 +1966,73 @@ class App extends Manage
      */
     public function service(): array
     {
-        return $this->json(data: $this->app->service());
+        //每次整页打开后台都会调（右上角的商店账户）。1 分钟内直接用本地这份，10 分钟内先用旧的、回应送出后再刷新；
+        //商店明确回错（例如登录失效）时旧数据作废，连不上时最多再用 1 小时
+        $data = StoreCache::remember('service', StoreCache::account(), 60, 600, fn(): array => (array)$this->app->service(), 3600,
+            static fn(\Throwable $e): bool => $e instanceof JSONException && $e->getMessage() !== "应用商店请求错误");
+        return $this->json(data: StoreProfile::service($data));
+    }
+
+    public function profile(): array
+    {
+        return $this->profileCall("info");
+    }
+
+    public function profileNickname(): array
+    {
+        return $this->profileCall("nickname");
+    }
+
+    public function profileAvatar(): array
+    {
+        return $this->profileCall("avatar");
+    }
+
+    public function profileAvatarRemove(): array
+    {
+        return $this->profileCall("avatarRemove");
+    }
+
+    public function profileGithub(): array
+    {
+        return $this->profileCall("github");
+    }
+
+    public function profileGithubUnbind(): array
+    {
+        return $this->profileCall("githubUnbind");
+    }
+
+    public function profileSetPassword(): array
+    {
+        return $this->profileCall("setPassword");
+    }
+
+    private function requirePost(): void
+    {
+        if ($this->request->method() !== 'POST') {
+            throw new JSONException("请求方式不正确");
+        }
+    }
+
+    /**
+     * @throws JSONException
+     */
+    private function profileCall(string $action): array
+    {
+        $this->requirePost();
+        $data = match ($action) {
+            'nickname' => ['nickname' => StoreProfile::nickname($this->request->unsafePost('nickname'))],
+            'avatar' => ['image' => StoreProfile::image($this->request->unsafePost('image'))],
+            'setPassword' => ['password' => StoreProfile::password($this->request->post('password'))],
+            default => []
+        };
+        $result = $this->app->profile($action, $data);
+        //昵称、头像、GitHub、密码改过之后，账户信息里的显示名和头像要重新取
+        if ($action !== 'info') {
+            StoreCache::forget(['service']);
+        }
+        return $this->json(200, "ok", StoreProfile::response($action, $result));
     }
 
 
@@ -1733,6 +2042,8 @@ class App extends Manage
     public function editPassword(): array
     {
         $this->app->editPassword($_POST);
+        //勾了「踢除其他登录」时本机也要重新登录
+        StoreCache::forget(self::ACCOUNT_CACHES);
         return $this->json();
     }
 }

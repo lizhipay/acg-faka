@@ -65,6 +65,13 @@ class Get
     public ?array $filterColumns = null;
 
     /**
+     * 分页总数已经算好时填这里（null=照常单独 COUNT）。只能在 get() 的 append 闭包里、用闭包拿到的同一个查询
+     * （不再追加条件）算出来，否则总数与列表对不上。用途：列表本来就要跑一条带 COUNT(*) 的合计查询时，省掉分页的那次计数。
+     * @var int|null
+     */
+    public ?int $knownTotal = null;
+
+    /**
      * @param string $class
      */
     public function __construct(string $class)

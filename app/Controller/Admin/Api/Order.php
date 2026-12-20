@@ -324,11 +324,17 @@ class Order extends Manage
         $get->setPaginate((int)$this->request->post("page"), (int)$this->request->post("limit"));
         $get->setWhere($map);
         $raw = [];
-        $data = $this->query->get($get, function (Builder $builder) use (&$raw) {
-            //合计不含已退款订单（#1145），列表本身照常列出它们
-            $raw['order_amount'] = (clone $builder)->unrefunded()->sum("amount");
-            //手续费总额取支付通道费 pay_cost（旧 cost 列已废弃、恒为 0）。issue #903
-            $raw['order_cost'] = (clone $builder)->unrefunded()->sum("pay_cost");
+        $data = $this->query->get($get, function (Builder $builder) use (&$raw, $get) {
+            //合计不含已退款订单（#1145），列表本身照常列出它们；手续费总额取支付通道费 pay_cost（旧 cost 列已废弃、恒为 0，#903）。
+            //两个合计和分页总数同一组筛选条件，一条查询取齐，分页不再单独 COUNT
+            $unrefunded = \App\Model\Order::unrefundedSql();
+            $totals = (clone $builder)->toBase()->selectRaw(
+                "COUNT(*) AS total, SUM(CASE WHEN {$unrefunded} THEN `amount` END) AS order_amount, SUM(CASE WHEN {$unrefunded} THEN `pay_cost` END) AS order_cost"
+            )->first();
+            //与 Builder::sum() 的返回值一致：没有可加的行时为 0
+            $raw['order_amount'] = $totals->order_amount ?: 0;
+            $raw['order_cost'] = $totals->order_cost ?: 0;
+            $get->knownTotal = (int)$totals->total;
             return $builder->with([
                 'coupon' => function (Relation $relation) {
                     $relation->select(["id", "code"]);
@@ -361,6 +367,15 @@ class Order extends Manage
         // File ids let the admin preview through /admin/api/cardFile/download without counting a buyer download.
         if (is_array($data['list'] ?? null)) {
             $data['list'] = Link::decorateRows($data['list']);
+            //商品列显示的小图；没有缩略图（外链、小图、不能缩）时前端用原图，同一商品的多笔订单只算一次
+            $thumbs = [];
+            foreach ($data['list'] as $index => $row) {
+                $cover = $row['commodity']['cover'] ?? null;
+                if (is_string($cover) && $cover !== '') {
+                    $thumbs[$cover] ??= \App\Util\Thumbnail::url($cover);
+                    $data['list'][$index]['commodity']['cover_thumb'] = $thumbs[$cover];
+                }
+            }
             $tokens = [];
             foreach ($data['list'] as $row) {
                 foreach (array_keys((array)($row['delivery_files'] ?? [])) as $token) {

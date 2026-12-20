@@ -269,7 +269,30 @@
         _QueryOrders(keywords);
     });
 
+    // Marks the order's result as seen so the product page stops resuming it (#1229). localStorage, not
+    // sessionStorage: after a cross-site round trip Chrome's back/forward cache can restore a stale fork of the latter.
+    function _MarkCheckoutDone(tradeNo) {
+        if (!/^\d{18}$/.test(tradeNo)) return;
+        try {
+            const now = Date.now(), map = JSON.parse(localStorage.getItem('acg:checkout-done')), next = {};
+            if (map && typeof map === 'object' && !Array.isArray(map)) {
+                Object.keys(map).forEach(key => {
+                    const age = now - map[key];
+                    if (Number.isSafeInteger(map[key]) && age >= 0 && age < 600000) next[key] = map[key];
+                });
+            }
+            next[tradeNo] = now;
+            localStorage.setItem('acg:checkout-done', JSON.stringify(next));
+        } catch (e) {}
+    }
+
     if (/^\d{18}$/.test(util.getParam("tradeNo"))) {
+        _MarkCheckoutDone(util.getParam("tradeNo"));
+        try {
+            if (JSON.parse(sessionStorage.getItem('acg:pending-checkout'))?.tradeNo === util.getParam("tradeNo")) {
+                sessionStorage.removeItem('acg:pending-checkout');
+            }
+        } catch (e) {}
         $('.btn-search-query').click();
     }
 }();

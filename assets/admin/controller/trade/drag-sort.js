@@ -41,7 +41,7 @@ window.MdTableDragSort = (() => {
         .md-drag-handle.is-disabled{cursor:not-allowed;opacity:.35;background:transparent;color:var(--md-on-surface-med,rgba(0,0,0,.6))}
         .md-drag-handle.is-nudge{animation:mdDragNudge .36s cubic-bezier(.36,.07,.19,.97)}
         @keyframes mdDragNudge{20%,60%{transform:translateX(-3px)}40%,80%{transform:translateX(3px)}}
-        table[data-md-drag]>tbody>tr:has(.md-drag-handle:not(.is-disabled):hover)>td{background-color:rgba(var(--md-primary-rgb,25,118,210),.045)}
+        table[data-md-drag]>tbody>tr.md-drag-hover>td{background-color:rgba(var(--md-primary-rgb,25,118,210),.045)}
         body.md-drag-dragging,body.md-drag-dragging *{cursor:grabbing!important;user-select:none!important}
         table[data-md-drag].md-drag-sorting>tbody>tr{transition:transform .26s cubic-bezier(.2,.8,.2,1)}
         table[data-md-drag].md-drag-sorting.md-drag-no-anim>tbody>tr{transition:none}
@@ -200,6 +200,13 @@ window.MdTableDragSort = (() => {
             $(tableElement()).find('.md-drag-handle')
                 .toggleClass('is-disabled', reason !== '')
                 .attr('title', i18n(reason || hint));
+            if (reason !== '') $(tableElement()).find('tr.md-drag-hover').removeClass('md-drag-hover');
+        };
+
+        // 指着可用的手柄时整行淡淡高亮：用类名代替 tr:has(.md-drag-handle:hover)，后者每次指针移动都要重新判定整张表
+        const setHandleHover = (handle, on) => {
+            const row = handle.closest('tr');
+            if (row) row.classList.toggle('md-drag-hover', on && !handle.classList.contains('is-disabled'));
         };
 
         // 同一组的「块」。平铺：表格里每一行（带上紧跟其后的详情行）各是一块；
@@ -1105,6 +1112,12 @@ window.MdTableDragSort = (() => {
             .off(namespace)
             .on('pointerdown' + namespace, selector + ' .md-drag-handle', function (event) {
                 onPointerDown(event.originalEvent || event, this);
+            })
+            .on('mouseenter' + namespace, selector + ' .md-drag-handle', function () {
+                setHandleHover(this, true);
+            })
+            .on('mouseleave' + namespace, selector + ' .md-drag-handle', function () {
+                setHandleHover(this, false);
             })
             .on('pointerdown' + namespace, event => onMobilePointerDown(event.originalEvent || event))
             .on('pointermove' + namespace, event => {

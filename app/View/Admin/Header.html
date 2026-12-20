@@ -1,4 +1,9 @@
-<!DOCTYPE html>
+#{if $_pjax|default:false}<!DOCTYPE html>
+<html lang="#{lang_code()}">
+<head><meta charset="utf-8"/><title>#{$title}-#{$config.title}</title></head>
+<body>
+<div id="pjax-container">
+#{else}<!DOCTYPE html>
 <html lang="#{lang_code()}">
 <!--begin::Head-->
 <head>
@@ -7,6 +12,10 @@
     <script>(function(){var e=document.documentElement;try{var p=localStorage.getItem('admin-theme')||'auto';var d=p==='auto'?(matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light'):p;e.setAttribute('data-theme',d);e.setAttribute('data-theme-pref',p);var m=localStorage.getItem('admin-layout-mode')==='desktop'?'desktop':((window.innerWidth||screen.width)<992?'mobile':'desktop');e.setAttribute('data-admin-layout',m);}catch(_){e.setAttribute('data-theme','light');e.setAttribute('data-admin-layout',(window.innerWidth||screen.width)<992?'mobile':'desktop');}})();</script>
     <title>#{$title}-#{$config.title}</title>
     <link rel="shortcut icon" href="/favicon.ico"/>
+    #{* 首屏就用到的图标字体：和样式表并行下载，图标不再晚一拍才出现（地址与 font.min.css / material-icons.css 里的 url 一致） *}
+    <link rel="preload" href="/assets/common/fonts/font.woff2" as="font" type="font/woff2" crossorigin class="cdn-support">
+    <link rel="preload" href="/assets/common/fonts/material-icons-outlined.woff2" as="font" type="font/woff2" crossorigin class="cdn-support">
+    <link rel="preload" href="/assets/common/fonts/material-icons.woff2" as="font" type="font/woff2" crossorigin media="(max-width: 991.98px)" class="cdn-support">
 
     #{css(
     [
@@ -35,6 +44,8 @@
     "/assets/common/css/mdicon.css",
     "/assets/admin/css/mobile.css"
     ])}
+    #{* 应用商店账号（顶栏头像、未读红点、账号面板、个人资料）：独立文件不进包，?rev= 跟 Footer 里的脚本一起改 *}
+    <link rel="stylesheet" href="/assets/admin/css/store-account.css?rev=sa-6&v=#{$app.version}" class="cdn-support">
 
     #{js("/assets/common/js/ready.js")}
 
@@ -485,3 +496,4 @@
             </div>
             <!--end::Header-->
             <div id="pjax-container">
+#{/if}

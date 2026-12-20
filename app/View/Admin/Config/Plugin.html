@@ -46,6 +46,11 @@
                         <button class="btn btn-sm btn-light-success plugin-update-all me-3"><i class="fa-duotone fa-regular fa-sparkles"></i>
                             <span>#{t("一键更新全部插件")}</span>
                         </button>
+                        #{if ($user.type|default:1) == 0}
+                        <button class="btn btn-sm btn-light-info plugin-profile me-3"><i class="fa-duotone fa-regular fa-chart-line"></i>
+                            <span>#{t("效能分析")}</span>
+                        </button>
+                        #{/if}
                     </div>
                 </div>
                 <!--end::Header-->
@@ -64,4 +69,5 @@
 <!--end::Content-->
 
 #{ready("/assets/admin/controller/config/plugin.js")}
+#{ready("/assets/admin/controller/config/plugin-profile.js")}
 #{include file="../Footer.html"}

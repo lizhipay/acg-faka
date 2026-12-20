@@ -6,7 +6,10 @@ namespace App\Service\Bind;
 use App\Entity\Query\Delete;
 use App\Entity\Query\Get;
 use App\Entity\Query\Save;
+use Illuminate\Container\Container;
 use Illuminate\Database\Query\Builder;
+use Illuminate\Pagination\LengthAwarePaginator;
+use Illuminate\Pagination\Paginator;
 use Kernel\Container\Di;
 use Kernel\Exception\JSONException;
 use Kernel\Exception\NotFoundException;
@@ -257,7 +260,9 @@ class Query implements \App\Service\Query
         $query = $query->distinct();
 
         if ($get->paginate) {
-            $paginate = $query->paginate($get->paginate[1], $get->columns, '', $get->paginate[0]);
+            $paginate = $get->knownTotal === null
+                ? $query->paginate($get->paginate[1], $get->columns, '', $get->paginate[0])
+                : $this->paginateWithTotal($query, $get->knownTotal, $get->paginate[1], $get->columns, $get->paginate[0]);
             if ($resultType === \App\Service\Query::RESULT_TYPE_ARRAY) {
                 $paginate = $paginate->toArray();
                 return ["list" => $paginate['data'], "total" => $paginate['total']];
@@ -271,6 +276,22 @@ class Query implements \App\Service\Query
             return ["list" => $data, "total" => count($data)];
         }
         return $result;
+    }
+
+    /**
+     * 与 Eloquent paginate() 相同，只是总数由调用方给出（见 {@see Get::$knownTotal}），不再单独 COUNT。
+     * @param mixed $query Eloquent Builder
+     */
+    private function paginateWithTotal(mixed $query, int $total, int $perPage, array $columns, int $page): LengthAwarePaginator
+    {
+        $items = $total > 0 ? $query->forPage($page, $perPage)->get($columns) : $query->getModel()->newCollection();
+        return Container::getInstance()->makeWith(LengthAwarePaginator::class, [
+            'items' => $items,
+            'total' => $total,
+            'perPage' => $perPage,
+            'currentPage' => $page,
+            'options' => ['path' => Paginator::resolveCurrentPath(), 'pageName' => ''],
+        ]);
     }
 
 

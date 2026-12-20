@@ -37,7 +37,9 @@ if (!function_exists("admin_var")) {
             "MANAGE_OWNER" => (int)(\App\Util\Context::get(\App\Consts\Manage::SESSION)?->type ?? 1) === 0,
             "HACK_SUBMIT_FORM" => hook(Hook::HACK_SUBMIT_FORM),
             "HACK_SUBMIT_TAB" => hook(Hook::HACK_SUBMIT_TAB),
-            "HACK_ROUTE_TABLE_SEARCH" => hook(Hook::HACK_ROUTE_TABLE_SEARCH)
+            "HACK_ROUTE_TABLE_SEARCH" => hook(Hook::HACK_ROUTE_TABLE_SEARCH),
+            //会员、商品详情抽屉的插件扩充（assets/admin/js/record-drawer/extensions.js）
+            "HACK_RECORD_DRAWER" => hook(Hook::HACK_RECORD_DRAWER)
         ]) . lang_dict_script();
     }
 }

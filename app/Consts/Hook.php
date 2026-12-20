@@ -296,6 +296,23 @@ interface Hook
 
     public const HACK_ROUTE_TABLE_COLUMNS = 0x2005;
     public const HACK_ROUTE_TABLE_SEARCH = 0x2006;
+
+    /**
+     * 后台详情抽屉（会员管理、商品管理单击一行滑出的那个）的插件扩充。
+     * 返回 \Kernel\Plugin\Entity\Drawer('user' | 'commodity', JS 对象字面量)->toArray()，
+     * 对象可带 actions（「更多」选单）、quick（快捷功能）、alerts（提醒）、sections（概览区块）、tabs（新分页）。
+     * 旧核心没有这个常数：订阅时写 0x2007，旧核心上只是不出现。
+     */
+    public const HACK_RECORD_DRAWER = 0x2007;
+
+    /**
+     * 会员详情抽屉取完数据之后。传参 int $id, array &$ext, array $data（只读）, bool $owner（看的人是不是站长）。
+     * 插件把自己的数据放进 $ext['插件名']，前端在抽屉扩充的 api.ext 里拿到；抛异常只丢掉插件数据，抽屉照常打开。
+     */
+    public const ADMIN_API_USER_DETAIL = 0x2008;
+
+    /** 商品详情抽屉取完数据之后。传参同 ADMIN_API_USER_DETAIL（$id 是商品 ID） */
+    public const ADMIN_API_COMMODITY_DETAIL = 0x2009;
     public const HACK_SUBMIT_FORM = 0x9038;
     public const HACK_SUBMIT_TAB = 0x9039;
 

@@ -39,8 +39,8 @@
   --md-dur: .2s;
   --md-dur-fast: .12s;
 
-  /* Type — keep the app's CJK face, apply Material's scale on top */
-  --md-font: "HarmonyOS Sans SC", "Poppins", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  /* Type — the platform's own UI faces (no web font); the admin refines this per page language in material.css */
+  --md-font: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif, "Apple Color Emoji", "Segoe UI Emoji", "Segoe UI Symbol", "Noto Color Emoji";
 }
 
 /* ============================================================= *

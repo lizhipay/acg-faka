@@ -143,7 +143,8 @@ class Plugin
         }
 
         if (!$cache) {
-            Opcache::invalidate($path);
+            //写入方（setConfig）会强制废除缓存；这里只在文件比缓存新时才废除，不再每次重新编译（外挂常在每个请求里这样读设定）
+            Opcache::refresh($path);
             return (array)require($path);
         }
 

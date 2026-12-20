@@ -544,6 +544,34 @@
         return source;
     }
 
+    // 与原图出自同一个字段的缩略图（cover → cover_thumb）
+    function mediaThumbSource(definition, row) {
+        if (!definition || definition.thumbs !== true || definition.type === 'payment') return '';
+        var field = mediaFields(definition).find(function (name) { return mediaSource(rawValue(row, name)); });
+        return field ? mediaSource(rawValue(row, field + '_thumb')) : '';
+    }
+
+    // 卡片、详情头上的小图：有缩略图先用缩略图（打不开就退回原图），都打不开才拿掉图片、显示占位图标
+    function loadMediaImage(image, thumb, source, size) {
+        var fallback = thumb && thumb !== source ? source : '';
+        image.decoding = 'async';
+        if (size) {
+            image.width = size;
+            image.height = size;
+        }
+        image.addEventListener('error', function onError() {
+            if (fallback) {
+                var next = fallback;
+                fallback = '';
+                image.src = next;
+                return;
+            }
+            image.removeEventListener('error', onError);
+            image.remove();
+        });
+        image.src = thumb || source;
+    }
+
     function mediaIcon(recipe) {
         if (recipe && recipe.media && recipe.media.fallbackIcon) return recipe.media.fallbackIcon;
         var type = (recipe && [recipe.id, recipe.pageType, recipe.workflow].filter(Boolean).join(' ')) || '';
@@ -1499,8 +1527,7 @@
             image.alt = '';
             image.loading = 'lazy';
             image.addEventListener('load', function () { media.classList.add('has-image'); }, {once: true});
-            image.addEventListener('error', function () { image.remove(); }, {once: true});
-            image.src = source;
+            loadMediaImage(image, mediaThumbSource(descriptor, row), source, 56);
             media.appendChild(image);
         }
 
@@ -1871,9 +1898,8 @@
         if (source) {
             var image = document.createElement('img');
             image.alt = '';
-            image.src = source;
             image.addEventListener('load', function () { heroIcon.classList.add('has-image'); }, {once: true});
-            image.addEventListener('error', function () { image.remove(); }, {once: true});
+            loadMediaImage(image, mediaThumbSource(mediaDescriptor, row), source);
             heroIcon.appendChild(image);
         }
         content.appendChild(hero);
@@ -3025,8 +3051,7 @@
                         enableMediaPreview(media, source, recordTitle);
                     }
                 }, {once: true});
-                image.addEventListener('error', function () { image.remove(); }, {once: true});
-                image.src = source;
+                loadMediaImage(image, mediaThumbSource(mediaDescriptor, row), source, 58);
                 media.appendChild(image);
             }
             var status = card.querySelector('.admin-mobile-card-status');
@@ -3122,6 +3147,10 @@
                 moreControl.addEventListener('click', openCard);
             } else if (cardCta) {
                 moreControl.remove();
+            } else if (recipe && recipe.openAction && recipe.openActionOnMore) {
+                // The chevron leads to the same full-page detail as tapping the card (member / product drawers).
+                moreControl.setAttribute('aria-label', i18n('查看详情') + ' ' + recordTitle);
+                moreControl.addEventListener('click', openCard);
             } else if (usesRecordSheet) {
                 moreControl.addEventListener('click', openRecord);
             } else {

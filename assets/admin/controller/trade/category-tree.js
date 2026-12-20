@@ -354,8 +354,10 @@ window.MdCategoryTree = (() => {
         }
 
         function thumb(node) {
-            if (node.icon && !brokenIcons.has(node.icon)) {
-                return `<img class="md-cat__img" src="${esc(node.icon)}" alt="" loading="lazy" draggable="false">`;
+            //18px 的小图标：有缩图就用缩图（原图常是几百 KB 的大图），编辑弹窗仍然读 node.icon 原图
+            const src = node.icon_thumb || node.icon;
+            if (src && !brokenIcons.has(src)) {
+                return `<img class="md-cat__img" src="${esc(src)}" alt="" width="18" height="18" loading="lazy" decoding="async" draggable="false">`;
             }
             return icon('folder', 'md-cat__ico--fallback');
         }
@@ -1328,6 +1330,12 @@ window.MdCategoryTree = (() => {
                 refreshTimer = setTimeout(() => !destroyed && load(), wait);
             },
             selected: () => selected,
+            // 从商品详情的「同分类商品」跳过来：选中该分类（同点击分类栏，会触发 onSelect 筛选商品）
+            choose(id) {
+                if (destroyed) return;
+                select(id);
+                renderAll();
+            },
             destroy() {
                 if (destroyed) return;
                 if (pendingSave) flushSave();

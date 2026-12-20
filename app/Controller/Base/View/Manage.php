@@ -46,6 +46,8 @@ abstract class Manage extends \App\Controller\Base\Manage
             $data['_store_initialize'] = file_exists(BASE_PATH . "/kernel/Plugin.php");
 
             $data['_app_store_load_state'] = defined('_APP_STORE_LOAD_STATE') && \_APP_STORE_LOAD_STATE === true;
+            //pjax 换页只渲染 #pjax-container（Header.html / Footer.html 据此跳过外框）
+            $data['_pjax'] = \App\Util\AdminPjax::fragment();
 
             return View::render('Admin/' . $template, ViewSafe::escape($data));
         } catch (\SmartyException $e) {

@@ -206,15 +206,33 @@ const format = new class Format {
         if (link == "#" || !link) {
             return '-';
         }
-        const uuid = util.generateRandStr(16);
-
-        $(document).on("click", `.${uuid}`, function () {
-            util.copyTextToClipboard(link, () => {
-                message.success("复制成功");
+        const text = String(link);
+        const escape = value => value.replace(/[&<>"']/g, character => ({
+            '&': '&amp;',
+            '<': '&lt;',
+            '>': '&gt;',
+            '"': '&quot;',
+            "'": '&#039;'
+        })[character]);
+        //复制按钮共用一个委托事件（以前每次调用都往 document 上加一个），链接只放行 http(s) 与站内路径
+        if (!Format.linkCopyBound) {
+            Format.linkCopyBound = true;
+            $(document).on("click.formatLinkCopy keydown.formatLinkCopy", ".format-link-copy", function (event) {
+                if (event.type === "keydown" && !["Enter", " "].includes(event.key)) {
+                    return;
+                }
+                event.preventDefault();
+                util.copyTextToClipboard(this.getAttribute("data-link") || "", () => {
+                    message.success("复制成功");
+                });
             });
-        });
-
-        return `<a href="${link}" target="_blank" class="text-primary">${link}</a> <span style="cursor:pointer;" class="${uuid}"><i class="fa-duotone fa-regular fa-copy"></i></span>`
+        }
+        const href = /^(https?:\/\/|\/(?!\/))/i.test(text.trim()) ? escape(text.trim()) : '';
+        const label = escape(text);
+        const anchor = href
+            ? `<a href="${href}" target="_blank" rel="noopener noreferrer" class="text-primary">${label}</a>`
+            : `<span class="text-primary">${label}</span>`;
+        return `${anchor} <span style="cursor:pointer;" class="format-link-copy" role="button" tabindex="0" data-link="${label}"><i class="fa-duotone fa-regular fa-copy"></i></span>`;
     }
 
     invite(item) {

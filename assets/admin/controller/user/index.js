@@ -1,5 +1,11 @@
 !function () {
     const table = new Table("/admin/api/user/data", "#user-table");
+    //会员详情抽屉（user/drawer.js）：表格最后一栏的操作都搬进了抽屉，单击会员行打开
+    let drawer = null;
+    const refreshAll = () => {
+        table.refresh();
+        drawer && drawer.refresh();
+    };
     const controllerLayers = new Set();
     const businessRows = new Map();
     let controllerActive = true;
@@ -105,7 +111,7 @@
                         if (!controllerActive) return;
                         layer.close(popupIndex);
                         message.alert(!res.msg || res.msg === 'success' ? i18n('会员账户变动已保存。') : res.msg, 'success');
-                        table.refresh();
+                        refreshAll();
                     },
                     error: res => {
                         requesting = false;
@@ -255,7 +261,9 @@
         .on('click.mdUserBusinessDetails', '.md-user-business-detail-trigger', function (event) {
             event.preventDefault();
             const row = businessRows.get(String($(this).attr('data-user-id') || ''));
-            if (row) openBusinessDetail(row);
+            if (!row) return;
+            if (drawer && typeof drawer.openTab === 'function') drawer.openTab(row.id, 'shop');
+            else openBusinessDetail(row);
         })
         .off('click.mdAdminUserWechatQr', '.md-user-wechat-qr-trigger')
         .on('click.mdAdminUserWechatQr', '.md-user-wechat-qr-trigger', function () {
@@ -339,7 +347,7 @@
             height: "auto",
             width: "520px",
             done: () => {
-                table.refresh();
+                refreshAll();
             }
         });
     }
@@ -414,6 +422,143 @@
         });
     };
 
+    //—— 会员操作：原来挂在表格最后一栏，现在由会员详情抽屉调用 ——
+    const accountPopup = (row, kind) => {
+        const coin = kind === 'coin';
+        const url = coin ? '/admin/api/user/coin' : '/admin/api/user/recharge';
+        component.popup({
+            submit: mobileAccountSubmit(url, row, coin
+                ? {label: '硬币', field: 'coin', totalLabel: i18n('硬币累计')}
+                : {label: '余额', field: 'balance', totalLabel: i18n('元气累计')}),
+            submitRoute: url,
+            tab: [
+                {
+                    name: coin
+                        ? `<i class="fa-duotone fa-regular fa-coins"></i> ${i18n('硬币充值')}`
+                        : "<i class='fa-duotone fa-regular fa-envelope-open-dollar'></i> " + i18n('余额充值'),
+                    form: [
+                        {
+                            title: "类型",
+                            name: "action",
+                            type: "radio",
+                            placeholder: "请选择",
+                            default: 1,
+                            dict: [
+                                {id: 1, name: "<b style='color: green;'>" + i18n('充值') + "</b>"},
+                                {id: 0, name: "<b style='color: red;'>" + i18n('扣费') + "</b>"},
+                            ]
+                        },
+                        {
+                            title: "金额", name: "amount", type: "input", placeholder: coin ? "请输入硬币数量" : "请输入金额",
+                            inputmode: 'decimal', enterkeyhint: 'next',
+                            complete: inputMeta('amount', {inputmode: 'decimal', autocomplete: 'off'})
+                        },
+                        {
+                            title: "原因", name: "log", type: "input", placeholder: "请输入原因",
+                            inputmode: 'text', enterkeyhint: 'done',
+                            complete: inputMeta('log', {autocomplete: 'off', maxlength: '64'})
+                        },
+                        {title: coin ? "硬币累计" : "元气累计", name: "total", type: "switch", text: "是", default: 1}
+                    ]
+                }
+            ],
+            assign: {id: row.id},
+            autoPosition: true,
+            height: "auto",
+            width: "520px",
+            maxmin: false,
+            confirmText: i18n('核对并提交'),
+            done: () => refreshAll()
+        });
+    };
+    //编辑表单只带它自己的字段，别把抽屉里的统计、安全等嵌套资料一起交上去
+    const editShape = row => ({
+        id: row.id, avatar: row.avatar, username: row.username, group: row.group || null,
+        business_level: row.business_level && typeof row.business_level === 'object' ? row.business_level : null,
+        email: row.email, phone: row.phone, qq: row.qq, pid: row.pid, status: row.status
+    });
+    const setStatus = (row, status) => {
+        if (Number(status) === 1) {
+            util.post('/admin/api/user/save', {id: row.id, status: 1}, () => {
+                message.success("启用成功");
+                refreshAll();
+            });
+            return;
+        }
+        message.ask(
+            `${i18n('禁用后，会员')}“${escapeHtml(row.username || i18n('未命名会员'))}”（ID ${escapeHtml(row.id)}）${i18n('将无法正常使用账户。确认禁用吗？')}`,
+            () => util.post('/admin/api/user/save', {id: row.id, status: 0}, () => {
+                message.info("已禁用");
+                refreshAll();
+            }),
+            i18n('确认禁用会员'),
+            i18n('确认禁用')
+        );
+    };
+    const removeUser = row => {
+        message.ask(`${i18n('将永久删除会员')}“${escapeHtml(row.username || i18n('未命名会员'))}”（ID ${escapeHtml(row.id)}）${i18n('及其关联数据，无法恢复。确认删除吗？')}`, () => {
+            util.post("/admin/api/user/del", {list: [row.id]}, () => {
+                message.success("删除成功");
+                drawer && drawer.close();
+                table.refresh();
+            });
+        });
+    };
+    const openGroup = row => {
+        let pending = false;
+        component.popup({
+            submitRoute: '/admin/api/user/fastUpdateUserGroup',
+            submit: (data, popupIndex) => {
+                if (pending || !controllerActive) return;
+                const groupId = Number(data.group_id || 0);
+                if (!Number.isInteger(groupId) || groupId < 1) {
+                    message.warning('请选择会员等级');
+                    return;
+                }
+                pending = true;
+                util.post({
+                    url: '/admin/api/user/fastUpdateUserGroup',
+                    data: {...data, list: String(row.id), group_id: groupId},
+                    done: response => {
+                        pending = false;
+                        layer.close(popupIndex);
+                        message.success(response?.msg || i18n('会员等级已更新'));
+                        refreshAll();
+                    },
+                    error: response => {
+                        pending = false;
+                        message.error(response?.msg || i18n('会员等级更新失败'));
+                    },
+                    fail: () => {
+                        pending = false;
+                        message.error('网络异常，会员等级未修改');
+                    }
+                });
+            },
+            tab: [
+                {
+                    name: `<i class="fa-duotone fa-regular fa-ranking-star"></i> ${i18n('修改会员等级')}`,
+                    form: [
+                        {title: "会员等级", name: "group_id", type: "select", dict: "user_group,id,name", placeholder: "请选择", default: row.group ? row.group.id : ''}
+                    ]
+                }
+            ],
+            assign: {},
+            autoPosition: true,
+            content: {css: {height: "auto", overflow: "inherit"}},
+            maxmin: false,
+            height: "auto",
+            width: "420px"
+        });
+    };
+    //「同 IP 会员」：把登录 IP 填进搜索栏直接查
+    const sameIp = ip => {
+        if (!ip || !table.search) return;
+        table.search.set('equal-login_ip', ip);
+        table.search.submit();
+        message.info(i18n('已按登录 IP 筛选会员'));
+    };
+
     table.setColumns([
         {checkbox: true},
         {field: 'id', title: 'ID', width: 80, visible: false}
@@ -468,206 +613,18 @@
         , {field: 'parent', title: '上级', formatter: (_, __) => mdUserCell(_)}
         , {field: 'status', title: '状态', dict: "_user_status"}
         , {
-            field: 'operation', title: '操作', type: 'button', buttons: [
+            //操作都在会员详情抽屉里；这一栏不显示，只留「查看详情」给手机版卡片（recipes.js 的 openAction）
+            field: 'operation', title: '操作', type: 'button', visible: false, buttons: [
                 {
-                    icon: 'fa-duotone fa-regular fa-envelope-open-dollar text-success',
-                    tips: "余额操作",
-                    click: (event, value, row, index) => {
-                        component.popup({
-                            submit: mobileAccountSubmit('/admin/api/user/recharge', row, {label: '余额', field: 'balance', totalLabel: i18n('元气累计')}),
-                            submitRoute: '/admin/api/user/recharge',
-                            tab: [
-                                {
-                                    name: "<i class='fa-duotone fa-regular fa-envelope-open-dollar'></i> " + i18n('余额充值'),
-                                    form: [
-                                        {
-                                            title: "类型",
-                                            name: "action",
-                                            type: "radio",
-                                            placeholder: "请选择",
-                                            default: 1,
-                                            dict: [
-                                                {id: 1, name: "<b style='color: green;'>" + i18n('充值') + "</b>"},
-                                                {id: 0, name: "<b style='color: red;'>" + i18n('扣费') + "</b>"},
-                                            ]
-                                        },
-                                        {
-                                            title: "金额", name: "amount", type: "input", placeholder: "请输入金额",
-                                            inputmode: 'decimal', enterkeyhint: 'next',
-                                            complete: inputMeta('amount', {inputmode: 'decimal', autocomplete: 'off'})
-                                        },
-                                        {
-                                            title: "原因", name: "log", type: "input", placeholder: "请输入原因",
-                                            inputmode: 'text', enterkeyhint: 'done',
-                                            complete: inputMeta('log', {autocomplete: 'off', maxlength: '64'})
-                                        },
-                                        {title: "元气累计", name: "total", type: "switch", text: "是", default: 1},
-                                    ]
-                                }
-                            ],
-                            assign: {id: row.id},
-                            autoPosition: true,
-                            height: "auto",
-                            width: "520px",
-                            maxmin: false,
-                            confirmText: i18n('核对并提交'),
-                            done: () => {
-                                table.refresh();
-                            }
-                        });
-                    }
-                },
-                {
-                    icon: 'fa-duotone fa-regular fa-coins text-warning',
-                    tips: "硬币操作",
-                    click: (event, value, row, index) => {
-                        component.popup({
-                            submit: mobileAccountSubmit('/admin/api/user/coin', row, {label: '硬币', field: 'coin', totalLabel: i18n('硬币累计')}),
-                            submitRoute: '/admin/api/user/coin',
-                            tab: [
-                                {
-                                    name: `<i class="fa-duotone fa-regular fa-coins"></i> ${i18n('硬币充值')}`,
-                                    form: [
-                                        {
-                                            title: "类型",
-                                            name: "action",
-                                            type: "radio",
-                                            placeholder: "请选择",
-                                            default: 1,
-                                            dict: [
-                                                {id: 1, name: "<b style='color: green;'>" + i18n('充值') + "</b>"},
-                                                {id: 0, name: "<b style='color: red;'>" + i18n('扣费') + "</b>"},
-                                            ]
-                                        },
-                                        {
-                                            title: "金额", name: "amount", type: "input", placeholder: "请输入硬币数量",
-                                            inputmode: 'decimal', enterkeyhint: 'next',
-                                            complete: inputMeta('amount', {inputmode: 'decimal', autocomplete: 'off'})
-                                        },
-                                        {
-                                            title: "原因", name: "log", type: "input", placeholder: "请输入原因",
-                                            inputmode: 'text', enterkeyhint: 'done',
-                                            complete: inputMeta('log', {autocomplete: 'off', maxlength: '64'})
-                                        },
-                                        {title: "硬币累计", name: "total", type: "switch", text: "是", default: 1}
-                                    ]
-                                }
-                            ],
-                            assign: {id: row.id},
-                            autoPosition: true,
-                            height: "auto",
-                            width: "520px",
-                            maxmin: false,
-                            confirmText: i18n('核对并提交'),
-                            done: () => {
-                                table.refresh();
-                            }
-                        });
-                    }
-                },
-                {
-                    icon: 'fa-duotone fa-regular fa-pen-to-square text-primary',
-                    tips: '修改',
-                    click: (event, value, row, index) => {
-                        modal(`<i class="fa-duotone fa-regular fa-user-pen"></i> ${i18n('修改用户')}`, row);
-                    }
-                },
-                {
-                    icon: 'fa-duotone fa-regular fa-shield-halved text-primary',
-                    tips: '安全日志',
-                    click: (event, value, row, index) => {
-                        openUserLog(row);
-                    }
-                },
-                {
-                    icon: 'fa-duotone fa-regular fa-heart-circle-check text-success',
-                    tips: '启用此用户',
-                    show: _ => _.status === 0,
-                    click: (event, value, row, index) => {
-                        util.post('/admin/api/user/save', {id: row.id, status: 1}, res => {
-                            message.success("启用成功");
-                            table.refresh();
-                        });
-                    }
-                },
-                {
-                    icon: 'fa-duotone fa-regular fa-ban',
-                    tips: '禁用此用户',
-                    show: _ => _.status === 1,
-                    click: (event, value, row, index) => {
-                        message.ask(
-                            `${i18n('禁用后，会员')}“${escapeHtml(row.username || i18n('未命名会员'))}”（ID ${escapeHtml(row.id)}）${i18n('将无法正常使用账户。确认禁用吗？')}`,
-                            () => util.post('/admin/api/user/save', {id: row.id, status: 0}, () => {
-                                message.info("已禁用");
-                                table.refresh();
-                            }),
-                            i18n('确认禁用会员'),
-                            i18n('确认禁用')
-                        );
-                    }
-                },
-                {
-                    icon: 'fa-duotone fa-regular fa-trash-can text-danger',
-                    tips: '删除此用户',
-                    click: (event, value, row, index) => {
-
-                        message.ask(`${i18n('将永久删除会员')}“${escapeHtml(row.username || i18n('未命名会员'))}”（ID ${escapeHtml(row.id)}）${i18n('及其关联数据，无法恢复。确认删除吗？')}`, () => {
-                            util.post("/admin/api/user/del", {list: [row.id]}, () => {
-                                message.success("删除成功");
-                                table.refresh();
-                            })
-                        });
-                    }
-                },
-                {
-                    icon: 'fa-duotone fa-regular fa-store text-primary',
-                    title: '查看商户',
-                    tips: '查看商户',
-                    show: row => mobileAdminEnabled() && Boolean(row?.business_level && row?.business),
-                    click: (event, value, row) => openBusinessDetail(row)
+                    icon: 'fa-duotone fa-regular fa-id-card text-primary',
+                    title: '查看会员详情',
+                    tips: '查看会员详情',
+                    click: (event, value, row) => drawer && drawer.open(row.id)
                 }
             ]
         },
 
     ]);
-
-
-    // 用户名列（头像单元格）双击 → MUI 详情弹窗；hover 提示「双击查看详细信息」
-    table.setColumnDetail({
-        column: 'avatar',
-        trigger: 'dblclick',
-        title: '会员详细信息',
-        fields: [
-        {field: 'nicename', title: '真实姓名'}
-        , {field: 'total_coin', title: '总硬币'}
-        , {field: 'create_time', title: '注册时间'}
-        , {field: 'login_time', title: '登录时间'}
-        , {field: 'login_ip', title: '最后登录IP'}
-        , {field: 'last_login_time', title: '上次登录时间'}
-        , {field: 'last_login_ip', title: '上次登录IP'}
-        , {field: 'alipay', title: '支付宝'}
-        , {
-            field: 'wechat',
-            title: '微信收款码',
-            formatter: function (val, item) {
-                if (!val) {
-                    return '-';
-                }
-                const attributes = `data-user-id="${Number(item.id) || 0}" data-wechat-code="${escapeHtml(encodeURIComponent(String(val)))}"`;
-                if (!mobileAdminEnabled()) return `<a href="#" data-acg-noop class="text-primary md-user-wechat-qr-trigger" ${attributes}>${i18n('查看')}</a>`;
-                return `<button type="button" class="btn btn-sm btn-light-primary md-user-wechat-qr-trigger" ${attributes}>${i18n('查看')}</button>`;
-            }
-        }
-        , {
-            field: 'settlement',
-            title: '结算方式',
-            dict: [
-                {id: 0, name: `<span class="text-primary">${i18n('支付宝')}</span>`},
-                {id: 1, name: `<span class="text-success">${i18n('微信')}</span>`},
-            ]
-        }
-        ]
-    });
 
 
     table.setSearch([
@@ -680,11 +637,33 @@
         {title: "手机号", name: "equal-phone", type: "input", inputmode: 'tel', enterkeyhint: 'search'},
         {title: "QQ号", name: "equal-qq", type: "input", inputmode: 'numeric', enterkeyhint: 'search'},
         {title: "IP地址", name: "equal-login_ip", type: "input", inputmode: 'text', enterkeyhint: 'search'},
-        {title: "上级ID", name: "equal-pid", type: "remoteSelect", dict: "user,id,username"}
+        {title: "上级ID", name: "equal-pid", type: "remoteSelect", dict: "user,id,username", default: util.urlParam('pid', /^\d{1,12}$/), defaultLabel: util.urlParam('uname', /^[^<>"'&]{1,64}$/)}
     ]);
     table.setState("status", "_user_status");
 
     table.render();
+
+    drawer = window.MemberDrawer && typeof window.MemberDrawer.create === 'function' ? window.MemberDrawer.create({
+        table: table,
+        refreshAll: refreshAll,
+        logLabels: USER_LOG_LABELS,
+        logTones: USER_LOG_TONE,
+        actions: {
+            balance: row => accountPopup(row, 'balance'),
+            coin: row => accountPopup(row, 'coin'),
+            edit: row => modal(`<i class="fa-duotone fa-regular fa-user-pen"></i> ${i18n('修改用户')}`, editShape(row)),
+            log: openUserLog,
+            setStatus: setStatus,
+            remove: removeUser,
+            group: openGroup,
+            wechatQr: openWechatQr,
+            sameIp: sameIp
+        }
+    }) : null;
+    if (drawer) {
+        drawer.attach('#user-table');
+        drawer.openFromUrl();
+    }
 
     $('.handle').off('.mdAdminUserToolbar').on('click.mdAdminUserToolbar', () => {
         let selections = table.getSelectionIds();

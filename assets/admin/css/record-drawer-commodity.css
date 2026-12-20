@@ -1,0 +1,159 @@
+/*
+ * 商品详情抽屉的专属样式（外壳与通用组件在 record-drawer.css）。只用 md-tokens 的令牌，深色模式自动跟随。
+ * 由 assets/admin/controller/trade/commodity-drawer.js 按需载入。
+ */
+
+/* 浅色主题的 --md-surface-2 是纯白，填充色用这个 */
+.md-rd--commodity { --rdc-fill: rgba(0, 0, 0, .05); --rdc-fill-strong: rgba(0, 0, 0, .08); }
+:root[data-theme="dark"] .md-rd--commodity { --rdc-fill: rgba(255, 255, 255, .07); --rdc-fill-strong: rgba(255, 255, 255, .12); }
+
+/* 头部：副标题一行；「前台查看」是链接，不要后台全局 a 的主色 */
+.md-rdc-sub { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.md-rdc-id { color: var(--md-on-surface-med); }
+:root[data-theme] .md-rd--commodity a.md-rd__icon-btn { color: var(--md-on-surface-med); text-decoration: none; }
+:root[data-theme] .md-rd--commodity a.md-rd__icon-btn:hover { color: var(--md-on-surface); }
+
+/* 封面：点开看原图 */
+.md-rdc-cover {
+  position: relative;
+  display: inline-flex;
+  padding: 0;
+  border: 0;
+  border-radius: 16px;
+  background: none;
+  cursor: zoom-in;
+  transition: box-shadow .15s ease, transform .15s ease;
+}
+.md-rdc-cover::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .06);
+  pointer-events: none;
+}
+:root[data-theme="dark"] .md-rdc-cover::after { box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .08); }
+.md-rdc-cover:hover { box-shadow: 0 0 0 3px rgba(var(--md-primary-rgb), .16); }
+.md-rdc-cover:active { transform: scale(.97); }
+
+/* 商品名常常很长：电脑版大标题最多两行，不截成一行省略号 */
+.md-rd--commodity:not(.md-rd--app) .md-rd-hero { align-items: flex-start; }
+.md-rd--commodity:not(.md-rd--app) .md-rd-hero__main { padding-top: 2px; }
+.md-rd--commodity:not(.md-rd--app) .md-rd-hero__title {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.md-rdc-path { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 0 5px; min-width: 0; }
+.md-rdc-path__sep { color: var(--md-on-surface-dis); }
+
+/* 文字小件 */
+.md-rdc-mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: .92em; letter-spacing: 0; }
+.md-rdc-on { color: var(--md-on-surface); }
+.md-rdc-copyable { display: inline-flex; align-items: center; max-width: 100%; }
+.md-rdc-copyable > .md-rdc-mono { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.md-rdc-clamp { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; white-space: pre-line; }
+.md-rdc-amount { display: inline-flex; align-items: baseline; flex-wrap: wrap; gap: 6px; }
+.md-rdc-amount small { font-size: 12px; color: var(--md-on-surface-dis); font-variant-numeric: tabular-nums; }
+.md-rdc-count { display: inline-flex; align-items: baseline; gap: 5px; font-variant-numeric: tabular-nums; }
+.md-rdc-count small { font-size: 11.5px; font-weight: 500; color: var(--md-on-surface-dis); }
+
+/* 游客下的单：虚线空心头像（与订单列表的游客单元格一致） */
+.md-rd-row__icon.md-rdc-guest {
+  width: 36px;
+  height: 36px;
+  border: 1px dashed var(--md-outline);
+  border-radius: 50%;
+  background: transparent;
+  color: var(--md-on-surface-dis);
+}
+
+/* 商品介绍摘录 */
+.md-rdc-desc {
+  margin: 0;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: var(--rdc-fill);
+  color: var(--md-on-surface-med);
+  font-size: 13px;
+  line-height: 1.75;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+
+/* 商品标签：带色点的胶囊（颜色与前台标签一致） */
+.md-rdc-tags { display: inline-flex; flex-wrap: wrap; gap: 6px; }
+.md-rdc-tag {
+  --rdc-tag: var(--md-on-surface-dis);
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 22px;
+  padding: 0 9px 0 8px;
+  border-radius: var(--md-radius-pill);
+  background: var(--rdc-fill);
+  color: var(--md-on-surface);
+  font-size: 12px;
+  font-weight: 550;
+  line-height: 1;
+}
+.md-rdc-tag::before { content: ''; width: 7px; height: 7px; border-radius: 50%; background: var(--rdc-tag); }
+.md-rdc-tag.is-red { --rdc-tag: #e5484d; }
+.md-rdc-tag.is-orange { --rdc-tag: #f76b15; }
+.md-rdc-tag.is-green { --rdc-tag: #30a46c; }
+.md-rdc-tag.is-cyan { --rdc-tag: #00a2c7; }
+.md-rdc-tag.is-blue { --rdc-tag: #0090ff; }
+.md-rdc-tag.is-purple { --rdc-tag: #8e4ec6; }
+.md-rdc-tag.is-pink { --rdc-tag: #d6409f; }
+.md-rdc-tag.is-gray { --rdc-tag: #8b8d98; }
+
+/* 库存：三段比例条（未售 / 锁定 / 已售），段宽按数量（flex-grow） */
+.md-rdc-bar {
+  display: flex;
+  gap: 2px;
+  width: 100%;
+  max-width: 320px;
+  height: 6px;
+  margin-top: 6px;
+  border-radius: var(--md-radius-pill);
+  background: var(--rdc-fill-strong);
+  overflow: hidden;
+}
+.md-rdc-bar.is-lg { max-width: none; height: 10px; margin-top: 14px; }
+.md-rdc-bar__seg { display: block; flex: 1 1 0; height: 100%; min-width: 3px; }
+/* 颜色只给可售（主色）与锁定（警示）；已售是中性灰 */
+.md-rdc-bar__seg.is-unsold, .md-rdc-figure.is-unsold .md-rdc-dot { background: var(--md-primary); }
+.md-rdc-bar__seg.is-locked, .md-rdc-figure.is-locked .md-rdc-dot { background: var(--md-warning); }
+.md-rdc-bar__seg.is-sold, .md-rdc-figure.is-sold .md-rdc-dot { background: color-mix(in srgb, var(--md-on-surface) 24%, transparent); }
+.md-rdc-stock { padding: 16px 18px 18px; border: 1px solid var(--md-divider); border-radius: 12px; }
+.md-rdc-stock__figures { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.md-rdc-figure { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.md-rdc-figure__label { display: inline-flex; align-items: center; gap: 7px; font-size: 12px; color: var(--md-on-surface-med); }
+.md-rdc-figure__value { font-size: 22px; font-weight: 600; line-height: 1.2; letter-spacing: -.01em; font-variant-numeric: tabular-nums; }
+.md-rdc-dot { width: 8px; height: 8px; border-radius: 50%; flex: none; }
+
+/* 销售趋势：悬停或点按的那一天显示在区块标题右边 */
+.md-rdc-chart { padding: 14px 16px 12px; border: 1px solid var(--md-divider); border-radius: 12px; }
+.md-rdc-trend { height: 88px; }
+.md-rdc-trend .md-rd-trend__bar { cursor: default; }
+.md-rdc-readout { font-size: 12px; color: var(--md-on-surface-med); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.md-rdc-readout b { margin-right: 4px; font-weight: 650; color: var(--md-on-surface); }
+
+/* 手机版：与 record-drawer.css 的分组清单同一套圆角和底色 */
+.md-rd--app .md-rdc-cover { border-radius: 22px; }
+.md-rd--app .md-rdc-desc { padding: 14px 16px; border-radius: 14px; background: var(--md-surface); font-size: 15px; }
+.md-rd--app .md-rdc-stock, .md-rd--app .md-rdc-chart { border: 0; border-radius: 14px; background: var(--md-surface); }
+.md-rd--app .md-rdc-figure__value { font-size: 22px; }
+.md-rd--app .md-rdc-readout { font-size: 13px; }
+.md-rd--app .md-rd-kv .md-rdc-tags { justify-content: flex-end; }
+.md-rd--app .md-rdc-bar:not(.is-lg) { max-width: 220px; }
+
+/* 商品二维码弹窗：码一律白底黑码（深色模式下也能直接扫），下面是商品名与链接 */
+.md-rdc-qr { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 24px 24px 6px; text-align: center; }
+.md-rdc-qr__code { margin-bottom: 12px; padding: 14px; border-radius: 14px; background: #fff; box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .08); line-height: 0; }
+.md-rdc-qr__code img { display: block; width: 200px; height: 200px; }
+.md-rdc-qr__name, .md-rdc-qr__link { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.md-rdc-qr__name { font-size: 14px; font-weight: 600; color: var(--md-on-surface); }
+.md-rdc-qr__link { font-size: 12px; color: var(--md-on-surface-med); font-variant-numeric: tabular-nums; }

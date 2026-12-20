@@ -181,7 +181,7 @@
         {title: '订单号', name: 'equal-trade_no', type: 'input', inputmode: 'text', enterkeyhint: 'search'},
         {title: '支付方式', name: 'equal-pay_id', type: 'select', dict: 'pay->id!=1,id,name'},
         {title: 'IP地址', name: 'equal-create_ip', type: 'input', inputmode: 'text', enterkeyhint: 'search'},
-        {title: '搜索会员', name: 'equal-user_id', type: 'remoteSelect', dict: 'user,id,username'},
+        {title: '搜索会员', name: 'equal-user_id', type: 'remoteSelect', dict: 'user,id,username', default: util.urlParam('user', /^\d{1,12}$/), defaultLabel: util.urlParam('uname', /^[^<>"'&]{1,64}$/)},
         {title: '下单时间', name: 'between-create_time', type: 'date'}
     ]);
     table.setState('status', '_recharge_order_status');

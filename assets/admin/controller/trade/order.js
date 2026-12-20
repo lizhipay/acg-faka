@@ -415,7 +415,7 @@
             field: 'commodity', title: '商品', formatter: (_, __) => {
                 const c = _ || {};
                 const cover = c.cover
-                    ? `<img src="${c.cover}" class="md-commodity-cell__cover" alt="">`
+                    ? `<img src="${escapeHtml(c.cover_thumb || c.cover)}" class="md-commodity-cell__cover" alt="" width="36" height="36" loading="lazy" decoding="async">`
                     : `<span class="md-commodity-cell__cover md-commodity-cell__cover--ph"><i class="fa-duotone fa-regular fa-image"></i></span>`;
                 const ownerObj = __.user || __.substation_user;
                 const owner = (ownerObj && ownerObj.username) ? ownerObj.username : i18n('主站');
@@ -638,8 +638,9 @@
     });
 
     table.setSearch([
-        {title: "订单号", name: "equal-trade_no", type: "input"},
-        {title: "商品ID", name: "equal-commodity_id", type: "input"},
+        //?trade_no= / ?commodity= / ?owner= / ?merchant= 由会员、商品详情抽屉跳过来时预先填好筛选
+        {title: "订单号", name: "equal-trade_no", type: "input", default: util.urlParam('trade_no', /^[A-Za-z0-9_-]{1,64}$/)},
+        {title: "商品ID", name: "equal-commodity_id", type: "input", default: util.urlParam('commodity', /^\d{1,12}$/)},
         {title: "卡密信息(模糊)", name: "search-secret", type: "input"},
         {title: "联系方式", name: "equal-contact", type: "input"},
         {title: "支付状态", name: "equal-status", type: "select", dict: "_order_status"},
@@ -653,8 +654,8 @@
             dict: "_common_device",
         },
         {title: "IP地址", name: "equal-create_ip", type: "input"},
-        {title: "会员ID，0=访客", name: "equal-owner", type: "input"},
-        {title: "商户ID，0=系统", name: "equal-user_id", type: "input"},
+        {title: "会员ID，0=访客", name: "equal-owner", type: "input", default: util.urlParam('owner', /^\d{1,12}$/)},
+        {title: "商户ID，0=系统", name: "equal-user_id", type: "input", default: util.urlParam('merchant', /^\d{1,12}$/)},
         {title: "下单时间", name: "between-create_time", type: "date"},
     ]);
     table.setState("status", "_order_status");

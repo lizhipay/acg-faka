@@ -85,7 +85,12 @@
 </div>
 <!--end::Content-->
 
-#{ready("/assets/admin/controller/user/index.js")}
+#{* 会员详情抽屉：框架（drawer/ui/插件扩充）→ 会员抽屉内容 → 页面控制器，ready() 按顺序执行 *}
+#{ready("/assets/admin/js/record-drawer/drawer.js?rev=rd-5")}
+#{ready("/assets/admin/js/record-drawer/ui.js?rev=rd-5")}
+#{ready("/assets/admin/js/record-drawer/extensions.js?rev=rd-1")}
+#{ready("/assets/admin/controller/user/drawer.js?rev=rd-4")}
+#{ready("/assets/admin/controller/user/index.js?rev=rd-4")}
 <!--start::HOOK-->
 #{hook(\App\Consts\Hook::ADMIN_VIEW_USER_FOOTER)}
 <!--end::HOOK-->

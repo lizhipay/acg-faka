@@ -192,6 +192,15 @@
             options.data._pjax = options.container
         }
 
+        // A fresh prefetched response for exactly this request is replayed by the
+        // prefetch transport; every pjax event still fires in the usual order.
+        // Reloads and history navigations always go to the network.
+        if (!options.pjaxPrefetched && options.push && !options.replace &&
+            String(options.type).toUpperCase() === 'GET' && onlyPjaxParam(options.data)) {
+            var prefetched = peekPrefetched(prefetchKey(options.url, options.container, options.fragment))
+            if (prefetched) options.pjaxPrefetched = prefetched
+        }
+
         function fire(type, args, props) {
             if (!props) props = {}
             props.relatedTarget = options.target
@@ -230,13 +239,24 @@
             options.requestUrl = stripInternalParams(url)
         }
 
+        // Set while the content swap waits inside a view transition: complete/end
+        // are queued behind it so they still fire after the new content is in.
+        var deferredSwap = null
+
         options.complete = function (xhr, textStatus) {
             if (timeoutTimer)
                 clearTimeout(timeoutTimer)
 
-            fire('pjax:complete', [xhr, textStatus, options])
+            var finish = function () {
+                fire('pjax:complete', [xhr, textStatus, options])
 
-            fire('pjax:end', [xhr, options])
+                fire('pjax:end', [xhr, options])
+            }
+            if (deferredSwap && !deferredSwap.done) {
+                deferredSwap.after = finish
+            } else {
+                finish()
+            }
         }
 
         options.error = function (xhr, textStatus, errorThrown) {
@@ -292,49 +312,79 @@
                 window.history.replaceState(pjax.state, container.title, container.url)
             }
 
-            // Only blur the focus if the focused element is within the container.
-            var blurFocus = $.contains(context, document.activeElement)
+            var state = pjax.state
 
-            // Clear out any focused controls before inserting new page contents.
-            if (blurFocus) {
+            function swap() {
+                // Only blur the focus if the focused element is within the container.
+                var blurFocus = $.contains(context, document.activeElement)
+
+                // Clear out any focused controls before inserting new page contents.
+                if (blurFocus) {
+                    try {
+                        document.activeElement.blur()
+                    } catch (e) { /* ignore */
+                    }
+                }
+
+                if (container.title) document.title = container.title
+
+                fire('pjax:beforeReplace', [container.contents, options], {
+                    state: state,
+                    previousState: previousState
+                })
+                context.html(container.contents)
+
+                // FF bug: Won't autofocus fields that are inserted via JS.
+                // This behavior is incorrect. So if theres no current focus, autofocus
+                // the last field.
+                //
+                // http://www.w3.org/html/wg/drafts/html/master/forms.html
+                var autofocusEl = context.find('input[autofocus], textarea[autofocus]').last()[0]
+                if (autofocusEl && document.activeElement !== autofocusEl) {
+                    autofocusEl.focus()
+                }
+
+                executeScriptTags(container.scripts)
+
+                var scrollTo = options.scrollTo
+
+                // Ensure browser scrolls to the element referenced by the URL anchor
+                if (hash) {
+                    var name = decodeURIComponent(hash.slice(1))
+                    var target = document.getElementById(name) || document.getElementsByName(name)[0]
+                    if (target) scrollTo = $(target).offset().top
+                }
+
+                if (typeof scrollTo == 'number') $(window).scrollTop(scrollTo)
+
+                fire('pjax:success', [data, status, xhr, options])
+            }
+
+            if (!wantsViewTransition(options)) {
+                swap()
+                return
+            }
+
+            // Quiet cross-fade: the browser keeps the old frame on screen while the
+            // swap (and the complete/end events queued behind it) runs in the callback.
+            var pending = deferredSwap = {done: false, after: null}
+            var run = function () {
+                if (pending.done) return
                 try {
-                    document.activeElement.blur()
-                } catch (e) { /* ignore */
+                    swap()
+                } finally {
+                    pending.done = true
+                    if (pending.after) pending.after()
                 }
             }
-
-            if (container.title) document.title = container.title
-
-            fire('pjax:beforeReplace', [container.contents, options], {
-                state: pjax.state,
-                previousState: previousState
-            })
-            context.html(container.contents)
-
-            // FF bug: Won't autofocus fields that are inserted via JS.
-            // This behavior is incorrect. So if theres no current focus, autofocus
-            // the last field.
-            //
-            // http://www.w3.org/html/wg/drafts/html/master/forms.html
-            var autofocusEl = context.find('input[autofocus], textarea[autofocus]').last()[0]
-            if (autofocusEl && document.activeElement !== autofocusEl) {
-                autofocusEl.focus()
+            try {
+                var transition = document.startViewTransition(run)
+                // Skipped or aborted transitions still run the callback; keep the console quiet.
+                if (transition && transition.ready && transition.ready.catch) transition.ready.catch($.noop)
+                if (transition && transition.finished && transition.finished.catch) transition.finished.catch($.noop)
+            } catch (e) {
+                run()
             }
-
-            executeScriptTags(container.scripts)
-
-            var scrollTo = options.scrollTo
-
-            // Ensure browser scrolls to the element referenced by the URL anchor
-            if (hash) {
-                var name = decodeURIComponent(hash.slice(1))
-                var target = document.getElementById(name) || document.getElementsByName(name)[0]
-                if (target) scrollTo = $(target).offset().top
-            }
-
-            if (typeof scrollTo == 'number') $(window).scrollTop(scrollTo)
-
-            fire('pjax:success', [data, status, xhr, options])
         }
 
 
@@ -363,7 +413,13 @@
         if (xhr.readyState > 0) {
             if (options.push && !options.replace) {
                 // Cache current container element before replacing it
-                cachePush(pjax.state.id, [options.container, cloneContents(context)])
+                // (with the cache turned off, skip cloning the whole container just to drop it).
+                if (pjax.defaults.maxCacheLength > 0) {
+                    cachePush(pjax.state.id, [options.container, cloneContents(context)])
+                } else {
+                    trimCacheStack(cacheForwardStack, 0)
+                    trimCacheStack(cacheBackStack, 0)
+                }
 
                 window.history.pushState(null, "", options.requestUrl)
             }
@@ -452,7 +508,7 @@
             var container = $(containerSelector), contents = cache[1]
 
             if (container.length) {
-                if (previousState) {
+                if (previousState && pjax.defaults.maxCacheLength > 0) {
                     // Cache current container before replacement and inform the
                     // cache which direction the history shifted.
                     cachePop(direction, previousState.id, [containerSelector, cloneContents(container)])
@@ -754,6 +810,240 @@
         })
     }
 
+// Internal: whether this swap should run inside a view transition (opt-in via
+// options.viewTransition; never when the tab is hidden or motion is reduced).
+    function wantsViewTransition(options) {
+        var wanted = options.viewTransition
+        if (typeof wanted === 'function') wanted = wanted(options)
+        return !!wanted &&
+            typeof document.startViewTransition === 'function' &&
+            document.visibilityState === 'visible' &&
+            !(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches)
+    }
+
+// Prefetch: fetch a pjax response before the click (hover intent, mousedown,
+// touchstart) and replay it once through a jQuery transport, so the navigation
+// runs exactly as if the response had just arrived. Only fresh successful
+// responses are reused; any non-GET request made through jQuery drops them.
+//
+// Constructor rather than a plain object: jQuery's deep option merges must keep
+// the reference.
+    function PrefetchedResponse(key) {
+        this.key = key
+        this.xhr = null
+        this.done = false
+        this.ok = false
+        this.at = 0
+        this.status = 0
+        this.statusText = ''
+        this.text = ''
+        this.headers = ''
+        this.waiters = []
+    }
+
+    PrefetchedResponse.prototype.settle = function (xhr) {
+        this.done = true
+        this.at = now()
+        this.status = xhr.status
+        this.statusText = xhr.statusText
+        this.text = xhr.responseText || ''
+        this.headers = typeof xhr.getAllResponseHeaders === 'function' ? (xhr.getAllResponseHeaders() || '') : ''
+        this.ok = this.status >= 200 && this.status < 300
+        var waiters = this.waiters
+        this.waiters = []
+        for (var i = 0; i < waiters.length; i++) waiters[i](this)
+    }
+
+    PrefetchedResponse.prototype.wait = function (callback) {
+        var self = this
+        if (this.done) {
+            setTimeout(function () {
+                callback(self)
+            }, 0)
+        } else {
+            this.waiters.push(callback)
+        }
+    }
+
+    var prefetchStore = {}
+    var prefetchOrder = []
+    var prefetchInvalidationBound = false
+
+    function now() {
+        return (new Date).getTime()
+    }
+
+    function prefetchKey(url, container, fragment) {
+        return stripInternalParams(parseURL(url)).replace(/#.*/, '') + '\n' + container + '\n' + (fragment || '')
+    }
+
+    function onlyPjaxParam(data) {
+        if (!$.isPlainObject(data)) return false
+        for (var key in data) {
+            if (data.hasOwnProperty(key) && key !== '_pjax') return false
+        }
+        return true
+    }
+
+    function peekPrefetched(key) {
+        var entry = prefetchStore[key]
+        if (!entry) return null
+        if (!entry.done || (entry.ok && now() - entry.at <= pjax.defaults.prefetchTTL)) return entry
+        dropPrefetched(key)
+        return null
+    }
+
+    function dropPrefetched(key) {
+        var entry = prefetchStore[key]
+        delete prefetchStore[key]
+        var index = $.inArray(key, prefetchOrder)
+        if (index > -1) prefetchOrder.splice(index, 1)
+        if (entry && !entry.done && !entry.waiters.length) abortXHR(entry.xhr)
+        return entry
+    }
+
+// Public: forget every prefetched response (in-flight ones nobody waits for are aborted).
+    function clearPrefetched() {
+        var keys = prefetchOrder.slice()
+        for (var i = 0; i < keys.length; i++) dropPrefetched(keys[i])
+    }
+
+    function prefetchesInFlight() {
+        var count = 0
+        for (var i = 0; i < prefetchOrder.length; i++) {
+            if (!prefetchStore[prefetchOrder[i]].done) count++
+        }
+        return count
+    }
+
+    function dropIdlePrefetch() {
+        for (var i = 0; i < prefetchOrder.length; i++) {
+            var entry = prefetchStore[prefetchOrder[i]]
+            if (!entry.done && !entry.waiters.length) {
+                dropPrefetched(entry.key)
+                return true
+            }
+        }
+        return false
+    }
+
+// Public: start fetching url the way a pjax navigation into options.container
+// would. Returns true when a usable response is cached or on its way.
+    function prefetch(url, options) {
+        options = $.extend({}, pjax.defaults, options)
+        if (typeof url !== 'string' || !url || typeof options.container !== 'string' || !options.container) return false
+        var link = parseURL(url)
+        if (link.protocol !== location.protocol || link.host !== location.host) return false
+
+        var key = prefetchKey(url, options.container, options.fragment)
+        if (peekPrefetched(key)) return true
+        if (prefetchesInFlight() >= pjax.defaults.prefetchMax && !(options.urgent && dropIdlePrefetch())) return false
+
+        if (!prefetchInvalidationBound) {
+            prefetchInvalidationBound = true
+            $(document).on('ajaxSend.pjaxPrefetch', function (event, xhr, settings) {
+                if (String(settings.type || 'GET').toUpperCase() !== 'GET') clearPrefetched()
+            })
+        }
+
+        var entry = new PrefetchedResponse(key)
+        prefetchStore[key] = entry
+        prefetchOrder.push(key)
+        while (prefetchOrder.length > pjax.defaults.prefetchLimit) dropPrefetched(prefetchOrder[0])
+
+        entry.xhr = $.ajax({
+            url: stripHash(link),
+            type: 'GET',
+            dataType: 'html',
+            data: {_pjax: options.container},
+            headers: {'X-PJAX': 'true', 'X-PJAX-Container': options.container},
+            timeout: Math.max(options.timeout || 0, 8000),
+            global: false
+        })
+        entry.xhr.always(function () {
+            entry.settle(entry.xhr)
+            if (!entry.ok && prefetchStore[key] === entry) dropPrefetched(key)
+        })
+        return true
+    }
+
+    $.ajaxTransport('+*', function (settings) {
+        var entry = settings.pjaxPrefetched
+        if (!(entry instanceof PrefetchedResponse)) return
+        var aborted = false
+        return {
+            send: function (headers, complete) {
+                // Single use: the next visit to this URL fetches again.
+                if (prefetchStore[entry.key] === entry) {
+                    delete prefetchStore[entry.key]
+                    var index = $.inArray(entry.key, prefetchOrder)
+                    if (index > -1) prefetchOrder.splice(index, 1)
+                }
+                entry.wait(function (response) {
+                    if (!aborted) complete(response.status, response.statusText, {text: response.text}, response.headers)
+                })
+            },
+            abort: function () {
+                aborted = true
+            }
+        }
+    })
+
+    function prefetchableLink(link, options) {
+        if (!link || !link.href || link.tagName.toUpperCase() !== 'A') return false
+        if (!/^https?:$/.test(link.protocol) || link.protocol !== location.protocol || link.host !== location.host) return false
+        var target = link.getAttribute('target')
+        if (target && target !== '_self') return false
+        if (link.hasAttribute('download') || $(link).closest('[data-no-prefetch]').length) return false
+        if (stripHash(link) === stripHash(location)) return false
+        if (pjax.defaults.prefetchSkip && pjax.defaults.prefetchSkip.test(link.pathname + link.search)) return false
+        if (navigator.connection && navigator.connection.saveData) return false
+        return !(typeof options.filter === 'function' && options.filter(link) === false)
+    }
+
+// Public: prefetch links matching selector on hover intent (options.delay ms,
+// default 80), mousedown and touchstart. options are pjax options for the later
+// navigation (container, fragment, timeout) plus filter(link) → false to skip.
+//
+// Exported as $.fn.pjaxPrefetch
+    function fnPjaxPrefetch(selector, options) {
+        options = $.extend({delay: 80}, options)
+        var timer = null
+        var hovered = null
+
+        function cancel() {
+            if (timer) clearTimeout(timer)
+            timer = null
+            hovered = null
+        }
+
+        function start(link, urgent) {
+            if (prefetchableLink(link, options)) prefetch(link.href, $.extend({}, options, {urgent: urgent}))
+        }
+
+        return this
+            .on('mouseenter.pjaxPrefetch', selector, function () {
+                cancel()
+                var link = hovered = this
+                timer = setTimeout(function () {
+                    timer = null
+                    if (hovered === link) start(link, false)
+                }, options.delay)
+            })
+            .on('mouseleave.pjaxPrefetch', selector, function () {
+                if (hovered === this) cancel()
+            })
+            .on('mousedown.pjaxPrefetch', selector, function (event) {
+                if (event.which > 1 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
+                cancel()
+                start(this, true)
+            })
+            .on('touchstart.pjaxPrefetch', selector, function () {
+                cancel()
+                start(this, true)
+            })
+    }
+
 // Internal: History DOM caching class.
     var cacheMapping = {}
     var cacheForwardStack = []
@@ -840,12 +1130,15 @@
 // Returns nothing.
     function enable() {
         $.fn.pjax = fnPjax
+        $.fn.pjaxPrefetch = fnPjaxPrefetch
         $.pjax = pjax
         $.pjax.enable = $.noop
         $.pjax.disable = disable
         $.pjax.click = handleClick
         $.pjax.submit = handleSubmit
         $.pjax.reload = pjaxReload
+        $.pjax.prefetch = prefetch
+        $.pjax.clearPrefetched = clearPrefetched
         $.pjax.defaults = {
             timeout: 650,
             push: true,
@@ -854,7 +1147,12 @@
             dataType: 'html',
             scrollTo: 0,
             maxCacheLength: 20,
-            version: findVersion
+            version: findVersion,
+            viewTransition: false,
+            prefetchTTL: 10000,
+            prefetchMax: 2,
+            prefetchLimit: 4,
+            prefetchSkip: /(^|[\/?&=._-])(logout|signout|delete|del|remove|clear|reset|exit|uninstall|install|download|export|kick|revoke|unbind|lock)([\/?&=._-]|$)/i
         }
         $(window).on('popstate.pjax', onPjaxPopstate)
     }
@@ -874,11 +1172,18 @@
         $.fn.pjax = function () {
             return this
         }
+        $.fn.pjaxPrefetch = function () {
+            return this
+        }
         $.pjax = fallbackPjax
         $.pjax.enable = enable
         $.pjax.disable = $.noop
         $.pjax.click = $.noop
         $.pjax.submit = $.noop
+        $.pjax.prefetch = function () {
+            return false
+        }
+        $.pjax.clearPrefetched = $.noop
         $.pjax.reload = function () {
             window.location.reload()
         }

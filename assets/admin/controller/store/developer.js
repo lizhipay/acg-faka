@@ -997,9 +997,17 @@
         loadMcp();
     }
 
-    util.post({
-        url: "/admin/api/app/service",
-        loader: false,
+    //整页打开后台时右上角的商店账户（global.js）已经取过 /admin/api/app/service，结果在 window.__acgStoreService：
+    //页面打开一分钟内（多半是 pjax 点进来）直接拿来用，不用再等一次；没有（未登录、还没取到、太久以前取的）就照旧自己取
+    const requestService = handlers => {
+        const shell = window.__acgStoreService;
+        if (shell && typeof shell === 'object' && Number(shell.id) > 0 && performance.now() < 60000) {
+            Promise.resolve().then(() => handlers.done({code: 200, data: shell}));
+            return;
+        }
+        util.post(Object.assign({url: "/admin/api/app/service", loader: false}, handlers));
+    };
+    requestService({
         done: res => {
             if (!controllerActive) return;
             if (res?.data?.id <= 0 || res?.data?.developer == 0) {

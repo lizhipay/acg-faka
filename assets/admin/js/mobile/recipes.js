@@ -41,9 +41,11 @@
         return descriptor;
     }
 
-    function media(fields, shape, fallbackIcon) {
+    // thumbs：卡片上的小图优先用接口一并给出的「字段名_thumb」缩略图（只有本站上传的图才有），点开预览仍是原图
+    function media(fields, shape, fallbackIcon, thumbs) {
         return {
             fields: Array.isArray(fields) ? fields : [fields],
+            thumbs: thumbs === true,
             type: 'image',
             shape: shape || 'rounded',
             fallbackIcon: fallbackIcon || 'image'
@@ -785,21 +787,13 @@
         compactMetricLimit: 3,
         compactLimit: 5,
         details: [field('id', 'ID'), field('email', i18n('邮箱')), field('phone', i18n('手机号')), field('create_time', i18n('注册时间')), parentMemberField()],
+        // 点卡片直接推入会员详情页（assets/admin/controller/user/drawer.js），余额、硬币、编辑、禁用、删除等操作都在详情页里
+        openAction: 'operation:0',
+        openActionOnMore: true,
         actions: {
             showPrimary: false,
             primary: [],
-            more: [
-                action('operation:0', i18n('余额操作')),
-                action('operation:1', i18n('硬币操作')),
-                action('operation:2', i18n('编辑会员')),
-                action('operation:3', i18n('启用会员')),
-                action('operation:6', i18n('查看商户资料')),
-                action('operation:4', i18n('禁用会员'), {
-                    danger: true,
-                    confirm: {title: '确认禁用会员', message: i18n('禁用后该会员将无法继续登录或使用相关功能。确认禁用此会员吗？'), confirmText: i18n('确认禁用')}
-                }),
-                action('operation:5', i18n('删除会员'), { danger: true })
-            ],
+            more: [action('operation:0', i18n('查看会员详情'))],
             batch: [
                 selector('.handle', i18n('批量修改会员等级'), { role: 'batch' }),
                 selector('.btn-app-del', i18n('批量删除'), { role: 'batch', danger: true })
@@ -1018,7 +1012,7 @@
                 return [i18n('一级分类'), i18n('二级分类'), i18n('三级分类'), i18n('四级分类'), i18n('五级分类')][depth] || i18n('多级分类');
             }
         },
-        media: media(['cover', 'image', 'icon'], 'rounded', 'inventory_2'),
+        media: media(['cover', 'image', 'icon'], 'rounded', 'inventory_2', true),
         status: [],
         metrics: [],
         autoMetrics: false,
@@ -1074,7 +1068,7 @@
         match: { routes: ['/admin/category/index'], queryUrls: ['/admin/api/category/data'] },
         primary: field('name', i18n('分类名称')),
         subtitle: field('create_time', i18n('创建时间')),
-        media: media('icon', 'rounded', 'category'),
+        media: media('icon', 'rounded', 'category', true),
         status: [{field: 'status', label: '启用状态', dot: false}],
         statusLimit: 1,
         metrics: [],
@@ -1108,7 +1102,7 @@
         match: { routes: ['/admin/commodity/index'], queryUrls: ['/admin/api/commodity/data'] },
         primary: field('name', i18n('商品名称')),
         subtitle: field('name', i18n('商品名称')),
-        media: media('cover', 'rounded', 'inventory_2'),
+        media: media('cover', 'rounded', 'inventory_2', true),
         status: [field('status', i18n('上架状态')), commodityRecommendField()],
         compactLimit: 5,
         compactMetricLimit: 4,
@@ -1131,10 +1125,12 @@
             field('order_today_amount', i18n('今日销量'))
         ],
         details: [field('owner', i18n('商家')), field('shared', i18n('对接平台'))],
+        // 点卡片直接推入商品详情页（assets/admin/controller/trade/commodity-drawer.js），编辑、克隆、加卡、删除等操作都在详情页里
+        openAction: 'operation:0',
+        openActionOnMore: true,
         actions: {
-            // Declared indexes in commodity.js: 0 edit, 1 clone, 2 ban, 3 unban, 4 delete, 5 add cards.
-            primary: [action('operation:0', i18n('编辑商品'))],
-            more: [action('share_url:0', i18n('复制推广链接')), action('operation:1', i18n('克隆商品')), action('operation:5', i18n('添加卡密')), action('operation:4', i18n('删除商品'), { danger: true })],
+            primary: [],
+            more: [action('operation:0', i18n('查看商品详情')), action('share_url:0', i18n('复制推广链接'))],
             batch: [
                 selector('.listed', i18n('上架商品'), { role: 'batch' }),
                 selector('.delist', i18n('下架商品'), { role: 'batch' }),
@@ -1231,7 +1227,7 @@
         match: { routes: ['/admin/order/index'], queryUrls: ['/admin/api/order/data'] },
         primary: orderProductField(),
         subtitle: orderSubtitleField(),
-        media: media('commodity.cover', 'rounded', 'inventory_2'),
+        media: media('commodity.cover', 'rounded', 'inventory_2', true),
         status: [orderAmountField(), field('status', i18n('支付状态')), field('delivery_status', i18n('发货状态')), field('commodity.delivery_way', i18n('发货方式'))],
         statusLimit: 4,
         referenceProminentStatus: false,

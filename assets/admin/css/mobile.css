@@ -50,6 +50,7 @@
     --admin-mobile-shadow: 0 20px 56px -16px rgba(0, 0, 0, .72);
 }
 
+/* 以下几条隐藏规则在 material.css 末尾有同样一份：宽屏时 ready.js 让本文件整份不参与样式计算，改这里要一起改 */
 .admin-mobile-shell,
 .admin-mobile-appbar,
 .admin-mobile-context-tabs,
@@ -110,7 +111,7 @@
         outline-offset: 2px;
     }
 
-    html[data-admin-layout="mobile"][data-theme]:has(body.admin-mobile-overlay-open) {
+    html[data-admin-layout="mobile"][data-theme]:has(> body.admin-mobile-overlay-open) {
         overflow: hidden !important;
         overscroll-behavior: none;
     }
@@ -6773,7 +6774,7 @@
         html[data-admin-layout="mobile"][data-theme][data-admin-mobile-recipe="admin-config-sms"],
         html[data-admin-layout="mobile"][data-theme][data-admin-mobile-recipe="admin-config-email"],
         html[data-admin-layout="mobile"][data-theme][data-admin-mobile-recipe="admin-config-other"]
-    ) .md-settings .card-body > .row.mb-6:has(.form-switch) > :has(.form-switch) {
+    ) .md-settings .card-body > .row.mb-6:has(.form-switch) > :where(.col-lg-4, .col-lg-6, .col-lg-8, .col-lg-10, .col-lg-12):has(.form-switch) {
         display: flex;
         grid-column: 2;
         grid-row: 1;
@@ -6794,7 +6795,7 @@
         html[data-admin-layout="mobile"][data-theme][data-admin-mobile-recipe="admin-config-sms"],
         html[data-admin-layout="mobile"][data-theme][data-admin-mobile-recipe="admin-config-email"],
         html[data-admin-layout="mobile"][data-theme][data-admin-mobile-recipe="admin-config-other"]
-    ) .md-settings .card-body > .row.mb-6:has(.form-switch) > :has(> .form-switch + .form-text) {
+    ) .md-settings .card-body > .row.mb-6:has(.form-switch) > :where(.col-lg-4, .col-lg-6, .col-lg-8, .col-lg-10, .col-lg-12):has(> .form-switch + .form-text) {
         display: contents !important;
     }
     :is(
@@ -6802,7 +6803,7 @@
         html[data-admin-layout="mobile"][data-theme][data-admin-mobile-recipe="admin-config-sms"],
         html[data-admin-layout="mobile"][data-theme][data-admin-mobile-recipe="admin-config-email"],
         html[data-admin-layout="mobile"][data-theme][data-admin-mobile-recipe="admin-config-other"]
-    ) .md-settings .card-body > .row.mb-6:has(.form-switch) > :has(> .form-switch + .form-text) > .form-switch {
+    ) .md-settings .card-body > .row.mb-6:has(.form-switch) > :where(.col-lg-4, .col-lg-6, .col-lg-8, .col-lg-10, .col-lg-12):has(> .form-switch + .form-text) > .form-switch {
         grid-column: 2;
         grid-row: 1;
         align-self: center;
@@ -6813,7 +6814,7 @@
         html[data-admin-layout="mobile"][data-theme][data-admin-mobile-recipe="admin-config-sms"],
         html[data-admin-layout="mobile"][data-theme][data-admin-mobile-recipe="admin-config-email"],
         html[data-admin-layout="mobile"][data-theme][data-admin-mobile-recipe="admin-config-other"]
-    ) .md-settings .card-body > .row.mb-6:has(.form-switch) > :has(> .form-switch + .form-text) > .form-text {
+    ) .md-settings .card-body > .row.mb-6:has(.form-switch) > :where(.col-lg-4, .col-lg-6, .col-lg-8, .col-lg-10, .col-lg-12):has(> .form-switch + .form-text) > .form-text {
         grid-column: 1 / -1;
         grid-row: 2;
         margin: 0 !important;
@@ -7313,6 +7314,12 @@
     [data-admin-mobile-native-actions],
     .admin-mobile-card-media img { scroll-behavior: auto !important; transition: none !important; animation: none !important; }
     .admin-mobile-load-spinner { animation: none !important; border-color: var(--admin-mobile-primary); opacity: .72; }
+    /* the request shield still waits before showing anything, so quick requests never flash (component.css) */
+    html[data-admin-layout="mobile"][data-theme] .chahuo-ring-overlay[mask-hidden="false"],
+    html[data-admin-layout="mobile"][data-theme] .chahuo-ring-overlay[mask-hidden="false"]::before,
+    html[data-admin-layout="mobile"][data-theme] .chahuo-ring-overlay[mask-hidden="false"] .chahuo-ring {
+        animation-delay: var(--chahuo-ring-delay, 250ms) !important;
+    }
 }
 
 /* 店铺共享：接入货源的远程商品选择器 */

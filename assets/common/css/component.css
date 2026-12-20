@@ -2766,8 +2766,9 @@ textarea, input {
 
 /* ========== 加载指示器 ==========
    DOM 由 loading.js 生成，这里只管长相：
-     .chahuo-ring-overlay > .chahuo-ring      （全屏模式，pjax 切页在用）
+     .chahuo-ring-overlay > .chahuo-ring      （全屏模式，util.post 等请求在用）
      .chahuo-ring-inline  > .chahuo-ring      （内联模式，主题在用）
+     .chahuo-progress                         （顶部细进度条，pjax 切页在用，不挡操作）
    .chahuo-ring 本体是静止的容器，::before 是淡色轨道圈，::after 才是转动的细弧。
    颜色跟后台主色令牌走，主题里没有令牌时退回原来的青色。 */
 :root {
@@ -2779,13 +2780,16 @@ textarea, input {
     --chahuo-ring-overlay: rgba(255, 255, 255, .28);
     --chahuo-ring-card: var(--md-surface, #fff);
     --chahuo-ring-track: rgba(var(--chahuo-ring-rgb), .14);
+    /* 请求超过这个时间才显形；之前遮罩是透明的，只负责挡住重复点击 */
+    --chahuo-ring-delay: 250ms;
 }
 
 :root[data-theme="dark"] {
     --chahuo-ring-overlay: rgba(0, 0, 0, .34);
 }
 
-/* 全屏遮罩：极淡的一层雾，不遮内容 */
+/* 全屏遮罩：一出现就挡住点击（防重复提交）；雾层、进度线和转圈卡片等到 --chahuo-ring-delay 后才淡入，
+   快请求一点痕迹都没有。雾层只淡入底色和模糊，不动透明度，免得里面卡片的毛玻璃在淡入结束时突然糊上去 */
 .chahuo-ring-overlay {
     position: fixed;
     inset: 0;
@@ -2795,11 +2799,12 @@ textarea, input {
     background: var(--chahuo-ring-overlay);
     backdrop-filter: blur(3px) saturate(1.05);
     -webkit-backdrop-filter: blur(3px) saturate(1.05);
+    cursor: progress;
 }
 
 .chahuo-ring-overlay[mask-hidden="false"] {
     display: grid;
-    animation: chahuo-fade-in .16s ease-out both;
+    animation: chahuo-veil .18s cubic-bezier(.2, 0, 0, 1) var(--chahuo-ring-delay) both;
 }
 
 /* 顶部进度线：真正表达"页面在加载"的那根线，先快后慢停在 88% */
@@ -2813,7 +2818,28 @@ textarea, input {
     border-radius: 0 2px 2px 0;
     background: linear-gradient(90deg, rgba(var(--chahuo-ring-rgb), .45), var(--chahuo-ring-color));
     box-shadow: 0 0 10px rgba(var(--chahuo-ring-rgb), .55), 0 0 2px rgba(var(--chahuo-ring-rgb), .9);
-    animation: chahuo-bar 1.6s cubic-bezier(.22, .61, .36, 1) forwards;
+    animation: chahuo-bar 1.6s cubic-bezier(.22, .61, .36, 1) var(--chahuo-ring-delay) both;
+}
+
+/* 无刷新换页的顶部细线：只在换页超过 ~250ms 时出现，走完即淡出；位置与进度由 loading.js 用 transform 驱动，不触发重排 */
+.chahuo-progress {
+    position: fixed;
+    top: env(safe-area-inset-top, 0px);
+    left: 0;
+    width: 100%;
+    height: 2px;
+    z-index: calc(var(--chahuo-ring-z) - 1);
+    pointer-events: none;
+    opacity: 0;
+    transform: scaleX(0);
+    transform-origin: 0 50%;
+    border-radius: 0 2px 2px 0;
+    background: linear-gradient(90deg, rgba(var(--chahuo-ring-rgb), .4), var(--chahuo-ring-color) 70%);
+    box-shadow: 0 0 8px rgba(var(--chahuo-ring-rgb), .45);
+}
+
+.chahuo-progress[hidden] {
+    display: none;
 }
 
 .chahuo-ring-inline {
@@ -2865,7 +2891,7 @@ textarea, input {
         0 1px 2px rgba(0, 0, 0, .06),
         0 12px 32px -8px rgba(0, 0, 0, .18),
         0 0 0 1px rgba(var(--chahuo-ring-rgb), .10);
-    animation: chahuo-pop .22s cubic-bezier(.2, .8, .2, 1) both;
+    animation: chahuo-pop .22s cubic-bezier(.2, .8, .2, 1) var(--chahuo-ring-delay) both;
 }
 
 @keyframes chahuo-ring-spin {
@@ -2884,27 +2910,181 @@ textarea, input {
     to   { opacity: 1; }
 }
 
+@keyframes chahuo-veil {
+    from {
+        background-color: transparent;
+        -webkit-backdrop-filter: none;
+        backdrop-filter: none;
+    }
+}
+
 @keyframes chahuo-pop {
     from { opacity: 0; transform: translateY(4px) scale(.94); }
     to   { opacity: 1; transform: none; }
 }
 
-/* 减少动效：请求仍然要有可见进度，弧线放慢，其余动画去掉。
-   选择器带 :root[data-theme] 是为了压过 _material.css 里同名的旧规则，
-   否则那条会让整张卡片一起转起来。 */
+/* 减少动效：请求仍然要有可见进度，同样等 --chahuo-ring-delay 后才出现，但只做透明度；弧线放慢，进度线静止。
+   选择器带 :root[data-theme] 是为了和主题里同名的规则比肩。 */
 @media (prefers-reduced-motion: reduce) {
     .chahuo-ring-overlay[mask-hidden="false"],
+    :root[data-theme] .chahuo-ring-overlay[mask-hidden="false"] { animation: chahuo-veil .12s linear var(--chahuo-ring-delay) both; }
     .chahuo-ring-overlay::before,
-    :root[data-theme] .chahuo-ring-overlay[mask-hidden="false"],
-    :root[data-theme] .chahuo-ring-overlay::before { animation: none; }
-    .chahuo-ring-overlay::before,
-    :root[data-theme] .chahuo-ring-overlay::before { width: 88%; }
+    :root[data-theme] .chahuo-ring-overlay::before {
+        width: 88%;
+        animation: chahuo-fade-in .12s linear var(--chahuo-ring-delay) both;
+    }
     .chahuo-ring,
     .chahuo-ring::before,
     :root[data-theme] .chahuo-ring,
     :root[data-theme] .chahuo-ring::before { animation: none; }
+    .chahuo-ring-overlay .chahuo-ring,
+    :root[data-theme] .chahuo-ring-overlay .chahuo-ring { animation: chahuo-fade-in .12s linear var(--chahuo-ring-delay) both; }
     .chahuo-ring::after,
     :root[data-theme] .chahuo-ring::after { animation: chahuo-ring-spin 1.8s linear infinite; }
+}
+
+/* ========== 表格首次加载：骨架行 ==========
+   table.js 在第一批数据回来之前画出与表头同列数的占位行（行高沿用上次的实际行高），
+   代替先闪一下的「暂无数据」；等待超过 ~160ms 才淡入，快的话只是一块预留好的空白。 */
+.bootstrap-table.is-skeleton .fixed-table-loading {
+    display: none !important;
+}
+
+.bootstrap-table.is-skeleton .fixed-table-pagination {
+    visibility: hidden;
+}
+
+/* 整行一起呼吸（每行一个合成层），不给每根条各自做动画 */
+.bootstrap-table .fixed-table-container .table > tbody > tr.component-table-skeleton {
+    animation: component-skeleton-in .24s linear .16s both, component-skeleton-breathe 1.6s ease-in-out .4s infinite;
+}
+
+.bootstrap-table .fixed-table-container .table > tbody > tr.component-table-skeleton > td {
+    vertical-align: middle;
+}
+
+.bootstrap-table .fixed-table-container .table > tbody > tr.component-table-skeleton:hover > td {
+    background: transparent !important;
+}
+
+.component-table-skeleton__bar {
+    display: block;
+    height: 10px;
+    max-width: 220px;
+    border-radius: 5px;
+    background: var(--acg-component-divider, rgba(32, 36, 44, .10));
+}
+
+.component-table-skeleton__bar--box {
+    width: 16px !important;
+    height: 16px;
+    border-radius: 4px;
+}
+
+@keyframes component-skeleton-in {
+    from { opacity: 0; }
+}
+
+@keyframes component-skeleton-breathe {
+    0%, 100% { opacity: 1; }
+    50%      { opacity: .5; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .bootstrap-table .fixed-table-container .table > tbody > tr.component-table-skeleton {
+        animation: component-skeleton-in .2s linear .16s both;
+    }
+}
+
+/* 富文本编辑器按需载入：脚本到之前先占住编辑器的位置（高度由 form.js 按字段算好），慢的时候才淡入一块安静的底色 */
+.component-editor-pending {
+    box-sizing: border-box;
+    border-radius: 8px;
+    background: color-mix(in srgb, var(--acg-component-divider, rgba(32, 36, 44, .10)) 60%, transparent);
+    animation: component-skeleton-in .24s linear .16s both, component-skeleton-breathe 1.6s ease-in-out .4s infinite;
+}
+
+.component-editor-error {
+    padding: 14px 16px;
+    border-radius: 8px;
+    background: var(--acg-component-divider, rgba(32, 36, 44, .10));
+    font-size: 13px;
+    line-height: 1.6;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .component-editor-pending {
+        animation: component-skeleton-in .2s linear .16s both;
+    }
+}
+
+/* bootstrap-table 自带的「正在加载」三个点平时只是 visibility 隐藏，动画却一直在跑：没打开就停掉 */
+.bootstrap-table .fixed-table-container .fixed-table-body .fixed-table-loading:not(.open) .loading-wrap .animation-dot,
+.bootstrap-table .fixed-table-container .fixed-table-body .fixed-table-loading:not(.open) .loading-wrap .animation-wrap::after,
+.bootstrap-table .fixed-table-container .fixed-table-body .fixed-table-loading:not(.open) .loading-wrap .animation-wrap::before {
+    animation: none;
+}
+
+/* ========== 弹窗进出场（component.js 打开的弹窗带 acg-dialog，layer 自带动画已关） ==========
+   入场：淡入 + 轻微放大，150ms；出场：淡出 + 微缩，120ms；遮罩与弹窗同步淡入淡出。
+   入场只用 backwards 填充：动画结束后不残留任何 transform（哪怕是单位矩阵也会让弹窗变成包含块，
+   里面的下拉框被甩到视口外）。减少动效时只做透明度。 */
+.layui-layer.acg-dialog {
+    animation: acg-dialog-in 150ms cubic-bezier(.2, 0, 0, 1) backwards;
+}
+
+.layui-layer.acg-dialog.layer-anim-close {
+    animation: acg-dialog-out 120ms cubic-bezier(.3, 0, 1, 1) both;
+}
+
+.layui-layer.acg-dialog.acg-dialog--sheet {
+    animation-name: acg-sheet-in;
+    animation-duration: 180ms;
+}
+
+.layui-layer.acg-dialog.acg-dialog--sheet.layer-anim-close {
+    animation-name: acg-sheet-out;
+    animation-duration: 140ms;
+}
+
+.layui-layer-shade.acg-dialog-shade {
+    animation: acg-fade-in 150ms linear backwards;
+}
+
+.layui-layer-shade.acg-dialog-shade.is-leaving {
+    pointer-events: none;
+    animation: acg-fade-out 120ms linear both;
+}
+
+@keyframes acg-dialog-in {
+    from { opacity: 0; transform: scale(.97); }
+}
+
+@keyframes acg-dialog-out {
+    to { opacity: 0; transform: scale(.98); }
+}
+
+@keyframes acg-sheet-in {
+    from { opacity: 0; transform: translateY(16px); }
+}
+
+@keyframes acg-sheet-out {
+    to { opacity: 0; transform: translateY(12px); }
+}
+
+@keyframes acg-fade-in {
+    from { opacity: 0; }
+}
+
+@keyframes acg-fade-out {
+    to { opacity: 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .layui-layer.acg-dialog,
+    .layui-layer.acg-dialog.acg-dialog--sheet { animation-name: acg-fade-in; }
+    .layui-layer.acg-dialog.layer-anim-close,
+    .layui-layer.acg-dialog.acg-dialog--sheet.layer-anim-close { animation-name: acg-fade-out; }
 }
 
 .image-icon {

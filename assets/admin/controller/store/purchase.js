@@ -14,7 +14,7 @@
     }
 
     const STYLE_ID = 'store-purchase-style';
-    const STYLE_REV = 'store-purchase-1';
+    const STYLE_REV = 'store-purchase-2';
     const TYPE_LABELS = {0: '通用扩展', 1: '支付扩展', 2: '网站模版'};
     const PAY_METHODS = [
         {pay: 0, icon: '/assets/common/images/alipay.png', name: () => i18n('支付宝')},
@@ -163,7 +163,12 @@
         const user = plugin.user || {};
         const by = h('div', {class: 'sp-product__by'});
         if (Number(user.official) === 1) by.append(h('span', {class: 'sp-official', text: i18n('官方')}));
-        else if (user.username) by.append(h('span', {class: 'sp-product__author', text: String(user.username)}));
+        else if (user.username) {
+            // Third-party author: display name from the store; a small avatar only when one was uploaded
+            const people = window.StorePeople;
+            const face = people && typeof people.authorAvatar === 'function' ? people.authorAvatar(user, 18, 'sp-product__face') : null;
+            by.append(h('span', {class: 'sp-product__author'}, face, h('span', {class: 'sp-product__author-name', text: String(user.username)})));
+        }
         const type = TYPE_LABELS[Number(plugin.type)];
         if (type) by.append(h('span', {class: 'sp-dot', text: i18n(type)}));
         if (plugin.version) by.append(h('span', {class: 'sp-dot', text: 'v' + String(plugin.version)}));
@@ -346,7 +351,8 @@ html[data-admin-layout="mobile"] .sp .sp-trust{padding-bottom:2px}
 .sp-product__id{display:grid;gap:5px;min-width:0}
 .sp-product__name{color:var(--sp-text);font-size:19px;font-weight:780;line-height:1.35;letter-spacing:-.01em;overflow-wrap:anywhere;outline:none}
 .sp-product__by{display:flex;flex-wrap:wrap;align-items:center;gap:4px 0;min-width:0;color:var(--sp-muted);font-size:12.5px;line-height:1.5}
-.sp-product__author{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sp-product__author{display:inline-flex;align-items:center;gap:6px;max-width:100%;min-width:0}
+.sp-product__author-name{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;unicode-bidi:isolate}
 .sp-official{display:inline-flex;align-items:center;height:20px;padding:0 7px;border-radius:6px;font-size:11.5px;font-weight:750;
  color:var(--sp-ink);background:color-mix(in srgb,var(--sp-indigo) 11%,transparent)}
 .sp-dot:not(:first-child)::before{content:"·";margin:0 7px;color:var(--sp-muted)}

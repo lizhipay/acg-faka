@@ -82,6 +82,8 @@ CREATE TABLE `__PREFIX__card`  (
                                    INDEX `status`(`status` ASC) USING BTREE,
                                    INDEX `note`(`note` ASC) USING BTREE,
                                    INDEX `race`(`race` ASC) USING BTREE,
+                                   INDEX `commodity_status`(`commodity_id` ASC, `status` ASC) USING BTREE,
+                                   INDEX `create_time`(`create_time` ASC) USING BTREE,
                                    CONSTRAINT `__PREFIX__card_ibfk_1` FOREIGN KEY (`commodity_id`) REFERENCES `__PREFIX__commodity` (`id`) ON DELETE CASCADE ON UPDATE RESTRICT
 ) ENGINE = InnoDB AUTO_INCREMENT = 1 CHARACTER SET = utf8mb4 COLLATE = utf8mb4_general_ci ROW_FORMAT = DYNAMIC;
 
@@ -126,6 +128,7 @@ CREATE TABLE `__PREFIX__cash`  (
                                    INDEX `user_id`(`user_id` ASC) USING BTREE,
                                    INDEX `type`(`type` ASC) USING BTREE,
                                    INDEX `message`(`message` ASC) USING BTREE,
+                                   INDEX `create_time`(`create_time` ASC) USING BTREE,
                                    CONSTRAINT `__PREFIX__cash_ibfk_1` FOREIGN KEY (`user_id`) REFERENCES `__PREFIX__user` (`id`) ON DELETE CASCADE ON UPDATE RESTRICT
 ) ENGINE = InnoDB AUTO_INCREMENT = 1 CHARACTER SET = utf8mb4 COLLATE = utf8mb4_general_ci ROW_FORMAT = DYNAMIC;
 
@@ -591,7 +594,9 @@ CREATE TABLE `__PREFIX__user`  (
                                    UNIQUE INDEX `phone`(`phone` ASC) USING BTREE,
                                    INDEX `pid`(`pid` ASC) USING BTREE,
                                    INDEX `business_level`(`business_level` ASC) USING BTREE,
-                                   INDEX `coin`(`coin` ASC) USING BTREE
+                                   INDEX `coin`(`coin` ASC) USING BTREE,
+                                   INDEX `create_time`(`create_time` ASC) USING BTREE,
+                                   INDEX `login_ip`(`login_ip` ASC) USING BTREE
 ) ENGINE = InnoDB AUTO_INCREMENT = 1000 CHARACTER SET = utf8mb4 COLLATE = utf8mb4_general_ci ROW_FORMAT = DYNAMIC;
 
 CREATE TABLE `__PREFIX__user_session` (
@@ -744,6 +749,7 @@ CREATE TABLE `__PREFIX__user_recharge`  (
                                             INDEX `user_id`(`user_id` ASC) USING BTREE,
                                             INDEX `pay_id`(`pay_id` ASC) USING BTREE,
                                             INDEX `status`(`status` ASC) USING BTREE,
+                                            INDEX `create_time`(`create_time` ASC) USING BTREE,
                                             CONSTRAINT `__PREFIX__user_recharge_ibfk_1` FOREIGN KEY (`user_id`) REFERENCES `__PREFIX__user` (`id`) ON DELETE CASCADE ON UPDATE RESTRICT
 ) ENGINE = InnoDB AUTO_INCREMENT = 1 CHARACTER SET = utf8mb4 COLLATE = utf8mb4_general_ci ROW_FORMAT = DYNAMIC;
 

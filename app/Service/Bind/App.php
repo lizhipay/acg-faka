@@ -5,12 +5,15 @@ namespace App\Service\Bind;
 
 use App\Util\File;
 use App\Util\Http;
+use App\Util\StoreProfile;
 use App\Util\Str;
 use App\Util\Zip;
 use GuzzleHttp\Client;
 use GuzzleHttp\Cookie\CookieJar;
+use GuzzleHttp\Exception\ConnectException;
 use GuzzleHttp\Exception\GuzzleException;
 use GuzzleHttp\RequestOptions;
+use Psr\Http\Message\ResponseInterface;
 use Kernel\Annotation\Inject;
 use Kernel\Consts\Base;
 use Kernel\Exception\JSONException;
@@ -29,6 +32,50 @@ class App implements \App\Service\App
     private Client $client;
 
     /**
+     * 连接（含 TLS 握手）最多等几秒。正常握手 1 秒内完成；卡住的握手几乎不会再成功
+     * （开发站所在区网的代理会把约一半的握手拖到第 5 秒整才断开），3 秒就放弃，还来得及换条连接重试一次
+     */
+    private const CONNECT_TIMEOUT = 3;
+
+    /**
+     * 没另外指定时整个请求最多等几秒（连接 + 传输）。商店平时 1～2 秒内回应，这是兜底：再慢也不能一直占着 PHP 进程
+     */
+    private const TIMEOUT = 20;
+
+    /**
+     * 账户、版本、公告这类小请求的总超时
+     */
+    private const LIGHT = [RequestOptions::CONNECT_TIMEOUT => self::CONNECT_TIMEOUT, RequestOptions::TIMEOUT => 8];
+
+    /**
+     * 会改动商店数据的操作（购买、授权、提交插件、登录……）的总超时，给商店多一些处理时间
+     */
+    private const WRITE = [RequestOptions::CONNECT_TIMEOUT => self::CONNECT_TIMEOUT, RequestOptions::TIMEOUT => 30];
+
+    /**
+     * 发往商店的表单请求：补上默认的超时；连接或 TLS 握手就失败、请求一个字节都还没发出去时换条连接再试一次，
+     * 这种重试对任何接口都不会造成重复执行
+     * @param string $uri
+     * @param array $options
+     * @return ResponseInterface
+     * @throws GuzzleException
+     */
+    private function send(string $uri, array $options): ResponseInterface
+    {
+        $options += [RequestOptions::CONNECT_TIMEOUT => self::CONNECT_TIMEOUT, RequestOptions::TIMEOUT => self::TIMEOUT];
+        try {
+            return $this->client->post(self::APP_URL . $uri, $options);
+        } catch (ConnectException $e) {
+            $context = $e->getHandlerContext();
+            //6 解析域名失败、7 连不上、28 连接阶段超时、35 TLS 握手失败；request_size 为 0 说明请求还没发出去
+            if (!in_array((int)($context['errno'] ?? 0), [6, 7, 28, 35], true) || ($context['request_size'] ?? null) !== 0) {
+                throw $e;
+            }
+            return $this->client->post(self::APP_URL . $uri, $options);
+        }
+    }
+
+    /**
      * @param string $uri
      * @param array $data
      * @param array|null $cookies
@@ -37,6 +84,16 @@ class App implements \App\Service\App
      * @throws JSONException
      */
     private function post(string $uri, array $data = [], ?array &$cookies = null, array $options = []): mixed
+    {
+        $res = $this->postForm($uri, $data, $cookies, $options);
+        if ($res['code'] != 200) {
+            throw new JSONException($res['msg']);
+        }
+
+        return $res['data'];
+    }
+
+    private function postForm(string $uri, array $data, ?array &$cookies = null, array $options = []): array
     {
         try {
             $form = [
@@ -48,7 +105,7 @@ class App implements \App\Service\App
                     "GOLANG_ID" => $cookies['GOLANG_ID']
                 ], parse_url(self::APP_URL)['host']);
             }
-            $response = $this->client->post(self::APP_URL . $uri, $form);
+            $response = $this->send($uri, $form);
             if ($cookies !== null) {
                 $cookie = implode(";", (array)$response->getHeader("Set-Cookie"));
                 $explode = explode(";", $cookie);
@@ -58,15 +115,10 @@ class App implements \App\Service\App
                     $cookies[trim((string)$it[0])] = trim((string)$it[1]);
                 }
             }
-            $res = (array)json_decode((string)$response->getBody()->getContents(), true);
+            return (array)json_decode((string)$response->getBody()->getContents(), true);
         } catch (GuzzleException $e) {
             throw new JSONException("应用商店请求错误");
         }
-        if ($res['code'] != 200) {
-            throw new JSONException($res['msg']);
-        }
-
-        return $res['data'];
     }
 
     /**
@@ -81,7 +133,7 @@ class App implements \App\Service\App
         //没登录过商店时 config/store.php 可能不存在，这时按 appId=0 发，由商店当成未登录
         $store = config("store");
         $data['sign'] = Str::generateSignature($data, (string)($store["app_key"] ?? ""));
-        $response = $this->client->post(self::APP_URL . $uri, [
+        $response = $this->send($uri, [
             "form_params" => $data,
             "headers" => ["appId" => (int)($store['app_id'] ?? 0), "appKey" => _plugin_get_hwid()],
             "verify" => true
@@ -115,7 +167,9 @@ class App implements \App\Service\App
             "form_params" => $data,
             "verify" => true,
             "headers" => ["appId" => (int)$store['app_id'], "appKey" => _plugin_get_hwid()],
-            RequestOptions::SINK => $fileHandle
+            RequestOptions::SINK => $fileHandle,
+            RequestOptions::CONNECT_TIMEOUT => self::CONNECT_TIMEOUT,
+            RequestOptions::TIMEOUT => 120
         ]);
 
         if ($response->getStatusCode() === 200) {
@@ -139,7 +193,7 @@ class App implements \App\Service\App
             "key" => "faka",
             "domain" => \App\Util\Client::getDomain(),
             "client_ip" => \App\Util\Client::getAddress()
-        ]);
+        ], options: self::LIGHT);
     }
 
     /**
@@ -191,6 +245,8 @@ class App implements \App\Service\App
         }
         //安装完成，删除src
         unlink($src);
+        //同名目录以前装过又卸载时，OPcache 里可能还留着旧文件
+        $this->invalidateConfigFiles($pluginPath, $type);
         //判断目标目录是否有install.sqll
         $installSql = $pluginPath . "install.sql";
         if (file_exists($installSql)) {
@@ -261,6 +317,8 @@ class App implements \App\Service\App
             }
             //更新完成，删除src
             unlink($src);
+            //插件列表、设置页读取这些文件时不再强制废除 OPcache，换了文件要在这里废除，新版本号才会马上出现
+            $this->invalidateConfigFiles($pluginPath, $type);
             //判断目标目录是否有update.sql
             $updateSql = $pluginPath . "update.sql";
             if (file_exists($updateSql)) {
@@ -306,6 +364,19 @@ class App implements \App\Service\App
                 throw new JSONException("插件已更新，但重新启动失败：" . $e->getMessage() . "。请到插件列表手动启动。");
             }
         }
+    }
+
+    /**
+     * 插件、支付插件、模板的信息与配置文件（列表、设置页会读的那几个）
+     * @param string $pluginPath 以 / 结尾
+     * @param int $type
+     */
+    private function invalidateConfigFiles(string $pluginPath, int $type): void
+    {
+        $files = $type == 2
+            ? ['Config.php', 'Setting.php']
+            : ['Config/Info.php', 'Config/Submit.php', 'Config/Config.php'];
+        \App\Util\Opcache::invalidate(...array_map(static fn(string $file): string => $pluginPath . $file, $files));
     }
 
     /**
@@ -355,7 +426,7 @@ class App implements \App\Service\App
     {
         return $this->storeRequest("/store/unbind", [
             "auth_id" => $authId
-        ]);
+        ], self::WRITE);
     }
 
     /**
@@ -451,7 +522,11 @@ class App implements \App\Service\App
                 $zipPath = BASE_PATH . '/kernel/Install/Update/' . $val['version'];
 
                 //下载更新包
-                if (!Http::download($val['update_url'], $zipPath . '/update.zip')) {
+                //更新包可能放在别的下载站：连接多给一些时间，传输最多 10 分钟，不让升级请求无限期挂着
+                if (!Http::download($val['update_url'], $zipPath . '/update.zip', options: [
+                    RequestOptions::CONNECT_TIMEOUT => 10,
+                    RequestOptions::TIMEOUT => 600
+                ])) {
                     throw new JSONException("更新包下载失败");
                 }
 
@@ -502,7 +577,7 @@ class App implements \App\Service\App
      */
     public function ad(): array
     {
-        return (array)$this->post("/open/project/ad", ["key" => "faka"]);
+        return (array)$this->post("/open/project/ad", ["key" => "faka"], options: self::LIGHT);
     }
 
     /**
@@ -547,7 +622,7 @@ class App implements \App\Service\App
             "captcha" => $captcha,
             "username" => $username,
             "password" => $password
-        ], $cookie);
+        ], $cookie, self::WRITE);
     }
 
     /**
@@ -558,16 +633,54 @@ class App implements \App\Service\App
         return (array)$this->post("/auth/login", [
             "username" => $username,
             "password" => $password
-        ]);
+        ], options: self::WRITE);
+    }
+
+    public function githubTicket(string $originHost): array
+    {
+        return $this->githubRequest("/auth/github/ticket", ["purpose" => "login", "origin_host" => $originHost]);
+    }
+
+    public function githubPoll(string $publicId, string $secret): array
+    {
+        return $this->githubRequest("/auth/github/poll", ["public_id" => $publicId, "secret" => $secret]);
+    }
+
+    private function githubRequest(string $uri, array $data): array
+    {
+        try {
+            $res = $this->postForm($uri, $data, options: [
+                RequestOptions::ALLOW_REDIRECTS => false,
+                RequestOptions::CONNECT_TIMEOUT => 3,
+                RequestOptions::TIMEOUT => 6
+            ]);
+        } catch (\Throwable) {
+            throw new JSONException("应用商店请求错误");
+        }
+        return $this->githubResponse($res, $data['secret'] ?? '');
+    }
+
+    private function githubResponse(array $res, mixed ...$sensitive): array
+    {
+        if (!isset($res['code'])) {
+            throw new JSONException("应用商店暂时无法连接", self::SOCIAL_UNAVAILABLE);
+        }
+        if (!in_array($res['code'], [200, '200'], true)) {
+            $sensitive[] = $res['data']['secret'] ?? '';
+            $sensitive[] = $res['data']['key'] ?? '';
+            $msg = StoreProfile::message($res['msg'] ?? '', ...$sensitive);
+            throw new JSONException($msg !== '' ? $msg : "应用商店请求错误");
+        }
+        return is_array($res['data'] ?? null) ? $res['data'] : [];
     }
 
     /**
      * @throws GuzzleException
      * @throws JSONException
      */
-    public function plugins(array $data): array
+    public function plugins(array $data, array $options = []): array
     {
-        return $this->storeRequest("/store/plugins", $data);
+        return $this->storeRequest("/store/plugins", $data, $options);
     }
 
     /**
@@ -576,7 +689,7 @@ class App implements \App\Service\App
      */
     public function authors(): array
     {
-        return (array)$this->storeRequest("/store/authors");
+        return (array)$this->storeRequest("/store/authors", [], self::LIGHT);
     }
 
     /**
@@ -605,25 +718,50 @@ class App implements \App\Service\App
      */
     public function social(string $action, array $data = [], bool $quick = false): array
     {
-        if (!in_array($action, ['stats', 'detail', 'comments', 'replies', 'comment', 'delete', 'like', 'rate', 'pin', 'resolve', 'notices', 'noticeRead', 'authorSummary', 'storefront'], true)) {
+        if (!in_array($action, ['stats', 'detail', 'comments', 'replies', 'comment', 'delete', 'like', 'rate', 'pin', 'resolve', 'notices', 'noticeRead', 'authorSummary', 'storefront', 'upload', 'imageRemove'], true)) {
             throw new JSONException("参数错误");
         }
+        //上传截图要经过商店重新编码，给足时间
+        if ($action === 'upload') {
+            return $this->socialRequest("/store/social/upload", $data, 5, 25);
+        }
+        return $this->socialRequest("/store/social/" . $action, $data, $quick ? 3 : 5, $quick ? 6 : 15);
+    }
+
+    /**
+     * @throws JSONException
+     */
+    public function profile(string $action, array $data = []): array
+    {
+        $github = in_array($action, ['githubTicket', 'github', 'githubUnbind', 'setPassword'], true);
+        if (!$github && !in_array($action, ['info', 'nickname', 'avatar', 'avatarRemove'], true)) {
+            throw new JSONException("参数错误");
+        }
+        return $this->socialRequest("/store/profile/" . $action, $data, 5, 20, $github);
+    }
+
+    private function socialRequest(string $uri, array $data, int $connectTimeout, int $timeout, bool $github = false): array
+    {
         $store = config("store");
         $data['sign'] = Str::generateSignature($data, (string)($store["app_key"] ?? ""));
         try {
-            $response = $this->client->post(self::APP_URL . "/store/social/" . $action, [
+            $headers = ["appId" => (int)($store['app_id'] ?? 0), "appKey" => _plugin_get_hwid()];
+            $response = $this->send($uri, [
                 "form_params" => $data,
-                "headers" => ["appId" => (int)($store['app_id'] ?? 0), "appKey" => _plugin_get_hwid()],
+                "headers" => $headers,
                 "verify" => true,
-                RequestOptions::CONNECT_TIMEOUT => $quick ? 3 : 5,
-                RequestOptions::TIMEOUT => $quick ? 6 : 15
-            ]);
+                RequestOptions::CONNECT_TIMEOUT => $connectTimeout,
+                RequestOptions::TIMEOUT => $timeout
+            ] + ($github ? [RequestOptions::ALLOW_REDIRECTS => false] : []));
             $res = json_decode((string)$response->getBody()->getContents(), true);
         } catch (\Throwable) {
             $res = null;
         }
         if (!is_array($res) || !isset($res['code'])) {
             throw new JSONException("应用商店暂时无法连接", self::SOCIAL_UNAVAILABLE);
+        }
+        if ($github) {
+            return $this->githubResponse($res, $data['password'] ?? '', $store['app_key'] ?? '', $headers['appKey'], $data['sign']);
         }
         if ((int)$res['code'] !== 200) {
             $msg = is_scalar($res['msg'] ?? null) ? trim((string)$res['msg']) : '';
@@ -643,6 +781,44 @@ class App implements \App\Service\App
         return $this->storeRequest("/developer/plugins", $data);
     }
 
+    /**
+     * 开发者中心各状态的插件数：每种筛选向商店要 1 条、只取总数，几个请求同时发出
+     * @param array $filters 名称 => 筛选条件（与开发者插件列表的搜索参数相同）
+     * @return array 名称 => 数量
+     * @throws JSONException
+     */
+    public function developerCounts(array $filters): array
+    {
+        $store = config("store");
+        $headers = ["appId" => (int)($store['app_id'] ?? 0), "appKey" => _plugin_get_hwid()];
+        $promises = [];
+        foreach ($filters as $name => $filter) {
+            $data = ["page" => 1, "limit" => 1] + $filter;
+            $data['sign'] = Str::generateSignature($data, (string)($store["app_key"] ?? ""));
+            $promises[$name] = $this->client->postAsync(self::APP_URL . "/developer/plugins", [
+                "form_params" => $data,
+                "headers" => $headers,
+                "verify" => true
+            ] + self::LIGHT);
+        }
+        $counts = [];
+        foreach (\GuzzleHttp\Promise\Utils::settle($promises)->wait() as $name => $result) {
+            $res = ($result['state'] ?? '') === 'fulfilled' ? json_decode((string)$result['value']->getBody(), true) : null;
+            if (!is_array($res) || !isset($res['code'])) {
+                throw new JSONException("应用商店暂时无法连接");
+            }
+            if ((int)$res['code'] !== 200) {
+                $msg = is_scalar($res['msg'] ?? null) ? trim((string)$res['msg']) : '';
+                throw new JSONException($msg !== '' ? mb_substr($msg, 0, 200) : "应用商店请求错误");
+            }
+            if (!is_numeric($res['data']['count'] ?? null)) {
+                throw new JSONException("应用商店请求错误");
+            }
+            $counts[$name] = max(0, (int)$res['data']['count']);
+        }
+        return $counts;
+    }
+
 
     /**
      * @param array $data
@@ -652,7 +828,7 @@ class App implements \App\Service\App
      */
     public function developerCreatePlugin(array $data): array
     {
-        return $this->storeRequest("/developer/create", $data);
+        return $this->storeRequest("/developer/create", $data, self::WRITE);
     }
 
     /**
@@ -666,7 +842,7 @@ class App implements \App\Service\App
             "payType" => $payType,
             "plugin_id" => $pluginId,
             "return" => \App\Util\Client::getUrl() . "/admin/store/home"
-        ]);
+        ], self::WRITE);
     }
 
     /**
@@ -677,7 +853,7 @@ class App implements \App\Service\App
      */
     public function developerCreateKit(array $data): array
     {
-        return $this->storeRequest("/developer/createKit", $data);
+        return $this->storeRequest("/developer/createKit", $data, self::WRITE);
     }
 
 
@@ -687,7 +863,7 @@ class App implements \App\Service\App
      */
     public function developerDeletePlugin(array $data): array
     {
-        return $this->storeRequest("/developer/deletePlugin", $data);
+        return $this->storeRequest("/developer/deletePlugin", $data, self::WRITE);
     }
 
     /**
@@ -698,9 +874,12 @@ class App implements \App\Service\App
     public function upload(array $data): array
     {
         try {
+            //插件包可能有几十 MB：连接照常 3 秒，传输给足 5 分钟，但不能没有上限
             $form = [
                 "multipart" => $data,
-                "verify" => true
+                "verify" => true,
+                RequestOptions::CONNECT_TIMEOUT => self::CONNECT_TIMEOUT,
+                RequestOptions::TIMEOUT => 300
             ];
             $response = $this->client->post(self::APP_URL . "/open/project/upload", $form);
             $res = (array)json_decode((string)$response->getBody()->getContents(), true);
@@ -721,7 +900,7 @@ class App implements \App\Service\App
      */
     public function developerUpdatePlugin(array $data): array
     {
-        return $this->storeRequest("/developer/createUpdate", $data);
+        return $this->storeRequest("/developer/createUpdate", $data, self::WRITE);
     }
 
     /**
@@ -732,7 +911,7 @@ class App implements \App\Service\App
      */
     public function developerPluginPriceSet(array $data): array
     {
-        return $this->storeRequest("/developer/priceSet", $data);
+        return $this->storeRequest("/developer/priceSet", $data, self::WRITE);
     }
 
     /**
@@ -881,7 +1060,7 @@ class App implements \App\Service\App
      */
     public function bindLevel(int $authId): array
     {
-        return $this->storeRequest("/store/bindLevel", ["auth_id" => $authId]);
+        return $this->storeRequest("/store/bindLevel", ["auth_id" => $authId], self::WRITE);
     }
 
 
@@ -902,7 +1081,7 @@ class App implements \App\Service\App
      */
     public function service(): array
     {
-        return $this->storeRequest("/store/service");
+        return $this->storeRequest("/store/service", [], self::LIGHT);
     }
 
 
@@ -914,6 +1093,6 @@ class App implements \App\Service\App
      */
     public function editPassword(array $data): array
     {
-        return $this->storeRequest("/store/editPassword", $data);
+        return $this->storeRequest("/store/editPassword", $data, self::WRITE);
     }
 }

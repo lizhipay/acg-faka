@@ -15,9 +15,11 @@ class Form {
         this.isDestroyed = false;
 
         //html editor register
-        ['basePath', 'workerPath', 'modePath', 'themePath'].forEach(name => {
-            ace.config.set(name, '/assets/common/js/editor/code/lib');
-        });
+        if (window.ace && ace.config) {
+            ['basePath', 'workerPath', 'modePath', 'themePath'].forEach(name => {
+                ace.config.set(name, '/assets/common/js/editor/code/lib');
+            });
+        }
 
         opt.tab.forEach((item, index) => {
             if (item.hide === true) {
@@ -106,6 +108,12 @@ class Form {
                 content: d
             });
         });
+
+        //富文本编辑器不进公共包：表单里有这种字段时，弹窗打开的同时就开始下载
+        if (typeof window.wangEditor !== 'function' && opt.tab.some(item => item.form.some(form => form.type === 'editor'))) {
+            util.loadScript(Form.WANG_EDITOR).catch(() => {
+            });
+        }
     }
 
     setIndex(index) {
@@ -212,6 +220,7 @@ class Form {
                 break;
             }
         }
+        util.releaseWidget(control);
     }
 
     disposeRecord(record, seen) {
@@ -1345,6 +1354,33 @@ class Form {
     }
 
     editorRegister(form) {
+        if (typeof window.wangEditor === 'function') {
+            this.wangEditorRegister(form);
+            return;
+        }
+        //编辑器脚本还在路上：先占住编辑器的高度，到了再建，弹窗不会跳动
+        const _this = this;
+        const holder = $(`.${this.unique} .component-${form.name} .editor-container`);
+        holder.addClass('component-editor-pending').css('min-height', (Number(form.height) > 0 ? Number(form.height) : 480) + 42);
+        const failed = () => {
+            holder.removeClass('component-editor-pending').css('min-height', '').addClass('component-editor-error').text(i18n('编辑器加载失败，请刷新页面后再试。'));
+        };
+        util.loadScript(Form.WANG_EDITOR).then(() => {
+            if (_this.isDestroyed || !holder.closest('body').length) {
+                return;
+            }
+            if (typeof window.wangEditor !== 'function') {
+                failed();
+                return;
+            }
+            holder.removeClass('component-editor-pending').css('min-height', '');
+            _this.wangEditorRegister(form, true);
+        }, () => {
+            _this.isDestroyed || failed();
+        });
+    }
+
+    wangEditorRegister(form, deferred = false) {
         let _this = this, wangEditor = window.wangEditor;
         const editor = new wangEditor(`.${_this.unique} .component-${form.name} .editor-container`);
 
@@ -1442,7 +1478,7 @@ class Form {
         cache.set(_this.unique + form.name, editor);
         this.registerDisposable(editor);
 
-        layui.form.render();
+        deferred || layui.form.render();
     }
 
     editorv2Html(form) {
@@ -1482,7 +1518,8 @@ class Form {
     htmlRegister(form) {
         let _this = this;
         if (['html', 'javascript', 'css'].includes(form.language ?? "html")) {
-            util.loadScripts(`/assets/common/js/editor/code/lib/beautify/${form.language ?? "html"}.js`);
+            util.loadScript(`/assets/common/js/editor/code/lib/beautify/${form.language ?? "html"}.js`).catch(() => {
+            });
         }
         const editor = ace.edit(`${this.unique}-${form.name}-editor`, {
             theme: "ace/theme/chrome",
@@ -2160,3 +2197,5 @@ class Form {
         }
     }
 }
+
+Form.WANG_EDITOR = '/assets/common/js/editor/editor.js';

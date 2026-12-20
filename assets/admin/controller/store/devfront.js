@@ -412,9 +412,28 @@
             });
             return counts;
         };
-        //同一个列表接口、不带筛选，一页 200 条取完再在本机计数（最多 10 页）；拿不到时数字留空，页面照常
+        //各状态的数量直接向商店要总数（developerCounts：每种筛选只取 1 条，几个请求在服务端同时发出）；
+        //这个接口不可用时退回旧办法：不带筛选一页 200 条取完再在本机计数（最多 10 页）。都拿不到时数字留空，页面照常
+        const COUNT_KEYS = ['all', 'live', 'draft', 'review', 'rejected', 'update-review', 'update-rejected'];
         const loadCounts = () => {
             const seq = ++page.countsSeq;
+            request('/admin/api/app/developerCounts', {}).then(data => {
+                if (!page.alive || seq !== page.countsSeq) return;
+                if (!COUNT_KEYS.every(key => Number.isFinite(Number(data && data[key])))) {
+                    countByPaging(seq);
+                    return;
+                }
+                const counts = {};
+                COUNT_KEYS.forEach(key => {
+                    counts[key] = count(data[key]);
+                });
+                page.counts = counts;
+                paintCounts();
+            }, () => {
+                if (page.alive && seq === page.countsSeq) countByPaging(seq);
+            });
+        };
+        const countByPaging = seq => {
             const rows = [];
             const fetchPage = pageNumber => request('/admin/api/app/developerPlugins', {page: pageNumber, limit: COUNT_LIMIT}).then(data => {
                 if (!page.alive || seq !== page.countsSeq) return null;

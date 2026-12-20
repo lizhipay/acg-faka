@@ -288,6 +288,73 @@
             text-align: right;
         }
 
+        html[data-admin-layout="desktop"][data-theme] .admin-store-auth-alt {
+            display: grid;
+            min-width: 0;
+            gap: 14px;
+            margin-top: 18px;
+        }
+
+        html[data-admin-layout="desktop"][data-theme] .admin-store-auth-or {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            color: var(--md-on-surface-med);
+            font-size: 12px;
+            line-height: 1;
+        }
+
+        html[data-admin-layout="desktop"][data-theme] .admin-store-auth-or::before,
+        html[data-admin-layout="desktop"][data-theme] .admin-store-auth-or::after {
+            content: "";
+            flex: 1 1 0;
+            height: 1px;
+            background: currentColor;
+            opacity: .22;
+        }
+
+        html[data-admin-layout="desktop"][data-theme] .admin-store-auth-github {
+            display: inline-flex;
+            width: 100%;
+            min-height: 50px;
+            align-items: center;
+            justify-content: center;
+            gap: 10px;
+            border: 1px solid var(--md-outline);
+            border-radius: 14px;
+            padding: 0 18px;
+            background: var(--md-surface);
+            color: var(--md-on-surface);
+            font-size: 14px;
+            font-weight: 650;
+            line-height: 1.2;
+            box-shadow: none;
+            cursor: pointer;
+            transition: background-color .12s ease, border-color .12s ease;
+        }
+
+        html[data-admin-layout="desktop"][data-theme] .admin-store-auth-github:hover {
+            border-color: var(--md-on-surface-med);
+            background: color-mix(in srgb, var(--md-on-surface) 4%, var(--md-surface));
+        }
+
+        html[data-admin-layout="desktop"][data-theme] .admin-store-auth-github:focus-visible {
+            outline: 3px solid color-mix(in srgb, var(--md-primary) 28%, transparent);
+            outline-offset: 2px;
+        }
+
+        html[data-admin-layout="desktop"][data-theme] .admin-store-auth-github:disabled {
+            opacity: .55;
+            cursor: default;
+        }
+
+        html[data-admin-layout="desktop"][data-theme] .admin-store-auth-github__mark {
+            display: block;
+            flex: none;
+            width: 20px;
+            height: 20px;
+        }
+
         html[data-admin-layout="desktop"][data-theme] .store-toolbar {
             min-height: 0;
             padding: 18px 24px !important;
@@ -411,6 +478,25 @@
             line-height: 1;
             opacity: .72;
         }
+    }
+
+    /* 列表「开发商」：第三方作者的显示名称，上传过头像的带小头像（头像样式在 people.js） */
+    .a-badge.store-author {
+        max-width: 16em;
+        min-width: 0;
+    }
+
+    .a-badge.store-author.has-face {
+        gap: 7px;
+        padding-left: 5px;
+    }
+
+    .store-author__name {
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        unicode-bidi: isolate;
     }
 
     /* 购买窗口、手机版应用详情里的简介：完整显示并保留换行（主人 12-16 定：决定买不买时不能截断，也不能收进「展开」） */
@@ -677,6 +763,68 @@
             text-align: right;
         }
 
+        html[data-admin-layout="mobile"][data-admin-mobile-recipe="admin-store-home"] .admin-store-auth-alt {
+            display: grid;
+            min-width: 0;
+            gap: 14px;
+        }
+
+        html[data-admin-layout="mobile"][data-admin-mobile-recipe="admin-store-home"] .admin-store-auth-or {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            color: var(--admin-mobile-muted);
+            font-size: 12px;
+            line-height: 1;
+        }
+
+        html[data-admin-layout="mobile"][data-admin-mobile-recipe="admin-store-home"] .admin-store-auth-or::before,
+        html[data-admin-layout="mobile"][data-admin-mobile-recipe="admin-store-home"] .admin-store-auth-or::after {
+            content: "";
+            flex: 1 1 0;
+            height: 1px;
+            background: currentColor;
+            opacity: .22;
+        }
+
+        html[data-admin-layout="mobile"][data-admin-mobile-recipe="admin-store-home"] .admin-store-auth-github__mark {
+            display: block;
+            flex: none;
+            width: 20px;
+            height: 20px;
+        }
+
+        html[data-admin-layout="mobile"][data-admin-mobile-recipe="admin-store-home"] .admin-store-auth-github {
+            display: inline-flex;
+            width: 100%;
+            min-height: 52px;
+            align-items: center;
+            justify-content: center;
+            gap: 10px;
+            border: 1px solid var(--admin-mobile-line);
+            border-radius: 16px;
+            padding: 0 16px;
+            background: var(--admin-mobile-surface);
+            color: var(--admin-mobile-text);
+            font-size: 15px;
+            font-weight: 650;
+            line-height: 1.2;
+            touch-action: manipulation;
+        }
+
+        html[data-admin-layout="mobile"][data-admin-mobile-recipe="admin-store-home"] .admin-store-auth-github:active {
+            background: var(--admin-mobile-surface-2);
+        }
+
+        html[data-admin-layout="mobile"][data-admin-mobile-recipe="admin-store-home"] .admin-store-auth-github:focus-visible {
+            outline: 3px solid color-mix(in srgb, var(--admin-mobile-primary) 34%, transparent);
+            outline-offset: 2px;
+        }
+
+        html[data-admin-layout="mobile"][data-admin-mobile-recipe="admin-store-home"] .admin-store-auth-github:disabled {
+            opacity: .55;
+        }
+
         html[data-admin-layout="mobile"][data-admin-mobile-recipe="admin-store-home"] .admin-store-auth-gate .admin-mobile-empty {
             min-height: min(420px, calc(100dvh - 260px));
             border-radius: 22px;
@@ -738,8 +886,11 @@
 </div>
 <!--end::Content-->
 
-#{ready("/assets/admin/controller/store/social.js?rev=social-12")}
-#{ready("/assets/admin/controller/store/storefront.js?rev=social-16")}
-#{ready("/assets/admin/controller/store/purchase.js?rev=social-16")}
-#{ready("/assets/admin/controller/store/home.js?rev=social-14")}
+#{ready("/assets/admin/controller/store/people.js?rev=people-2")}
+#{ready("/assets/admin/controller/store/emoji.js?rev=media-1")}
+#{ready("/assets/admin/controller/store/media.js?rev=media-2")}
+#{ready("/assets/admin/controller/store/social.js?rev=social-16")}
+#{ready("/assets/admin/controller/store/storefront.js?rev=social-17")}
+#{ready("/assets/admin/controller/store/purchase.js?rev=social-17")}
+#{ready("/assets/admin/controller/store/home.js?rev=social-16")}
 #{include file="../Footer.html"}

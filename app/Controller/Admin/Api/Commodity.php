@@ -9,15 +9,15 @@ use App\Entity\Query\Get;
 use App\Entity\Query\Save;
 use App\Interceptor\ManageSession;
 use App\Model\ManageLog;
+use App\Util\Detail\CommodityDetail;
+use App\Util\Detail\CommodityRow;
+use App\Util\Detail\Shape;
 use App\Util\LangRecycle;
 use App\Service\Query;
-use App\Util\Client;
-use App\Util\Date;
 use App\Util\Ini;
 use App\Util\Str;
 use Illuminate\Database\Capsule\Manager as DB;
 use Illuminate\Database\Eloquent\Builder;
-use Illuminate\Database\Eloquent\Relations\Relation;
 use Kernel\Annotation\Inject;
 use Kernel\Annotation\Interceptor;
 use Kernel\Context\Interface\Request;
@@ -324,77 +324,42 @@ class Commodity extends Manage
                 }
             }
 
-            return $builder->with(['shared', 'category', 'owner' => function (Relation $relation) {
-                $relation->with(['business' => function (Relation $relation) {
-                    $relation->select(['id', 'user_id', 'subdomain', 'topdomain']);
-                }])->select(["id", "username", "avatar"]);
-            }])->withCount([
-                'card as card_count' => function (Builder $builder) {
-                    $builder->where("status", 0);
-                },
-                'card as card_success_count' => function (Builder $builder) {
-                    $builder->where("status", 1);
-                },
-                //商品销售额（扣除支付通道手续费 pay_cost，不含商品成本 rent）。issue #903；以下四项均不含已退款订单（#1145）
-                'order as order_all_amount' => function (Builder $relation) {
-                    $relation->where("status", 1)->unrefunded()->select(\App\Model\Order::query()->raw("COALESCE(sum(amount - COALESCE(pay_cost, 0)),0) as order_all_amount"));
-                },
-                //过去7天内盈利
-                'order as order_week_amount' => function (Builder $relation) {
-                    $relation->whereBetween('create_time', [Date::weekDay(1, Date::TYPE_START), Date::weekDay(7, Date::TYPE_END)])->where("status", 1)->unrefunded()->select(\App\Model\Order::query()->raw("COALESCE(sum(amount - COALESCE(pay_cost, 0)),0) as order_week_amount"));
-                },
-                //昨日盈利
-                'order as order_yesterday_amount' => function (Builder $relation) {
-                    $relation->whereBetween('create_time', [Date::calcDay(-1), Date::calcDay(-1, Date::TYPE_END)])->where("status", 1)->unrefunded()->select(\App\Model\Order::query()->raw("COALESCE(sum(amount - COALESCE(pay_cost, 0)),0) as order_yesterday_amount"));
-                },
-                //今日盈利
-                'order as order_today_amount' => function (Builder $relation) {
-                    $relation->whereBetween('create_time', [Date::calcDay(), Date::calcDay(0, Date::TYPE_END)])->where("status", 1)->unrefunded()->select(\App\Model\Order::query()->raw("COALESCE(sum(amount - COALESCE(pay_cost, 0)),0) as order_today_amount"));
-                }
-            ]);
+            //关联、统计列与下面的展示字段和商品详情抽屉共用一份定义（CommodityRow）
+            return CommodityRow::load($builder);
         });
 
-        $clientUrl = Client::getUrl();
-        //无限极分类完整路径：一次性加载分类扁平映射，循环内复用避免 N+1
-        $categoryFlatMap = $data['list'] ? \App\Model\Category::flatMap() : [];
-        $skuOutages = $this->skuOutages($data['list']);
-        foreach ($data['list'] as &$val) {
-            $url = $clientUrl;
-            if ($val['owner'] && $val['owner']['business']) {
-                if ($val['owner']['business']['subdomain']) {
-                    $url = "https://" . $val['owner']['business']['subdomain'];
-                }
-                if ($val['owner']['business']['topdomain']) {
-                    $url = "https://" . $val['owner']['business']['topdomain'];
-                }
-            }
-            $val['share_url'] = $url . "/item/{$val['id']}";
-            //顶级分类 -> 子分类 -> 商品所属分类
-            $val['category_path'] = \App\Model\Category::resolvePath((int)($val['category_id'] ?? 0), $categoryFlatMap);
-            $outage = $skuOutages[(int)$val['id']] ?? null;
-            $val['sku_combo_count'] = $outage['combos'] ?? 0;
-            $val['sku_out_count'] = $outage['out'] ?? 0;
-            $val['sku_out'] = $outage['sample'] ?? [];
-        }
-
+        $data['list'] = CommodityRow::decorate($data['list']);
 
         return $this->json(data: $data);
     }
 
     /**
-     * Race / SKU combinations at zero stock for the listed page (issue #985).
-     * The badge is auxiliary, so a failure here must not break the list.
-     * @param array $rows
-     * @return array<int, array{combos: int, out: int, sample: array}>
+     * 商品详情抽屉：列表行的全部字段，加上库存、销售、近 14 天走势，以及最新订单、优惠券、工单。
+     * @return array
+     * @throws JSONException
      */
-    private function skuOutages(array $rows): array
+    public function detail(): array
     {
-        try {
-            return \App\Util\SkuStock::outages($rows);
-        } catch (\Throwable $e) {
-            \Kernel\Util\Log::inst()->error("[商品规格缺货] " . $e->getFile() . ":" . $e->getLine() . " " . $e->getMessage());
-            return [];
-        }
+        $id = Shape::recordId($_POST['id'] ?? null, '商品不存在');
+        return $this->json(data: CommodityDetail::detail($id, $this->isOwner()));
+    }
+
+    /**
+     * 商品详情抽屉里某类记录翻页：orders / coupons / tickets
+     * @return array
+     * @throws JSONException
+     */
+    public function detailList(): array
+    {
+        $id = Shape::recordId($_POST['id'] ?? null, '商品不存在');
+        [$page, $limit] = Shape::pagination($_POST['page'] ?? null, $_POST['limit'] ?? null);
+        $type = is_string($_POST['type'] ?? null) ? $_POST['type'] : '';
+        return $this->json(data: CommodityDetail::page($id, $type, $page, $limit));
+    }
+
+    private function isOwner(): bool
+    {
+        return (int)($this->getManage()?->type ?? -1) === 0;
     }
 
 

@@ -15,7 +15,7 @@
     }
 
     const STYLE_ID = 'store-front-style';
-    const STYLE_REV = 'storefront-5';
+    const STYLE_REV = 'storefront-6';
     const VIEW_KEY = 'acg_store_view';
     const SHELF_MAX = 8;
     const SHELF_MIN = 3;
@@ -424,7 +424,12 @@
             const user = row.user || {};
             const by = h('div', {class: 'sf-card__by'});
             if (Number(user.official) === 1) by.append(h('span', {class: 'sf-tag sf-tag--official', text: i18n('官方')}));
-            else if (user.username) by.append(h('span', {class: 'sf-card__author', text: user.username}));
+            else if (user.username) {
+                //第三方作者：名字是商店给的显示名称（昵称或随机字母代号），上传过头像才放小头像
+                const people = window.StorePeople;
+                const face = people && typeof people.authorAvatar === 'function' ? people.authorAvatar(user, 18, 'sf-card__face') : null;
+                by.append(h('span', {class: 'sf-card__author'}, face, h('span', {class: 'sf-card__author-name', text: String(user.username)})));
+            }
             const type = TYPE_LABELS[Number(row.type)];
             if (type) by.append(h('span', {class: 'sf-card__type', text: i18n(type)}));
             return by;
@@ -886,7 +891,8 @@
             renderShelves();
             if (page.data) renderHero();
             if (opts.social && typeof opts.social.ensure === 'function') {
-                opts.social.ensure(page.picks.map(row => row.id)).then(() => {
+                //橱窗各排自带统计（prime 会记下），等它到了再只补还缺的，免得同一批编号向商店要两次
+                Promise.resolve(page.loading).catch(() => {}).then(() => opts.social.ensure(page.picks.map(row => row.id))).then(() => {
                     if (page.alive) refreshMetas();
                 });
             }
@@ -1243,7 +1249,8 @@ html[data-admin-layout="mobile"] .sf-view{display:none}
 .sf-card__name{margin:0;min-width:0}
 .sf-card__open{font:750 15px/1.35 var(--md-font,inherit)}
 .sf-card__by{display:flex;align-items:center;gap:6px;min-width:0;font-size:12px;color:var(--sf-muted)}
-.sf-card__author{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sf-card__author{display:inline-flex;align-items:center;gap:6px;min-width:0}
+.sf-card__author-name{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;unicode-bidi:isolate}
 .sf-card__type{white-space:nowrap}
 .sf-card__type:not(:first-child)::before{content:"·";margin-right:6px;color:var(--sf-faint)}
 .sf-card__desc{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;min-height:calc(2em * 1.6);margin:0;

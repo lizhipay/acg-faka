@@ -230,6 +230,39 @@
         });
     }
 
+    //列表里不带配置表单和完整配置（插件一多整份列表就上百 KB），点「配置」时再取这一个插件的
+    let configLoading = false;
+    const openConfig = row => {
+        const title = util.icon("fa-duotone fa-regular fa-gear") + escapeHtml(pluginDisplayText(row.NAME) || row.id);
+        if (Object.prototype.hasOwnProperty.call(row, 'PLUGIN_SUBMIT')) {
+            modal(title, row);
+            return;
+        }
+        if (configLoading) return;
+        configLoading = true;
+        util.post({
+            url: '/admin/api/plugin/getPluginConfig',
+            data: {id: row.id},
+            done: res => {
+                configLoading = false;
+                if (!controllerActive) return;
+                //表单脚本拿到的 assign 仍是整行（id、NAME、VERSION、PLUGIN_SUBMIT、PLUGIN_CONFIG……），和以前一样
+                modal(title, Object.assign({}, row, {
+                    PLUGIN_SUBMIT: res?.data?.PLUGIN_SUBMIT ?? [],
+                    PLUGIN_CONFIG: res?.data?.PLUGIN_CONFIG ?? {}
+                }));
+            },
+            error: res => {
+                configLoading = false;
+                if (controllerActive) message.error(res?.msg);
+            },
+            fail: xhr => {
+                configLoading = false;
+                if (controllerActive) message.error(util.httpFailure(xhr).msg);
+            }
+        });
+    };
+
     table = new Table("/admin/api/plugin/getPlugins", "#plugin-table");
     table.setColumns([
         {checkbox: true},
@@ -291,10 +324,8 @@
                     icon: 'fa-duotone fa-regular fa-gear',
                     class: 'text-primary',
                     title: '配置',
-                    show: item => item.hasOwnProperty('PLUGIN_SUBMIT') && item.PLUGIN_SUBMIT.length > 0,
-                    click: (event, value, row, index) => {
-                        modal(util.icon("fa-duotone fa-regular fa-gear") + escapeHtml(pluginDisplayText(row.NAME) || row.id), row);
-                    }
+                    show: item => item.HAS_SUBMIT === true || (item.hasOwnProperty('PLUGIN_SUBMIT') && item.PLUGIN_SUBMIT.length > 0),
+                    click: (event, value, row, index) => openConfig(row)
                 },
                 {
                     icon: 'fa-duotone fa-regular fa-bug',

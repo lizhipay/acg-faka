@@ -35,7 +35,7 @@
 
 
     table.setSearch([
-        {title: "搜索会员", name: "equal-owner", type: "remoteSelect" , dict: "user,id,username"},
+        {title: "搜索会员", name: "equal-owner", type: "remoteSelect" , dict: "user,id,username", default: util.urlParam('user', /^\d{1,12}$/), defaultLabel: util.urlParam('uname', /^[^<>"'&]{1,64}$/)},
         {
             title: "支出/收入", name: "equal-type", type: "select", dict: [
                 {id: 0, name: "支出"},

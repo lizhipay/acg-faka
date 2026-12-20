@@ -135,6 +135,10 @@ class Table {
         this.mobileDictCache = new Map();
         this.mobileDictRequests = new Set();
 
+        //首次加载的骨架行（只在第一批数据回来前出现）
+        this.skeleton = null;
+        this.rowsMeasured = false;
+
         // 详情显示
         this.detail = null;
         this.isShowDetail = false;
@@ -1542,13 +1546,15 @@ class Table {
                         if (result != undefined) {
                             return result;
                         }
+                        //本地字典里没有这个值，不会再有结果
+                        if (typeof column.dict == "object" || _Dict.data?.hasOwnProperty(column.dict)) {
+                            return '-';
+                        }
                         const uuid = util.generateRandStr(10);
                         _Dict.advanced(column.dict, res => {
-                            res.forEach(v => {
-                                if (v.id == val) {
-                                    renderTableDictionaryValue($(`.${uuid}`).parent("td"), v.name);
-                                }
-                            });
+                            //字典里找不到也要收起转圈，不然这一格会一直转下去
+                            const hit = res.find(v => v.id == val);
+                            renderTableDictionaryValue($(`.${uuid}`).parent("td"), hit ? hit.name : '-');
                         });
                         return util.icon("fa-duotone fa-regular fa-spinner icon-spin " + uuid);
                     }
@@ -1651,6 +1657,7 @@ class Table {
                 return this.queryParams;
             },
             responseHandler: (response, xhr) => {
+                this.#endSkeleton();
                 this.search?.resetButton();
                 this.response = response;
                 if (response?.data?.list) {
@@ -1781,6 +1788,8 @@ class Table {
                     this.hasEmittedReady = true;
                     this.#emitLifecycle('ready', 'render');
                 }
+                this.#paintSkeleton();
+                this.#rememberRows();
             },
             rowAttributes: function (row, index) {
                 return {
@@ -1800,6 +1809,7 @@ class Table {
                 this.#setLoadState('success', null, 'load-success');
             },
             onLoadError: (status, request) => {
+                this.#endSkeleton();
                 this.#setLoadState('error', {
                     status: Number(status) || request?.status || 0,
                     message: request?.statusText || i18n('数据加载失败')
@@ -1879,6 +1889,104 @@ class Table {
             return;
         }
         this.$table.bootstrapTable('refresh', Object.assign({silent: true}, options));
+    }
+
+    #rowsMemoryKey() {
+        const container = this.options.container;
+        const id = typeof container === 'string' ? container : (this.$table.attr('id') ? '#' + this.$table.attr('id') : '');
+        return id ? `${window.location.pathname} ${id}` : null;
+    }
+
+    //各表上次的行数与平均行高，整个会话共用一条 sessionStorage，只留最近 40 张表
+    #rowsMemory(key, value = undefined) {
+        try {
+            const store = JSON.parse(window.sessionStorage.getItem('acg-table-rows') || '{}') || {};
+            if (value === undefined) {
+                const memo = store[key];
+                return memo && memo.rows > 0 && memo.height > 0 ? memo : null;
+            }
+            delete store[key];
+            store[key] = value;
+            const keys = Object.keys(store);
+            keys.slice(0, Math.max(0, keys.length - 40)).forEach(old => delete store[old]);
+            window.sessionStorage.setItem('acg-table-rows', JSON.stringify(store));
+        } catch (error) {
+            // private mode / quota: the skeleton just falls back to the default row height
+        }
+        return null;
+    }
+
+    #readRowsMemory() {
+        const key = this.#rowsMemoryKey();
+        return key ? this.#rowsMemory(key) : null;
+    }
+
+    /**
+     * 第一批数据回来之前，用与表头同列数的骨架行占住位置，代替先闪一下的「暂无数据」。
+     * 行数与行高沿用这张表上次的实际结果，数据进来时页面不跳。
+     */
+    #paintSkeleton() {
+        if (!this.skeleton || this.isDestroyed) {
+            return;
+        }
+        const $body = this.$table.children('tbody');
+        const $empty = $body.children('tr.no-records-found');
+        if (!$body.length || $body.children('tr[data-index], tr.component-table-skeleton').length) {
+            return;
+        }
+        const $heads = this.$table.children('thead').children('tr').last().children('th');
+        const columns = parseInt($empty.children('td').attr('colspan'), 10) || $heads.length || 1;
+        const memo = this.#readRowsMemory();
+        const rows = Math.max(1, Math.min(memo?.rows || this.options.pageSize || 10, 12));
+        const height = Math.round(Math.min(Math.max(memo?.height || 48, 36), 160));
+        let html = '';
+        for (let r = 0; r < rows; r++) {
+            html += `<tr class="component-table-skeleton" aria-hidden="true" style="height:${height}px">`;
+            for (let c = 0; c < columns; c++) {
+                html += $heads.eq(c).hasClass('bs-checkbox')
+                    ? '<td><span class="component-table-skeleton__bar component-table-skeleton__bar--box"></span></td>'
+                    : `<td><span class="component-table-skeleton__bar" style="width:${38 + ((r * 5 + c * 11) % 6) * 9}%"></span></td>`;
+            }
+            html += '</tr>';
+        }
+        this.skeleton.saved = $body.children().detach();
+        $body.html(html);
+        this.$table.attr('aria-busy', 'true').closest('.bootstrap-table').addClass('is-skeleton');
+    }
+
+    #endSkeleton() {
+        if (!this.skeleton) {
+            return;
+        }
+        const skeleton = this.skeleton;
+        this.skeleton = null;
+        this.$table.removeAttr('aria-busy').closest('.bootstrap-table').removeClass('is-skeleton');
+        const $body = this.$table.children('tbody');
+        const $rows = $body.children('tr.component-table-skeleton');
+        if ($rows.length) {
+            $rows.remove();
+            skeleton.saved?.length && $body.append(skeleton.saved);
+        }
+    }
+
+    #rememberRows() {
+        if (this.rowsMeasured || this.skeleton || this.isDestroyed) {
+            return;
+        }
+        const key = this.#rowsMemoryKey();
+        const body = this.$table.children('tbody').get(0);
+        if (!key || !body || !body.querySelector(':scope > tr[data-index]')) {
+            return;
+        }
+        this.rowsMeasured = true;
+        window.requestAnimationFrame(() => {
+            const rows = body.querySelectorAll(':scope > tr[data-index]').length;
+            const total = body.getBoundingClientRect().height;
+            if (!rows || !total || !body.isConnected) {
+                return;
+            }
+            this.#rowsMemory(key, {rows: rows, height: Math.round(total / rows)});
+        });
     }
 
     #loadTableSuccess() {
@@ -1988,9 +2096,38 @@ class Table {
         //表单构造参数
         this.#createOptions();
         this.#createRequest();
+        if (typeof this.queryUrl === 'string' && !this.cardView) {
+            this.skeleton = {saved: null};
+        }
         this.$table.bootstrapTable(this.options);
         this.#registerGlobalEvent();
+        this.#watchStickyActions();
         return this;
+    }
+
+    //操作列（.action-col）是 sticky 的：表格比容器宽时给滚动容器标上 is-overflowing / is-scrolled-end，
+    //样式表（md-components.css）据此给操作列垫底色和左侧阴影，否则左右滑动时按钮会叠在别的列上
+    #watchStickyActions() {
+        const scroller = this.$table.get(0)?.closest('.fixed-table-body');
+        if (!scroller) {
+            return;
+        }
+        const sync = () => {
+            const overflow = scroller.scrollWidth - scroller.clientWidth > 1;
+            scroller.classList.toggle('is-overflowing', overflow);
+            scroller.classList.toggle('is-scrolled-end', !overflow || Math.ceil(Math.abs(scroller.scrollLeft) + scroller.clientWidth) >= scroller.scrollWidth - 1);
+        };
+        scroller.addEventListener('scroll', sync, {passive: true});
+        const observer = typeof ResizeObserver === 'function' ? new ResizeObserver(sync) : null;
+        if (observer) {
+            observer.observe(scroller);
+            observer.observe(this.$table.get(0));
+        }
+        sync();
+        this.stickyWatch = () => {
+            scroller.removeEventListener('scroll', sync);
+            observer?.disconnect();
+        };
     }
 
     destroy() {
@@ -2004,6 +2141,9 @@ class Table {
             this.#emitLifecycle('destroy', 'destroy');
         }
         this.isDestroyed = true;
+        this.skeleton = null;
+        this.stickyWatch?.();
+        this.stickyWatch = null;
         $(document).off(this.eventNamespace).off(this.floatEventNamespace);
         this.$deleteSelector?.off(this.eventNamespace);
         this.$table.off(this.eventNamespace).off(this.floatEventNamespace);

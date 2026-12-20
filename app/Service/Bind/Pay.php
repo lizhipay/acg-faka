@@ -299,7 +299,8 @@ class Pay implements \App\Service\Pay
             $submitJsPath = $this->pluginFile($configDirectory, 'Submit.js');
             $configPath = $this->pluginFile($configDirectory, 'Config.php');
 
-            Opcache::invalidate(...array_values(array_filter([$infoPath, $submitPath, $configPath])));
+            //读取用：文件比缓存新才废除（写设定时另外强制废除），列表页不必每次把每个支付插件重新编译一遍
+            Opcache::refresh(...array_values(array_filter([$infoPath, $submitPath, $configPath])));
 
             //解析信息
             $info = require($infoPath);

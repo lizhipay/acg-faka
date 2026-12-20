@@ -1,4 +1,20 @@
 const util = new class Util {
+    constructor() {
+        //按需载入的脚本沿用页面资源的版本参数（?v=…，调试模式另带 &debug=…），升级后不会拿到浏览器里的旧文件
+        this.assetQuery = '';
+        this.scriptLoads = new Map();
+        const current = document.currentScript && document.currentScript.src;
+        if (current) {
+            try {
+                const params = new URL(current, location.href).searchParams;
+                const query = new URLSearchParams();
+                ['v', 'debug'].forEach(key => params.has(key) && query.set(key, params.get(key)));
+                this.assetQuery = query.toString();
+            } catch (e) {
+            }
+        }
+    }
+
     icon(icon) {
         if (this.isImagePath(icon)) {
             return `<img class="image-icon" src="${icon}"  alt="icon"/>`
@@ -91,6 +107,21 @@ const util = new class Util {
 
     getCookie(name) {
         return document.cookie.match(`[;\s+]?${name}=([^;]*)`)?.pop();
+    }
+
+    /**
+     * 读网址参数并按格式校验（解码后不符合就当没有），给后台列表页「从详情抽屉跳过来时预先填好筛选」用
+     * @param {string} name
+     * @param {RegExp} pattern
+     * @returns {string}
+     */
+    urlParam(name, pattern) {
+        try {
+            const value = new URL(window.location.href).searchParams.get(name);
+            return value !== null && pattern.test(value) ? value : '';
+        } catch (e) {
+            return '';
+        }
     }
 
     getParam(variable) {
@@ -675,6 +706,8 @@ const util = new class Util {
         util.debug("GET(↑):" + url, "#ff4f33");
         $.get({
             url: url,
+            //请求失败也要撤掉遮罩，否则整页一直点不动
+            error: () => Loading.hide(),
             success: res => {
                 util.debug("GET(↓):" + url, "#0bbf4a", res);
                 Loading.hide();
@@ -1123,6 +1156,70 @@ const util = new class Util {
             }
             $temp.remove();
         }
+    }
+
+    /**
+     * 表单、搜索栏销毁时释放 layui 日期控件和 xm-select 下拉：这两个库把建过的每个实例（连同它的 DOM）
+     * 记在模块里，不释放就一直留到整页刷新；xm-select 的每次点击、滚动还要把它们全部走一遍。别的控件传进来什么也不做。
+     * @param {*} control
+     */
+    releaseWidget(control) {
+        if (!control || typeof control !== 'object') {
+            return;
+        }
+        try {
+            //laydate.render() 回传 {hint, reload, config}；elem 命中多个输入框时每个各是一个实例，按输入框上的 layui-laydate-id 逐个解绑
+            const laydate = window.layui && layui.laydate;
+            if (control.config && typeof control.reload === 'function' && typeof control.hint === 'function'
+                && laydate && typeof laydate.unbind === 'function') {
+                const elem = control.config.elem;
+                const nodes = typeof elem === 'string' ? Array.from(document.querySelectorAll(elem))
+                    : (elem && elem.nodeType ? [elem] : Array.from({length: Number(elem && elem.length) || 0}, (_, i) => elem[i]));
+                const ids = nodes.map(node => node && node.getAttribute && node.getAttribute('layui-laydate-id')).filter(Boolean);
+                if (!ids.length && control.config.id !== undefined) {
+                    ids.push(control.config.id);
+                }
+                ids.forEach(id => laydate.unbind(id));
+            }
+            if (control.options && typeof control.options.el === 'string' && typeof control.getValue === 'function'
+                && window.xmSelect && typeof xmSelect.remove === 'function') {
+                xmSelect.remove(control.options.el);
+            }
+        } catch (e) {
+        }
+    }
+
+    /**
+     * 按需载入一个脚本，返回 Promise。同一地址只载一次（同时发起的调用共用一次请求，失败后可以重试）；
+     * 站内地址补上与页面资源相同的版本参数，严格 CSP 下带上页面的 nonce。
+     * @param {string} url
+     * @returns {Promise<string>}
+     */
+    loadScript(url) {
+        let src = String(url || '');
+        if (this.assetQuery && /^\/(?!\/)/.test(src) && !/[?&]v=/.test(src)) {
+            src += (src.includes('?') ? '&' : '?') + this.assetQuery;
+        }
+        const loading = this.scriptLoads.get(src);
+        if (loading) {
+            return loading;
+        }
+        const promise = new Promise((resolve, reject) => {
+            const script = document.createElement('script');
+            if (typeof __cspNonce === 'string' && __cspNonce) {
+                script.nonce = __cspNonce;
+            }
+            script.src = src;
+            script.onload = () => resolve(src);
+            script.onerror = () => {
+                this.scriptLoads.delete(src);
+                script.remove();
+                reject(new Error('Script load error: ' + src));
+            };
+            (document.head || document.documentElement).appendChild(script);
+        });
+        this.scriptLoads.set(src, promise);
+        return promise;
     }
 
     /**

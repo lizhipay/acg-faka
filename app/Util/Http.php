@@ -27,9 +27,10 @@ class Http
      * @param string $path
      * @param string $method
      * @param array $data
+     * @param array $options 额外的 Guzzle 请求选项（如超时）
      * @return bool
      */
-    public static function download(string $url, string $path, string $method = "GET", array $data = []): bool
+    public static function download(string $url, string $path, string $method = "GET", array $data = [], array $options = []): bool
     {
         try {
             $dir = dirname($path);
@@ -37,6 +38,7 @@ class Http
                 mkdir($dir, 0777, true);
             }
 
+            $extra = $options;
             $options = [
                 "verify" => true,
                 "sink" => $path,
@@ -49,7 +51,7 @@ class Http
                 $options["form_params"] = $data;
             }
 
-            self::make()->request($method, $url, $options);
+            self::make()->request($method, $url, $options + $extra);
             return true;
         } catch (\Throwable $e) {
             return false;

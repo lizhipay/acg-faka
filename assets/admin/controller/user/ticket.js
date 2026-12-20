@@ -801,7 +801,7 @@
         {title: '工单号或标题', name: 'keyword', type: 'input', width: 210, inputmode: 'search', enterkeyhint: 'search'},
         {title: '工单类型', name: 'type', type: 'select', dict: '_ticket_type'},
         {title: '优先级', name: 'priority', type: 'select', dict: '_ticket_priority'},
-        {title: '提交用户', name: 'equal-user_id', type: 'remoteSelect', dict: 'user,id,username', width: 190},
+        {title: '提交用户', name: 'equal-user_id', type: 'remoteSelect', dict: 'user,id,username', width: 190, default: util.urlParam('user', /^\d{1,12}$/), defaultLabel: util.urlParam('uname', /^[^<>"'&]{1,64}$/)},
         {title: '关联订单号', name: 'order_trade_no', type: 'input', width: 190, inputmode: 'search', enterkeyhint: 'search'},
         {title: '创建时间', name: 'between-create_time', type: 'date'}
     ]);

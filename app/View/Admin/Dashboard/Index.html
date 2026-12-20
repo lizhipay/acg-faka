@@ -149,6 +149,86 @@
     @media (prefers-reduced-motion: reduce) {
       :root[data-theme] :is(.dash-rec__item, .dash-rec__more) { transition: none; }
     }
+
+    /* 运行环境提示：只在服务器配置拖慢整站时出现（站长可见、可关闭）。颜色只用在图标上，其余同普通卡片 */
+    @container dash (max-width: 1079.98px) {
+      :root[data-theme] .dash-env { order: 2; }
+    }
+    :root[data-theme] .dash-env {
+      display: grid;
+      grid-template-columns: 36px minmax(0, 1fr) auto;
+      align-items: start;
+      gap: 0 14px;
+      padding: 18px 16px 18px 20px;
+      animation: dash-env-in var(--md-dur) var(--md-ease) both;
+    }
+    :root[data-theme] .dash-env.is-leaving { opacity: 0; transition: opacity var(--md-dur-fast) var(--md-ease); }
+    @keyframes dash-env-in { from { opacity: 0; } }
+    :root[data-theme] .dash-env__icon {
+      display: grid;
+      place-items: center;
+      width: 36px;
+      height: 36px;
+      border-radius: 50%;
+      background: color-mix(in srgb, var(--md-warning) 13%, transparent);
+      color: var(--md-warning);
+      font-size: 20px;
+    }
+    :root[data-theme] .dash-env__body { min-width: 0; }
+    :root[data-theme] .dash-env__head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 12px; padding-top: 7px; }
+    :root[data-theme] .dash-env__list { display: grid; gap: 12px; margin: 12px 0 0; padding: 0; list-style: none; }
+    :root[data-theme] .dash-env__item { display: grid; gap: 3px; min-width: 0; }
+    :root[data-theme] .dash-env__label { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 8px; color: var(--dash-ink); font-size: 13.5px; font-weight: 500; line-height: 20px; }
+    :root[data-theme] .dash-env__meta { color: var(--dash-ink-3); font-size: 12.5px; font-weight: 400; font-variant-numeric: tabular-nums; white-space: nowrap; }
+    :root[data-theme] .dash-env__fix { color: var(--dash-ink-2); font-size: 12.5px; line-height: 20px; }
+    :root[data-theme] .dash-env__step { white-space: nowrap; }
+    :root[data-theme] .dash-env__step--code { white-space: normal; overflow-wrap: anywhere; }
+    :root[data-theme] .dash-env__via {
+      display: inline-block;
+      margin-right: 8px;
+      padding: 0 6px;
+      border-radius: 4px;
+      background: var(--dash-fill);
+      color: var(--dash-ink-2);
+      font-size: 11px;
+      font-weight: 500;
+      line-height: 18px;
+      vertical-align: 1px;
+    }
+    :root[data-theme] .dash-env__sep { margin-left: 5px; color: var(--dash-ink-3); }
+    :root[data-theme] .dash-env__code {
+      padding: 1px 5px;
+      border-radius: 4px;
+      background: var(--dash-fill);
+      color: var(--dash-ink);
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 12px;
+    }
+    :root[data-theme] .dash-env__close {
+      display: inline-grid;
+      place-items: center;
+      width: 32px;
+      height: 32px;
+      margin-top: 2px;
+      padding: 0;
+      border: 0;
+      border-radius: 50%;
+      background: transparent;
+      color: var(--dash-ink-3);
+      cursor: pointer;
+      transition: background-color var(--md-dur-fast) var(--md-ease), color var(--md-dur-fast) var(--md-ease);
+    }
+    :root[data-theme] .dash-env__close > .material-icons-outlined { font-size: 18px; }
+    :root[data-theme] .dash-env__close:hover { background: var(--md-hover-overlay); color: var(--dash-ink-2); }
+    :root[data-theme] .dash-env__close:focus-visible { outline: 2px solid var(--md-focus-ring); outline-offset: 1px; }
+    html[data-admin-layout="mobile"][data-theme] .dash-env { grid-template-columns: 32px minmax(0, 1fr) auto; gap: 0 12px; padding: 16px 10px 16px 16px; }
+    html[data-admin-layout="mobile"][data-theme] .dash-env__icon { width: 32px; height: 32px; font-size: 18px; }
+    html[data-admin-layout="mobile"][data-theme] .dash-env__head { padding-top: 5px; }
+    html[data-admin-layout="mobile"][data-theme] .dash-env__close { width: 40px; height: 40px; margin: -2px 0 0; touch-action: manipulation; }
+    @media (prefers-reduced-motion: reduce) {
+      :root[data-theme] .dash-env { animation: none; }
+      :root[data-theme] .dash-env.is-leaving, :root[data-theme] .dash-env__close { transition: none; }
+    }
 </style>
 #{js("/assets/static/echarts.min.js")}
 
@@ -207,6 +287,22 @@
                         <!--end::Recommend-->
                     </aside>
                     <div class="dash__main">
+                        <!--begin::Environment-->
+                        <section class="dash-card dash-env" aria-labelledby="dash-env-title" data-dash-env hidden>
+                            <span class="material-icons-outlined dash-env__icon" aria-hidden="true">speed</span>
+                            <div class="dash-env__body">
+                                <div class="dash-env__head">
+                                    <h2 class="dash-card__title" id="dash-env-title">#{t("运行环境")}</h2>
+                                    <span class="dash-card__caption">#{t("影响全站速度")}</span>
+                                </div>
+                                <ul class="dash-env__list" data-dash-env-list></ul>
+                            </div>
+                            <button type="button" class="dash-env__close" data-dash-env-close aria-label="#{t('关闭运行环境提示')}">
+                                <span class="material-icons-outlined" aria-hidden="true">close</span>
+                            </button>
+                        </section>
+                        <!--end::Environment-->
+
                         <!--begin::Earnings-->
                         <section class="dash-card dash-earn" aria-label="#{t('利润')}">
                             <div class="dash-feedback" data-dash-feedback="overview" role="status" aria-live="polite" hidden></div>
@@ -419,5 +515,5 @@
 </div>
 <!--end::Content-->
 
-#{ready("/assets/admin/controller/dashboard/index.js?rev=daily-picks-7")}
+#{ready("/assets/admin/controller/dashboard/index.js?rev=env-health-2")}
 #{include file="../Footer.html"}

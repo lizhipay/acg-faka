@@ -17,6 +17,8 @@ use App\Model\UserGroup;
 use App\Service\Query;
 use App\Util\AccountResolver;
 use App\Util\Date;
+use App\Util\Detail\Shape;
+use App\Util\Detail\UserDetail;
 use App\Util\Str;
 use Illuminate\Database\Capsule\Manager as DB;
 use Illuminate\Database\Eloquent\Builder;
@@ -551,6 +553,69 @@ class User extends Manage
         ManageLog::log($this->getManage(), "批量操作了会员的等级，共计：{$update}");
         return $this->json(200, '更新成功', ['count' => $update]);
     }
+    /**
+     * 会员详情抽屉：资料、统计与各类记录的最新 10 条。安全概况、安全日志、登录设备只给站长本人。
+     * @return array
+     * @throws JSONException
+     */
+    public function detail(): array
+    {
+        $id = Shape::recordId($_POST['id'] ?? null, '用户不存在');
+        return $this->json(data: UserDetail::detail($id, $this->isOwner()));
+    }
+
+    /**
+     * 会员详情抽屉里某类记录翻页（类型见 UserDetail::TYPES；logs、sessions 只给站长本人）
+     * @return array
+     * @throws JSONException
+     */
+    public function detailList(): array
+    {
+        $id = Shape::recordId($_POST['id'] ?? null, '用户不存在');
+        [$page, $limit] = Shape::pagination($_POST['page'] ?? null, $_POST['limit'] ?? null);
+        $type = is_string($_POST['type'] ?? null) ? $_POST['type'] : '';
+        return $this->json(data: UserDetail::page($id, $type, $page, $limit, $this->isOwner()));
+    }
+
+    /**
+     * 强制会员在所有设备下线：吊销全部登录会话，旧 cookie 立即失效。
+     * @return array
+     * @throws JSONException
+     */
+    #[Interceptor(Owner::class, Interceptor::TYPE_API)]
+    public function revokeSessions(): array
+    {
+        if (strtoupper($this->request->method()) !== 'POST') {
+            throw new JSONException('强制下线只接受 POST 请求');
+        }
+        $id = Shape::recordId($_POST['id'] ?? null, '用户不存在');
+        $user = \App\Model\User::query()->find($id, ['id', 'username', 'login_ip', 'last_login_ip']);
+        if (!$user) {
+            throw new JSONException('用户不存在');
+        }
+
+        //只数还有效的会话（已过期的也会一并标记吊销，但不算「下线了几台」）
+        $count = 0;
+        if (\App\Util\Schema::tableExists('user_session')) {
+            $count = \App\Model\UserSession::query()
+                ->where('user_id', $id)
+                ->whereNull('revoked_time')
+                ->where('expires_time', '>', Date::current())
+                ->count();
+        }
+        \App\Service\UserSessionManager::revokeAll($id);
+
+        //站长在后台操作，不是会员这边的风险信号：记成 0，免得安全日志与详情抽屉把它当成高风险
+        \App\Model\UserLog::write($user, 'device_revoke', "管理员强制退出了全部设备（{$count} 台）", 0);
+        ManageLog::log($this->getManage(), "强制会员({$user->username})在所有设备下线，共 {$count} 个会话");
+        return $this->json(200, '全部设备已退出', ['count' => $count]);
+    }
+
+    private function isOwner(): bool
+    {
+        return (int)($this->getManage()?->type ?? -1) === 0;
+    }
+
     /**
      * 会员安全稽核日志（按会员归属分页）。含逐条 IP/UA/资金动作明细，收敛到站长(type==0)本人。
      * @return array

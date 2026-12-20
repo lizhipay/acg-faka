@@ -37,6 +37,9 @@ class Dict implements \App\Service\Dict
         'shared' => ['id', 'name'],
     ];
 
+    /** 带关键词的远程搜索（会员/商家选择器）最多返回几条：输入一两个字就能命中成千上万行 */
+    private const SEARCH_LIMIT = 50;
+
     /** 条件里放行的比较运算符 */
     private const OPERATORS = ['=', '!=', '<>', '<', '>', '<=', '>='];
 
@@ -83,6 +86,8 @@ class Dict implements \App\Service\Dict
 
             if ($keywords !== '') {
                 $query->where($nameColumn, 'like', '%' . $keywords . '%');
+                //完全匹配的排最前，免得被更新的模糊结果挤出前 50 条（列名已过白名单）
+                $query->orderByRaw("CASE WHEN `{$nameColumn}` = ? THEN 0 ELSE 1 END", [$keywords])->limit(self::SEARCH_LIMIT);
             }
 
             return $query->orderBy('id', 'desc')->get($columns)

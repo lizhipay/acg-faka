@@ -121,6 +121,144 @@ function acgPayKey(e) {
     }
 }
 
+//跳转外部收银台付款后，网关没回跳、顾客点「返回」回到原页面时，自动查一次这笔订单，已付就带去查单页（#1229）。
+//记录只认发起跳转的那一条历史记录（history.state.acgCheckout），与 item.js 共用同一个键。
+const acgCheckoutKey = 'acg:pending-checkout';
+const acgCheckoutDoneKey = 'acg:checkout-done';
+let acgCheckoutBusy = false;
+
+function acgForgetCheckout() {
+    try {
+        sessionStorage.removeItem(acgCheckoutKey);
+    } catch (e) {
+    }
+}
+
+function acgRememberCheckout(res) {
+    if (!res || !['guest', 'member'].includes(res.resume) || typeof res.tradeNo !== 'string' || !/^\d{18}$/.test(res.tradeNo)) {
+        return;
+    }
+    try {
+        const started = Date.now();
+        history.replaceState(Object.assign({}, history.state, {acgCheckout: started}), '');
+        sessionStorage.setItem(acgCheckoutKey, JSON.stringify({tradeNo: res.tradeNo, resume: res.resume, started: started, attempts: 0}));
+    } catch (e) {
+    }
+}
+
+function acgPendingCheckout() {
+    try {
+        const order = JSON.parse(sessionStorage.getItem(acgCheckoutKey));
+        if (!order || !Number.isSafeInteger(order.started)) {
+            return null;
+        }
+        const age = Date.now() - order.started;
+        if (age < 0 || age >= 600000) {
+            acgForgetCheckout();
+            return null;
+        }
+        if (!history.state || history.state.acgCheckout !== order.started || typeof order.tradeNo !== 'string') {
+            return null;
+        }
+        if (!/^\d{18}$/.test(order.tradeNo) || !['guest', 'member'].includes(order.resume)) {
+            return null;
+        }
+        if (acgCheckoutDone(order.tradeNo)) {
+            acgForgetCheckout();
+            return null;
+        }
+        return order;
+    } catch (e) {
+        return null;
+    }
+}
+
+//查单页、购买记录页看过结果的订单。必须放 localStorage：跨站跳一趟再后退，Chrome 往返缓存下本页拿到的是分叉前的 sessionStorage
+function acgCheckoutDoneMap() {
+    try {
+        const map = JSON.parse(localStorage.getItem(acgCheckoutDoneKey));
+        return map && typeof map === 'object' && !Array.isArray(map) ? map : {};
+    } catch (e) {
+        return {};
+    }
+}
+
+function acgCheckoutDone(tradeNo) {
+    const at = acgCheckoutDoneMap()[tradeNo], age = Date.now() - at;
+    return Number.isSafeInteger(at) && age >= 0 && age < 600000;
+}
+
+function acgMarkCheckoutDone(tradeNo) {
+    if (!/^\d{18}$/.test(tradeNo)) {
+        return;
+    }
+    try {
+        const now = Date.now(), map = acgCheckoutDoneMap(), next = {};
+        Object.keys(map).forEach(key => {
+            const age = now - map[key];
+            if (Number.isSafeInteger(map[key]) && age >= 0 && age < 600000) {
+                next[key] = map[key];
+            }
+        });
+        next[tradeNo] = now;
+        localStorage.setItem(acgCheckoutDoneKey, JSON.stringify(next));
+    } catch (e) {
+    }
+}
+
+function acgResumeCheckout() {
+    if (acgCheckoutBusy || document.hidden) {
+        return;
+    }
+    const order = acgPendingCheckout();
+    if (!order || !Number.isInteger(order.attempts) || order.attempts < 0 || order.attempts >= 5) {
+        return;
+    }
+    order.attempts++;
+    try {
+        sessionStorage.setItem(acgCheckoutKey, JSON.stringify(order));
+    } catch (e) {
+        return;
+    }
+    acgCheckoutBusy = true;
+    const finish = res => {
+        acgCheckoutBusy = false;
+        const current = acgPendingCheckout();
+        if (!current || current.tradeNo !== order.tradeNo) {
+            return;
+        }
+        if (res && res.code === 200 && res.data && res.data.trade_no === order.tradeNo && Number(res.data.status) === 1) {
+            acgForgetCheckout();
+            location.replace((order.resume === 'guest' ? '/user/index/query' : '/user/personal/purchaseRecord') + '?tradeNo=' + order.tradeNo);
+        } else if (order.attempts >= 5) {
+            acgForgetCheckout();
+        } else if (!document.hidden) {
+            acgCheckoutBusy = true;
+            setTimeout(() => {
+                acgCheckoutBusy = false;
+                acgResumeCheckout();
+            }, 1000 * 2 ** (order.attempts - 1));
+        }
+    };
+    $.post('/user/api/order/state', {tradeNo: order.tradeNo}, finish).fail(() => finish(null));
+}
+
+function acgWatchCheckout() {
+    //正常回跳到查单页（DreamYi/Lan/Shang 会再转到 /?tradeNo=）后就不用再恢复了，免得后退时又被带走一次
+    try {
+        const tradeNo = new URLSearchParams(location.search).get('tradeNo') || '';
+        acgMarkCheckoutDone(tradeNo);
+        const order = JSON.parse(sessionStorage.getItem(acgCheckoutKey));
+        if (order && order.tradeNo && tradeNo === order.tradeNo) {
+            acgForgetCheckout();
+        }
+    } catch (e) {
+    }
+    window.addEventListener('pageshow', acgResumeCheckout);
+    document.addEventListener('visibilitychange', acgResumeCheckout);
+    acgResumeCheckout();
+}
+
 let acg = {
     setCache(key, value, expire = 0) {
         localStorage.setItem("cache_" + key, JSON.stringify({
@@ -477,9 +615,11 @@ let acg = {
             arrayToObject.pay_id = payId;
             arrayToObject.device = acg.Util.device();
 
+            acgForgetCheckout();
             acg.API.trade({
                 data: arrayToObject, success: res => {
                     if (res.secret == null) {
+                        acgRememberCheckout(res);
                         window.location.href = res.url;
                     } else {
                         acgSecretPopup(res);
@@ -1235,3 +1375,5 @@ function fallbackCopy(text, done) {
 //acg 是 let 声明的，只存在于全局词法环境。旧的内联 onclick 顺作用域链能找到它，
 //改成声明式绑定后由外部脚本从 window 逐级解析，找不到就静默失效，这里显式挂出去。
 window.acg = acg;
+
+acgWatchCheckout();

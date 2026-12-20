@@ -11,6 +11,18 @@ class Firewall
 {
     private const BARE_AMPERSAND = '/&(?!#[0-9]{1,7};?|#[xX][0-9a-fA-F]{1,6};?|[a-zA-Z][a-zA-Z0-9]{1,31};)/';
 
+    /**
+     * 「惰性纯文本」：HTMLPurifier 对它逐字节原样返回，跳过净化器结果完全相同（差分测试逐码位验证过）。
+     * 排除：< > &、所有控制符（含 \r，会被归一成 \n）、DEL 与 C1、BOM、非字符、无效 UTF-8。
+     * \n 只在 PHP_EOL 为 \n 时算惰性——Windows 上净化器会把 \n 改写成 \r\n。
+     */
+    private const INERT_TEXT = '/^[\t\x20-\x25\x27-\x3B\x3D\x3F-\x7E\x{A0}-\x{D7FF}\x{E000}-\x{FDCF}\x{FDF0}-\x{FEFE}\x{FF00}-\x{FFFD}\x{10000}-\x{1FFFD}\x{20000}-\x{2FFFD}\x{30000}-\x{3FFFD}\x{40000}-\x{4FFFD}\x{50000}-\x{5FFFD}\x{60000}-\x{6FFFD}\x{70000}-\x{7FFFD}\x{80000}-\x{8FFFD}\x{90000}-\x{9FFFD}\x{A0000}-\x{AFFFD}\x{B0000}-\x{BFFFD}\x{C0000}-\x{CFFFD}\x{D0000}-\x{DFFFD}\x{E0000}-\x{EFFFD}\x{F0000}-\x{FFFFD}\x{100000}-\x{10FFFD}]*$/Du';
+
+    private const INERT_TEXT_LF = '/^[\t\n\x20-\x25\x27-\x3B\x3D\x3F-\x7E\x{A0}-\x{D7FF}\x{E000}-\x{FDCF}\x{FDF0}-\x{FEFE}\x{FF00}-\x{FFFD}\x{10000}-\x{1FFFD}\x{20000}-\x{2FFFD}\x{30000}-\x{3FFFD}\x{40000}-\x{4FFFD}\x{50000}-\x{5FFFD}\x{60000}-\x{6FFFD}\x{70000}-\x{7FFFD}\x{80000}-\x{8FFFD}\x{90000}-\x{9FFFD}\x{A0000}-\x{AFFFD}\x{B0000}-\x{BFFFD}\x{C0000}-\x{CFFFD}\x{D0000}-\x{DFFFD}\x{E0000}-\x{EFFFD}\x{F0000}-\x{FFFFD}\x{100000}-\x{10FFFD}]*$/Du';
+
+    /** libxml 对超长文本节点会截断（10MB），远低于它的才走快速路径 */
+    private const INERT_MAX_BYTES = 1048576;
+
     private ?string $ampersandToken = null;
 
     use Singleton;
@@ -202,12 +214,32 @@ class Firewall
             return $input;
         }
 
-        $this->HTMLPurifierInit();
-
         $token = $this->ampersandToken();
         $shielded = (string)preg_replace(self::BARE_AMPERSAND, $token, $input);
+        //绝大多数请求值（路由、数字、UA、Cookie、中文关键词）是惰性纯文本：净化器对它原样返回，不必初始化净化器
+        if ($this->isInertText($shielded)) {
+            return str_replace($token, '&', $shielded);
+        }
+
+        $this->HTMLPurifierInit();
         $cleaned = $this->HTMLPurifier->purify($shielded);
         return str_replace($token, '&', $cleaned);
+    }
+
+    /**
+     * 只认能证明净化器原样返回的文本，拿不准的一律交给净化器。
+     * 纯空白不算：libxml 会丢弃某些位置上的空白文本节点；带 STYLE-TAG 占位符字样的也不算（交给 postFilter 自己判断）。
+     */
+    private function isInertText(string $text): bool
+    {
+        if ($text === '') {
+            return true;
+        }
+        $length = strlen($text);
+        if ($length > self::INERT_MAX_BYTES || strspn($text, " \t\n") === $length || str_contains($text, '[STYLE-TAG:')) {
+            return false;
+        }
+        return preg_match(PHP_EOL === "\n" ? self::INERT_TEXT_LF : self::INERT_TEXT, $text) === 1;
     }
 
     private function ampersandToken(): string

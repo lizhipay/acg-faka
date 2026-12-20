@@ -23,7 +23,8 @@ class Plugin extends Manage
      */
     public function getPlugins(): array
     {
-        $plugins = \Kernel\Util\Plugin::getPlugins(false);
+        //列表只带要显示的几项（PLUGIN_SUBMIT 换成 HAS_SUBMIT，配置只留 STATUS、top），表单和完整配置在打开配置时由 getPluginConfig 取
+        $plugins = \Kernel\Util\Plugin::getSummaries();
         $appStore = (array)json_decode((string)file_get_contents(BASE_PATH . "/runtime/plugin/store.cache"), true);
         $path = BASE_PATH . "/app/Plugin/";
 
@@ -98,6 +99,63 @@ class Plugin extends Manage
         ], 'meta');
 
         return $this->json(200, 'success', ["list" => $plugins]);
+    }
+
+    /**
+     * 插件列表点「配置」时才取：这一个插件的配置表单（PLUGIN_SUBMIT）与完整配置（PLUGIN_CONFIG）
+     * @return array
+     * @throws JSONException
+     */
+    public function getPluginConfig(): array
+    {
+        $id = $this->request->post("id");
+        //只认插件目录下真实存在的目录名，拼进路径之前就排除了 ../ 这类写法
+        if (!is_string($id) || $id === '' || !in_array($id, \Kernel\Util\File::scan(BASE_PATH . "/app/Plugin/"), true)) {
+            throw new JSONException("插件不存在");
+        }
+        $plugin = \Kernel\Util\Plugin::getPlugin($id, false);
+        if (!$plugin) {
+            throw new JSONException("插件不存在");
+        }
+        return $this->json(200, 'success', $this->utf8Safe([
+            \App\Consts\Plugin::PLUGIN_SUBMIT => $plugin[\App\Consts\Plugin::PLUGIN_SUBMIT],
+            \App\Consts\Plugin::PLUGIN_CONFIG => $plugin[\App\Consts\Plugin::PLUGIN_CONFIG],
+        ]));
+    }
+
+    /**
+     * 网站设置页打开某个模板的设置时才取：设置表单（submit）、已保存的设置（setting），
+     * 以及完整的模板信息（info，表单脚本会读里面的图标清单之类）
+     * @return array
+     * @throws JSONException
+     */
+    public function getThemeConfig(): array
+    {
+        $id = $this->request->post("id");
+        if (!is_string($id) || !preg_match('/^[A-Za-z][A-Za-z0-9_]{0,63}$/D', $id)) {
+            throw new JSONException("模板不存在");
+        }
+        $theme = Theme::getConfig($id);
+        if (empty($theme)) {
+            throw new JSONException("模板不存在");
+        }
+        return $this->json(200, 'success', $this->utf8Safe([
+            "info" => $theme['info'],
+            "theme" => $theme['theme'],
+            "submit" => $theme['submit'],
+            "setting" => $theme['setting'],
+        ]));
+    }
+
+    /**
+     * 插件、模板文件里偶尔有不合法的 UTF-8，直接交给输出会整份编码失败、前端拿到空白：先替换掉
+     * @param array $data
+     * @return array
+     */
+    private function utf8Safe(array $data): array
+    {
+        $json = json_encode($data, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_INVALID_UTF8_SUBSTITUTE);
+        return is_string($json) ? (array)json_decode($json, true) : [];
     }
 
     /**

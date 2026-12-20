@@ -101,9 +101,10 @@ class Dashboard extends \App\Controller\Base\API\Manage
      * 时间口径与页面其它数字一致（按下单时间），订单金额列相加 = 成交额，充值金额列相加 = 会员充值；
      * 所以订单同样不含已退款的（#1145）。
      * 通道被删掉后 name 为 null，由前端显示编号；余额（pay_id=1）不是外部通道，排在最后。
+     * @param array{num:int, amount:string}|null $rechargeTotal 顺带带回窗口内已支付充值的笔数与金额
      * @return array<int, array<string, mixed>>
      */
-    private function channelStats(?array $time): array
+    private function channelStats(?array $time, ?array &$rechargeTotal = null): array
     {
         $collect = function ($query) use ($time) {
             $query->where('status', 1);
@@ -117,6 +118,15 @@ class Dashboard extends \App\Controller\Base\API\Manage
         };
         $orders = $collect(Order::query()->unrefunded());
         $recharges = $collect(UserRecharge::query());
+
+        //已支付充值的笔数和金额 = 各通道充值行之和（同一组条件），data() 不必再单独查一次
+        $rechargeNum = 0;
+        $rechargeAmount = new Decimal('0');
+        foreach ($recharges as $row) {
+            $rechargeNum += (int)$row->num;
+            $rechargeAmount = $rechargeAmount->add(self::money($row->amount));
+        }
+        $rechargeTotal = ['num' => $rechargeNum, 'amount' => $rechargeAmount->getAmount()];
 
         $ids = array_values(array_unique(array_merge($orders->keys()->all(), $recharges->keys()->all())));
         if (!$ids) {
@@ -175,9 +185,8 @@ class Dashboard extends \App\Controller\Base\API\Manage
             COALESCE(SUM(CASE WHEN status = 1 THEN cost ELSE 0 END),0) AS fee_income
         ', [self::CASH_TO_BALANCE, self::CASH_TO_BALANCE])->toBase()->first();
 
-        $rechargeQuery = UserRecharge::query()->where('status', 1);
-        $time && $rechargeQuery->whereBetween('create_time', $time);
-        $recharge = $rechargeQuery->selectRaw('COUNT(*) AS num, COALESCE(SUM(amount),0) AS amount')->toBase()->first();
+        $rechargeTotal = null;
+        $channels = $this->channelStats($time, $rechargeTotal);
 
         $userQuery = User::query();
         $businessQuery = Business::query();
@@ -204,7 +213,7 @@ class Dashboard extends \App\Controller\Base\API\Manage
             'business' => $businessQuery->count(),
             'cash_status_0' => (int)$cash->pending_num,
             'cash_money_status_1' => self::money($cash->done_amount),
-            'recharge_amount' => self::money($recharge->amount),
+            'recharge_amount' => $rechargeTotal['amount'],
             'user_register_num' => $userQuery->count(),
             //—— 新增明细 ——
             'pay_cost' => self::money($order->pay_cost),
@@ -218,9 +227,9 @@ class Dashboard extends \App\Controller\Base\API\Manage
             'cash_paid_out' => self::money($cash->paid_out),
             'cash_to_balance' => self::money($cash->to_balance),
             'cash_fee_income' => self::money($cash->fee_income),
-            'recharge_num' => (int)$recharge->num,
+            'recharge_num' => $rechargeTotal['num'],
             //—— 支付通道对账 ——
-            'channels' => $this->channelStats($time),
+            'channels' => $channels,
             //站点货币不是人民币时，网关里记的是换算后的 CNY，前端据此多显示一行
             'gateway_cny' => !Currency::isBypass(),
             //统计区间原样给前端显示（本周从周几开始、本月到哪天，以服务器时区为准）；全部时间为 null
@@ -328,10 +337,10 @@ class Dashboard extends \App\Controller\Base\API\Manage
     /**
      * 最近 N 天（滚动窗口，含今天）逐日汇总；没有数据的日子补 0，保证 N 个点连续。
      * 不能按「自然周」取数：周一当天只有 1 个点，跨周的数据也永远看不到（issue #785）。
-     * 整个窗口按日 GROUP BY 一次取全（3 条 SQL），不逐日查询。
+     * 整个窗口按日 GROUP BY 一次取全（订单、充值，旧接口另加提现，各一条 SQL），不逐日查询。
      * @return array<string, array{profit:string, turnover:string, orders:int, recharge:string, cash:string}> 键为 Y-m-d，按日期升序
      */
-    private function daily(int $days): array
+    private function daily(int $days, bool $withCash = true): array
     {
         $now = time();
         $range = [date('Y-m-d 00:00:00', strtotime('-' . ($days - 1) . ' day', $now)), date('Y-m-d 23:59:59', $now)];
@@ -345,8 +354,8 @@ class Dashboard extends \App\Controller\Base\API\Manage
             ->toBase()
             ->get()
             ->keyBy('day');
-        //提现只算真正打出去的钱，与经营数据口径一致（兑现到钱包余额不算）
-        $cashRows = Cash::query()
+        //提现只算真正打出去的钱，与经营数据口径一致（兑现到钱包余额不算）。趋势图不显示提现，只有旧接口要
+        $cashRows = !$withCash ? collect() : Cash::query()
             ->whereBetween('create_time', $range)
             ->where('status', 1)
             ->where('card', '<>', self::CASH_TO_BALANCE)
@@ -387,7 +396,7 @@ class Dashboard extends \App\Controller\Base\API\Manage
     public function trend(int $days): array
     {
         $days = in_array($days, self::TREND_DAYS, true) ? $days : self::TREND_DAYS[0];
-        $rows = $this->daily($days);
+        $rows = $this->daily($days, false);
 
         $sum = ['profit' => new Decimal('0'), 'turnover' => new Decimal('0'), 'recharge' => new Decimal('0')];
         $orders = 0;
@@ -415,6 +424,17 @@ class Dashboard extends \App\Controller\Base\API\Manage
                 'recharge' => $sum['recharge']->getAmount(),
             ],
         ]);
+    }
+
+    /**
+     * 运行环境检查（只读）：OPcache、open_basedir、Xdebug 这类拖慢整站的服务器配置。
+     * 只给站长：改服务器配置的是站长，环境细节也不必给其他管理员看。
+     * @return array
+     */
+    #[Interceptor(\App\Interceptor\Owner::class, Interceptor::TYPE_API)]
+    public function health(): array
+    {
+        return $this->json(200, 'success', \App\Util\EnvHealth::check());
     }
 
     /**

@@ -73,6 +73,8 @@ class CategoryTree
                 'status' => (int)$row->status,
                 'hide' => (int)$row->hide,
                 'icon' => (string)$row->icon,
+                //左侧分类树显示用的小图标；没有时用原图（icon 本身不动，编辑弹窗仍拿原图）
+                'icon_thumb' => Thumbnail::url((string)$row->icon),
                 'sort' => (int)$row->sort,
                 'user_level_config' => (string)$row->user_level_config,
                 'share_url' => $site . "/cat/{$id}",

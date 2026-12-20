@@ -49,8 +49,19 @@
 
             <ul class="shop-nav__list">
                 #{foreach user_header_nav() as $nav}
-                    <li><a class="shop-nav__item #{if $nav.match}#{active($nav.match)}#{/if}" href="#{$nav.url}" target="#{$nav.target}">#{user_nav_icon($nav, 'nav-icon')}#{$nav.name}</a></li>
+                    <li class="shop-nav__cell"><a class="shop-nav__item #{if $nav.match}#{active($nav.match)}#{/if}" href="#{$nav.url}" target="#{$nav.target}">#{user_nav_icon($nav, 'nav-icon')}#{$nav.name}</a></li>
                 #{/foreach}
+                #{* 放不下的项目由后面的脚本从尾端收进「更多」；菜单里预先放好每一项，只显示被收起的那几项 *}
+                <li class="shop-more" hidden>
+                    <button class="shop-nav__item shop-more__btn" type="button" aria-haspopup="true" aria-expanded="false">
+                        <span class="material-icons-outlined shop-more__ico">apps</span><span>#{t('更多')}</span><span class="material-icons-outlined shop-more__chev">expand_more</span>
+                    </button>
+                    <div class="shop-more__menu" role="menu">
+                        #{foreach user_header_nav() as $nav}
+                            <a class="shop-menu__item #{if $nav.match}#{active($nav.match)}#{/if}" role="menuitem" href="#{$nav.url}" target="#{$nav.target}" hidden>#{user_nav_icon($nav, 'nav-icon')}#{$nav.name}</a>
+                        #{/foreach}
+                    </div>
+                </li>
             </ul>
 
             <div class="shop-search">
@@ -157,7 +168,16 @@
         if (mq && mq.addEventListener) mq.addEventListener('change', function () { if (cur() === 'auto') apply('auto'); });
     })();
 
-    // 下拉：语言 / 用户
+    // 下拉：语言 / 用户 / 更多
+    var DROPS = '.shop-lang.is-open, .shop-user.is-open, .shop-more.is-open';
+    function closeDrops(except) {
+        document.querySelectorAll(DROPS).forEach(function (x) {
+            if (x === except) return;
+            x.classList.remove('is-open');
+            var b = x.querySelector('button');
+            if (b) b.setAttribute('aria-expanded', 'false');
+        });
+    }
     function bindDrop(wrap) {
         if (!wrap) return;
         var btn = wrap.querySelector('button');
@@ -165,15 +185,22 @@
         btn.addEventListener('click', function (e) {
             e.stopPropagation();
             var open = wrap.classList.contains('is-open');
-            document.querySelectorAll('.shop-lang.is-open, .shop-user.is-open').forEach(function (x) { if (x !== wrap) x.classList.remove('is-open'); });
+            closeDrops(wrap);
             wrap.classList.toggle('is-open', !open);
             btn.setAttribute('aria-expanded', (!open).toString());
         });
     }
     bindDrop(document.querySelector('.shop-lang'));
     bindDrop(document.querySelector('.shop-user'));
-    document.addEventListener('click', function () {
-        document.querySelectorAll('.shop-lang.is-open, .shop-user.is-open').forEach(function (x) { x.classList.remove('is-open'); });
+    bindDrop(document.querySelector('.shop-more'));
+    document.addEventListener('click', function () { closeDrops(null); });
+    document.addEventListener('keydown', function (e) {
+        if (e.key !== 'Escape') return;
+        var opened = document.querySelector(DROPS);
+        if (!opened) return;
+        closeDrops(null);
+        var b = opened.querySelector('button');
+        if (b) b.focus();
     });
 
     // 汉堡抽屉
@@ -185,13 +212,61 @@
         if (link && link.getAttribute('href') && link.getAttribute('href') !== 'javascript:;') body.classList.remove('shop-drawer-open');
     });
 
-    // 放不下就收进抽屉（任何语言/宽度通用）
+    // 放不下时：先把导航从尾端一项项收进「更多」（第一项永远留着）；连「更多」都放不下才整个收进抽屉（任何语言/宽度通用）
     var nav = document.querySelector('.shop-nav');
+    var more = document.querySelector('.shop-more');
+    var moreBtn = more ? more.querySelector('.shop-more__btn') : null;
+    var cells = Array.prototype.slice.call(document.querySelectorAll('.shop-nav__list > .shop-nav__cell'));
+    var copies = more ? Array.prototype.slice.call(more.querySelectorAll('.shop-more__menu > .shop-menu__item')) : [];
+    function overflowing() { return nav.scrollWidth > nav.clientWidth + 2; }
+    function restore() {
+        //除了 class 也直接写 display：浏览器还留着旧版样式表时照样正确
+        cells.forEach(function (cell, i) {
+            cell.classList.remove('is-overflow');
+            cell.style.display = '';
+            if (copies[i]) {
+                copies[i].hidden = true;
+                copies[i].style.display = 'none';
+            }
+        });
+        if (more) {
+            more.hidden = true;
+            more.style.display = 'none';
+            more.classList.remove('is-open');
+            if (moreBtn) {
+                moreBtn.classList.remove('is-current');
+                moreBtn.setAttribute('aria-expanded', 'false');
+            }
+        }
+    }
     function fit() {
         if (!nav) return;
         html.classList.remove('shop-compact');
-        if (nav.scrollWidth > nav.clientWidth + 2) html.classList.add('shop-compact');
-        else body.classList.remove('shop-drawer-open');
+        restore();
+        if (!overflowing()) {
+            body.classList.remove('shop-drawer-open');
+            return;
+        }
+        if (more && cells.length > 1 && copies.length === cells.length) {
+            more.hidden = false;
+            more.style.display = '';
+            for (var i = cells.length - 1; i >= 1 && overflowing(); i--) {
+                cells[i].classList.add('is-overflow');
+                cells[i].style.display = 'none';
+                copies[i].hidden = false;
+                copies[i].style.display = '';
+            }
+            if (!overflowing()) {
+                //当前所在的页面被收进「更多」时，让「更多」带上选中状态
+                moreBtn.classList.toggle('is-current', cells.some(function (cell) {
+                    return cell.classList.contains('is-overflow') && cell.querySelector('.shop-nav__item.active');
+                }));
+                body.classList.remove('shop-drawer-open');
+                return;
+            }
+            restore();
+        }
+        html.classList.add('shop-compact');
     }
     fit();
     var t;

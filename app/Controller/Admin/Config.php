@@ -38,7 +38,8 @@ class Config extends Manage
             $modes[$i] = $modes[$i] . " - " . ($ip ?: "此模式不适用");
         }
 
-        $themes = Theme::getThemes();
+        //页面只放下拉框和更新提示要用的几项；每个模板的设置表单与已保存的设置在打开它的设置时再取（/admin/api/plugin/getThemeConfig）
+        $themes = Theme::getSummaries();
         $cacheFile = BASE_PATH . "/runtime/plugin/store.cache";
 
         if (file_exists($cacheFile)) {

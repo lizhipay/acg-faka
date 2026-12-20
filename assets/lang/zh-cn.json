@@ -19507,5 +19507,1953 @@
   "Frankfurter（欧洲央行）": {
     "scene": "js",
     "count": 1
+  },
+  "也可以把图片拖到这里，或直接粘贴": {
+    "scene": "js",
+    "count": 1
+  },
+  "PNG、JPEG、WebP 或 GIF，不超过 15 MB": {
+    "scene": "js",
+    "count": 1
+  },
+  "裁剪区域": {
+    "scene": "js",
+    "count": 1
+  },
+  "头像裁剪区域": {
+    "scene": "js",
+    "count": 1
+  },
+  "缩小": {
+    "scene": "js",
+    "count": 1
+  },
+  "放大": {
+    "scene": "js",
+    "count": 1
+  },
+  "向右旋转 90°": {
+    "scene": "js",
+    "count": 1
+  },
+  "还原": {
+    "scene": "js",
+    "count": 1
+  },
+  "换一张图片": {
+    "scene": "js",
+    "count": 1
+  },
+  "缩放": {
+    "scene": "js",
+    "count": 1
+  },
+  "拖动调整位置，滚轮或双指缩放。": {
+    "scene": "js",
+    "count": 1
+  },
+  "键盘：方向键移动，+ / − 缩放，R 旋转，0 还原。": {
+    "scene": "js",
+    "count": 1
+  },
+  "图片太大了，请选择 15 MB 以内的图片": {
+    "scene": "js",
+    "count": 1
+  },
+  "这是 HEIC 格式的照片，浏览器无法直接读取。请在相册里把它导出为 JPEG，或截图后再上传。": {
+    "scene": "js",
+    "count": 1
+  },
+  "只支持 PNG、JPEG、WebP 或 GIF 图片": {
+    "scene": "js",
+    "count": 1
+  },
+  "这张图片无法读取，可能已经损坏，请换一张试试": {
+    "scene": "js",
+    "count": 1
+  },
+  "图片太小了，宽和高至少需要 128 像素": {
+    "scene": "js",
+    "count": 1
+  },
+  "{count} 条未读通知": {
+    "scene": "js",
+    "count": 2
+  },
+  "没有未读通知": {
+    "scene": "js",
+    "count": 2
+  },
+  "广告或联系方式": {
+    "scene": "js",
+    "count": 1
+  },
+  "不友善的内容": {
+    "scene": "js",
+    "count": 1
+  },
+  "色情低俗内容": {
+    "scene": "js",
+    "count": 1
+  },
+  "政治敏感内容": {
+    "scene": "js",
+    "count": 1
+  },
+  "冒充官方或他人": {
+    "scene": "js",
+    "count": 1
+  },
+  "其他原因": {
+    "scene": "js",
+    "count": 2
+  },
+  "昵称至少需要 {min} 个字": {
+    "scene": "js",
+    "count": 2
+  },
+  "昵称最多 {max} 个字": {
+    "scene": "js",
+    "count": 1
+  },
+  "昵称只能使用文字、数字、空格和 _ - . ·": {
+    "scene": "js",
+    "count": 1
+  },
+  "昵称里至少要有一个文字": {
+    "scene": "js",
+    "count": 1
+  },
+  "这个昵称不能使用": {
+    "scene": "js",
+    "count": 1
+  },
+  "{n} 小时后": {
+    "scene": "js",
+    "count": 1
+  },
+  "{n} 天后": {
+    "scene": "js",
+    "count": 1
+  },
+  "正在审核昵称，通常几秒钟就好": {
+    "scene": "js",
+    "count": 1
+  },
+  "未设置时显示为 {alias}": {
+    "scene": "js",
+    "count": 1
+  },
+  "输入昵称": {
+    "scene": "js",
+    "count": 1
+  },
+  "未通过审核": {
+    "scene": "js",
+    "count": 1
+  },
+  "已被重置": {
+    "scene": "js",
+    "count": 1
+  },
+  "{min}–{max} 个字，可以用文字、数字、空格和 _ - . ·": {
+    "scene": "js",
+    "count": 1
+  },
+  "提交后需要审核，通过后 {days} 天内不能再改": {
+    "scene": "js",
+    "count": 1
+  },
+  "昵称已被商店锁定，暂时不能修改": {
+    "scene": "js",
+    "count": 1
+  },
+  "下次可修改：{time}（{left}）": {
+    "scene": "js",
+    "count": 1
+  },
+  "今天的提交次数已用完，请明天再试": {
+    "scene": "js",
+    "count": 1
+  },
+  "今天还可以提交 {n} 次": {
+    "scene": "js",
+    "count": 1
+  },
+  "昵称已生效": {
+    "scene": "js",
+    "count": 1
+  },
+  "现在大家看到的是「{name}」。": {
+    "scene": "js",
+    "count": 1
+  },
+  "昵称已被商店重置": {
+    "scene": "js",
+    "count": 1
+  },
+  "现在大家看到的是 {alias}，可以重新设置一个昵称。": {
+    "scene": "js",
+    "count": 1
+  },
+  "还没有昵称，大家现在看到的是 {alias}。": {
+    "scene": "js",
+    "count": 1
+  },
+  "现在大家看到的是 {alias}，可以换一个昵称再试。": {
+    "scene": "js",
+    "count": 1
+  },
+  "「{name}」没有通过审核": {
+    "scene": "js",
+    "count": 2
+  },
+  "昵称没有通过审核": {
+    "scene": "js",
+    "count": 1
+  },
+  "审核中…": {
+    "scene": "js",
+    "count": 1
+  },
+  "昵称「{name}」已生效": {
+    "scene": "js",
+    "count": 1
+  },
+  "填写的密码不会保存。": {
+    "scene": "js",
+    "count": 2
+  },
+  "放弃": {
+    "scene": "js",
+    "count": 3
+  },
+  "新密码需要 6–26 个字符": {
+    "scene": "js",
+    "count": 2
+  },
+  "正在修改…": {
+    "scene": "js",
+    "count": 1
+  },
+  "密码已修改": {
+    "scene": "js",
+    "count": 1
+  },
+  "评论了你的插件": {
+    "scene": "js",
+    "count": 1
+  },
+  "在你的插件下回复": {
+    "scene": "js",
+    "count": 1
+  },
+  "未设置昵称，别人看到的是 {alias}": {
+    "scene": "js",
+    "count": 1
+  },
+  "登录账号 {name}": {
+    "scene": "js",
+    "count": 1
+  },
+  "仅自己可见": {
+    "scene": "js",
+    "count": 1
+  },
+  "匿名用户": {
+    "scene": "js",
+    "count": 1
+  },
+  "最新通知": {
+    "scene": "js",
+    "count": 1
+  },
+  "通知暂时无法加载": {
+    "scene": "js",
+    "count": 1
+  },
+  "查看全部通知": {
+    "scene": "js",
+    "count": 1
+  },
+  "编辑个人资料": {
+    "scene": "js",
+    "count": 5
+  },
+  "页面资源加载失败，请刷新后重试": {
+    "scene": "js",
+    "count": 1
+  },
+  "个人资料暂时无法加载": {
+    "scene": "js",
+    "count": 1
+  },
+  "应用商店暂时连不上，请稍后再试": {
+    "scene": "js",
+    "count": 2
+  },
+  "显示在插件评论和通知里": {
+    "scene": "js",
+    "count": 1
+  },
+  "上传头像": {
+    "scene": "js",
+    "count": 1
+  },
+  "头像已被商店锁定，暂时不能更换": {
+    "scene": "js",
+    "count": 1
+  },
+  "今天的更换次数已用完，请明天再试": {
+    "scene": "js",
+    "count": 1
+  },
+  "今天还可以更换 {n} 次": {
+    "scene": "js",
+    "count": 1
+  },
+  "移除头像？": {
+    "scene": "js",
+    "count": 1
+  },
+  "移除后会显示文字头像，之后可以随时重新上传。": {
+    "scene": "js",
+    "count": 1
+  },
+  "头像已移除": {
+    "scene": "js",
+    "count": 2
+  },
+  "保存头像": {
+    "scene": "js",
+    "count": 2
+  },
+  "正在上传…": {
+    "scene": "js",
+    "count": 1
+  },
+  "图片处理失败，请换一张图片或缩小范围后再试": {
+    "scene": "js",
+    "count": 1
+  },
+  "头像已更新": {
+    "scene": "js",
+    "count": 2
+  },
+  "新头像还没有保存。": {
+    "scene": "js",
+    "count": 1
+  },
+  "昵称的修改还没有提交。": {
+    "scene": "js",
+    "count": 1
+  },
+  "GitHub 授权信息无效，请重试": {
+    "scene": "api",
+    "count": 1
+  },
+  "头像大小不能超过 1MB": {
+    "scene": "api",
+    "count": 1
+  },
+  "头像宽高必须在 128 到 2048 像素之间": {
+    "scene": "api",
+    "count": 1
+  },
+  "密码长度必须为 6 到 26 个字符": {
+    "scene": "api",
+    "count": 1
+  },
+  "昵称不能为空且不能超过 64 个字节": {
+    "scene": "api",
+    "count": 1
+  },
+  "正在前往 GitHub…": {
+    "scene": "js",
+    "count": 2
+  },
+  "确认代码": {
+    "scene": "js",
+    "count": 2
+  },
+  "绑定 GitHub": {
+    "scene": "js",
+    "count": 2
+  },
+  "使用 GitHub 登录": {
+    "scene": "js",
+    "count": 3
+  },
+  "使用 GitHub 一键注册": {
+    "scene": "js",
+    "count": 2
+  },
+  "重新开始": {
+    "scene": "js",
+    "count": 1
+  },
+  "正在准备 GitHub 授权…": {
+    "scene": "js",
+    "count": 1
+  },
+  "连接不稳定，正在重试…": {
+    "scene": "js",
+    "count": 1
+  },
+  "浏览器拦截了弹出窗口": {
+    "scene": "js",
+    "count": 1
+  },
+  "点下面的按钮，在新标签页中打开 GitHub 授权页。": {
+    "scene": "js",
+    "count": 1
+  },
+  "打开 GitHub 授权页": {
+    "scene": "js",
+    "count": 1
+  },
+  "在新标签页中完成授权": {
+    "scene": "js",
+    "count": 1
+  },
+  "在新窗口中完成授权": {
+    "scene": "js",
+    "count": 1
+  },
+  "重新打开授权页": {
+    "scene": "js",
+    "count": 1
+  },
+  "在 GitHub 授权后，确认页上的代码应与这里一致": {
+    "scene": "js",
+    "count": 1
+  },
+  "等待授权": {
+    "scene": "js",
+    "count": 1
+  },
+  "{time} 后失效": {
+    "scene": "js",
+    "count": 1
+  },
+  "已登录应用商店": {
+    "scene": "js",
+    "count": 2
+  },
+  "已绑定 GitHub": {
+    "scene": "js",
+    "count": 2
+  },
+  "正在刷新页面…": {
+    "scene": "js",
+    "count": 1
+  },
+  "授权没有完成": {
+    "scene": "js",
+    "count": 2
+  },
+  "请重新开始": {
+    "scene": "js",
+    "count": 1
+  },
+  "授权已超时": {
+    "scene": "js",
+    "count": 2
+  },
+  "代码已失效，请重新开始。": {
+    "scene": "js",
+    "count": 1
+  },
+  "GitHub 授权地址无效，请重试": {
+    "scene": "js",
+    "count": 1
+  },
+  "6–26 个字符": {
+    "scene": "js",
+    "count": 1
+  },
+  "再输入一次": {
+    "scene": "js",
+    "count": 1
+  },
+  "这个账户还没有登录密码。设置后，可以用以下账号和密码登录应用商店：": {
+    "scene": "js",
+    "count": 1
+  },
+  "这个账户还没有登录密码。设置后，可以用账号和密码登录应用商店。": {
+    "scene": "js",
+    "count": 1
+  },
+  "保存密码": {
+    "scene": "js",
+    "count": 2
+  },
+  "设置应用商店账户密码": {
+    "scene": "js",
+    "count": 1
+  },
+  "请再输入一次新密码": {
+    "scene": "js",
+    "count": 1
+  },
+  "两次输入的密码不一致": {
+    "scene": "js",
+    "count": 1
+  },
+  "正在保存…": {
+    "scene": "js",
+    "count": 1
+  },
+  "密码已设置": {
+    "scene": "js",
+    "count": 1
+  },
+  "绑定于 {date}": {
+    "scene": "js",
+    "count": 1
+  },
+  "绑定后可以用 GitHub 一键登录": {
+    "scene": "js",
+    "count": 1
+  },
+  "解除绑定": {
+    "scene": "js",
+    "count": 2
+  },
+  "设置密码": {
+    "scene": "js",
+    "count": 2
+  },
+  "先设置密码才能解除绑定": {
+    "scene": "js",
+    "count": 1
+  },
+  "GitHub 账号": {
+    "scene": "js",
+    "count": 1
+  },
+  "解除 GitHub 绑定？": {
+    "scene": "js",
+    "count": 1
+  },
+  "解除后不能再用 @{login} 登录这个账户，之后可以重新绑定。": {
+    "scene": "js",
+    "count": 1
+  },
+  "已解除 GitHub 绑定": {
+    "scene": "js",
+    "count": 2
+  },
+  "头像已被锁定，无法更换": {
+    "scene": "api",
+    "count": 1
+  },
+  "昵称审核暂时无法使用，请稍后再试": {
+    "scene": "api",
+    "count": 1
+  },
+  "这个昵称已经有人使用": {
+    "scene": "api",
+    "count": 1
+  },
+  "头像不能超过 1 MB": {
+    "scene": "api",
+    "count": 1
+  },
+  "请上传有效的 PNG、JPEG 或 WebP 图片": {
+    "scene": "api",
+    "count": 1
+  },
+  "头像保存失败，请稍后再试": {
+    "scene": "api",
+    "count": 1
+  },
+  "昵称审核太频繁，请稍后再试": {
+    "scene": "api",
+    "count": 1
+  },
+  "昵称长度须为 2～16 个字": {
+    "scene": "api",
+    "count": 1
+  },
+  "昵称至少要有一个文字或字母": {
+    "scene": "api",
+    "count": 1
+  },
+  "昵称已被锁定，无法修改": {
+    "scene": "api",
+    "count": 1
+  },
+  "头像的宽和高须介于 128～2048 像素": {
+    "scene": "api",
+    "count": 1
+  },
+  "暂时无法建立个人资料，请稍后再试": {
+    "scene": "api",
+    "count": 1
+  },
+  "暂时无法确认剩余次数，请稍后再试": {
+    "scene": "api",
+    "count": 1
+  },
+  "今天的头像上传次数已用完，请明天再试": {
+    "scene": "api",
+    "count": 1
+  },
+  "GitHub 登录暂未开放": {
+    "scene": "api",
+    "count": 1
+  },
+  "授权请求无效或已使用，请回到后台重新操作": {
+    "scene": "api",
+    "count": 1
+  },
+  "请求网站的域名格式不正确": {
+    "scene": "api",
+    "count": 1
+  },
+  "授权已过期，请回到后台重新操作": {
+    "scene": "api",
+    "count": 1
+  },
+  "已取消 GitHub 授权": {
+    "scene": "api",
+    "count": 1
+  },
+  "无法验证这次授权，请使用原来的浏览器重新操作": {
+    "scene": "api",
+    "count": 1
+  },
+  "无法获取 GitHub 授权，请回到后台重新操作": {
+    "scene": "api",
+    "count": 1
+  },
+  "这个商店账号目前无法使用": {
+    "scene": "api",
+    "count": 1
+  },
+  "这个网络今天的 GitHub 注册次数已用完，请明天再试": {
+    "scene": "api",
+    "count": 1
+  },
+  "这个 GitHub 账号已绑定其他商店账号": {
+    "scene": "api",
+    "count": 1
+  },
+  "这个商店账号已绑定 GitHub": {
+    "scene": "api",
+    "count": 1
+  },
+  "这个商店账号还没有绑定 GitHub": {
+    "scene": "api",
+    "count": 1
+  },
+  "请先设置密码再解除绑定": {
+    "scene": "api",
+    "count": 1
+  },
+  "已设置过密码，请使用修改密码功能": {
+    "scene": "api",
+    "count": 1
+  },
+  "密码长度须为 6 到 26 个字符": {
+    "scene": "api",
+    "count": 1
+  },
+  "绑定信息已变更，请回到后台重新操作": {
+    "scene": "api",
+    "count": 1
+  },
+  "暂时无法完成 GitHub 授权，请稍后再试": {
+    "scene": "api",
+    "count": 1
+  },
+  "上传后会自动审核，通常几秒钟": {
+    "scene": "js",
+    "count": 1
+  },
+  "保存后会自动审核，通常几秒钟。": {
+    "scene": "js",
+    "count": 1
+  },
+  "正在审核头像，通常几秒钟": {
+    "scene": "js",
+    "count": 2
+  },
+  "新头像正在审核…": {
+    "scene": "js",
+    "count": 1
+  },
+  "头像没有通过审核": {
+    "scene": "js",
+    "count": 1
+  },
+  "头像没有通过审核：{reason}": {
+    "scene": "js",
+    "count": 2
+  },
+  "当前头像没有变化，可以调整裁剪范围或换一张图片。": {
+    "scene": "js",
+    "count": 1
+  },
+  "当前头像没有变化。今天的更换次数已用完，请明天再试。": {
+    "scene": "js",
+    "count": 1
+  },
+  "当前头像没有变化。": {
+    "scene": "js",
+    "count": 1
+  },
+  "无法读取这个文件": {
+    "scene": "js",
+    "count": 1
+  },
+  "图片太大了，请换一张小一点的": {
+    "scene": "js",
+    "count": 1
+  },
+  "暂不支持 HEIC 图片，请先转成 JPG 或 PNG": {
+    "scene": "js",
+    "count": 2
+  },
+  "只能添加 PNG、JPG、WebP、GIF 或 BMP 图片": {
+    "scene": "js",
+    "count": 2
+  },
+  "图片尺寸太大了，请换一张小一点的": {
+    "scene": "js",
+    "count": 1
+  },
+  "这张图片打不开，可能已损坏": {
+    "scene": "js",
+    "count": 3
+  },
+  "图片太小了，至少要 32×32 像素": {
+    "scene": "js",
+    "count": 1
+  },
+  "这张图片压缩后仍然太大，请裁剪后再试": {
+    "scene": "js",
+    "count": 1
+  },
+  "上传超时，请重试": {
+    "scene": "js",
+    "count": 1
+  },
+  "已添加的图片": {
+    "scene": "js",
+    "count": 1
+  },
+  "每条评论最多 {count} 张图片": {
+    "scene": "js",
+    "count": 3
+  },
+  "每条评论最多 {count} 张图片，多出的 {extra} 张没有添加": {
+    "scene": "js",
+    "count": 1
+  },
+  "已添加 {count} 张图片": {
+    "scene": "js",
+    "count": 1
+  },
+  "已移除图片": {
+    "scene": "js",
+    "count": 1
+  },
+  "第 {n} 张图片": {
+    "scene": "js",
+    "count": 2
+  },
+  "正在处理": {
+    "scene": "js",
+    "count": 1
+  },
+  "正在上传 {percent}%": {
+    "scene": "js",
+    "count": 1
+  },
+  "点按重试": {
+    "scene": "js",
+    "count": 1
+  },
+  "移除第 {n} 张图片": {
+    "scene": "js",
+    "count": 1
+  },
+  "{count} 张图片": {
+    "scene": "js",
+    "count": 1
+  },
+  "查看图片 {n}/{total}": {
+    "scene": "js",
+    "count": 1
+  },
+  "查看图片": {
+    "scene": "js",
+    "count": 1
+  },
+  "图片加载失败": {
+    "scene": "js",
+    "count": 2
+  },
+  "审核中，其他人暂时看不到": {
+    "scene": "js",
+    "count": 1
+  },
+  "移除图片": {
+    "scene": "js",
+    "count": 3
+  },
+  "上一张": {
+    "scene": "js",
+    "count": 2
+  },
+  "下一张": {
+    "scene": "js",
+    "count": 2
+  },
+  "移除这张图片？移除后其他人将看不到它": {
+    "scene": "js",
+    "count": 1
+  },
+  "最近使用": {
+    "scene": "js",
+    "count": 1
+  },
+  "笑脸": {
+    "scene": "js",
+    "count": 1
+  },
+  "手势": {
+    "scene": "js",
+    "count": 1
+  },
+  "爱心": {
+    "scene": "js",
+    "count": 1
+  },
+  "庆祝": {
+    "scene": "js",
+    "count": 1
+  },
+  "物品": {
+    "scene": "js",
+    "count": 1
+  },
+  "符号": {
+    "scene": "js",
+    "count": 1
+  },
+  "表情分类": {
+    "scene": "js",
+    "count": 1
+  },
+  "还没有用过的表情": {
+    "scene": "js",
+    "count": 1
+  },
+  "表情": {
+    "scene": "js",
+    "count": 2
+  },
+  "已取消发送": {
+    "scene": "js",
+    "count": 1
+  },
+  "图片已移除": {
+    "scene": "js",
+    "count": 1
+  },
+  "添加图片": {
+    "scene": "js",
+    "count": 2
+  },
+  "有图片没有传上去，重试或移除后再发送": {
+    "scene": "js",
+    "count": 2
+  },
+  "图片传完后自动发送": {
+    "scene": "js",
+    "count": 2
+  },
+  "切换到键盘": {
+    "scene": "js",
+    "count": 1
+  },
+  "添加图片，也可以直接粘贴或拖进来": {
+    "scene": "js",
+    "count": 1
+  },
+  "松开即可添加图片": {
+    "scene": "js",
+    "count": 1
+  },
+  "企业版用户": {
+    "scene": "js",
+    "count": 1
+  },
+  "图片已失效，请重新上传": {
+    "scene": "api",
+    "count": 1
+  },
+  "请上传 PNG、JPEG 或 WebP 格式的图片": {
+    "scene": "api",
+    "count": 1
+  },
+  "图片太大了，请压缩后再上传": {
+    "scene": "api",
+    "count": 1
+  },
+  "图片的宽和高须介于 32～2560 像素": {
+    "scene": "api",
+    "count": 1
+  },
+  "图片保存失败，请稍后再试": {
+    "scene": "api",
+    "count": 1
+  },
+  "今天上传的图片太多了，请明天再试": {
+    "scene": "api",
+    "count": 1
+  },
+  "留言暂停中，暂时不能上传图片": {
+    "scene": "api",
+    "count": 1
+  },
+  "图片参数不正确": {
+    "scene": "api",
+    "count": 1
+  },
+  "一则评论最多附 4 张图片": {
+    "scene": "api",
+    "count": 1
+  },
+  "图片不存在或已删除": {
+    "scene": "api",
+    "count": 1
+  },
+  "无权删除这张图片": {
+    "scene": "api",
+    "count": 1
+  },
+  "头像审核暂时无法使用，请稍后再试": {
+    "scene": "api",
+    "count": 1
+  },
+  "头像审核太频繁，请稍后再试": {
+    "scene": "api",
+    "count": 1
+  },
+  "图片没有通过安全审查": {
+    "scene": "api",
+    "count": 1
+  },
+  "只支持 PNG、JPEG、WebP 图片": {
+    "scene": "api",
+    "count": 1
+  },
+  "企业版应用可直接安装": {
+    "scene": "js",
+    "count": 1
+  },
+  "新的评论和回复会出现在这里": {
+    "scene": "js",
+    "count": 1
+  },
+  "更多": {
+    "scene": "tpl",
+    "count": 1
+  },
+  "运行环境": {
+    "scene": "tpl",
+    "count": 1
+  },
+  "影响全站速度": {
+    "scene": "tpl",
+    "count": 1
+  },
+  "关闭运行环境提示": {
+    "scene": "tpl",
+    "count": 1
+  },
+  "宝塔": {
+    "scene": "js",
+    "count": 1
+  },
+  "软件商店": {
+    "scene": "js",
+    "count": 1
+  },
+  "安装扩展": {
+    "scene": "js",
+    "count": 1
+  },
+  "OPcache 未开启": {
+    "scene": "js",
+    "count": 1
+  },
+  "OPcache 缓存文件数快满": {
+    "scene": "js",
+    "count": 1
+  },
+  "已用": {
+    "scene": "js",
+    "count": 1
+  },
+  "配置文件": {
+    "scene": "js",
+    "count": 1
+  },
+  "OPcache 内存快满": {
+    "scene": "js",
+    "count": 1
+  },
+  "网站": {
+    "scene": "js",
+    "count": 1
+  },
+  "Xdebug 已加载": {
+    "scene": "js",
+    "count": 1
+  },
+  "效能分析": {
+    "scene": "tpl",
+    "count": 1
+  },
+  "插件效能分析": {
+    "scene": "js",
+    "count": 1
+  },
+  "取样中": {
+    "scene": "js",
+    "count": 1
+  },
+  "未在取样": {
+    "scene": "js",
+    "count": 1
+  },
+  "取样时长": {
+    "scene": "js",
+    "count": 1
+  },
+  "开始取样": {
+    "scene": "js",
+    "count": 1
+  },
+  "停止": {
+    "scene": "js",
+    "count": 1
+  },
+  "取样期间照常使用后台和前台，这里会列出每个插件平均让每次请求多花多少时间。数字越大，越值得先检查或停用那个插件。": {
+    "scene": "js",
+    "count": 1
+  },
+  "每次请求": {
+    "scene": "js",
+    "count": 1
+  },
+  "最慢一次": {
+    "scene": "js",
+    "count": 1
+  },
+  "触发次数": {
+    "scene": "js",
+    "count": 1
+  },
+  "主要耗时位置": {
+    "scene": "js",
+    "count": 1
+  },
+  "还没有数据。开始取样后照常操作几分钟，再回来看。": {
+    "scene": "js",
+    "count": 1
+  },
+  "已开始取样": {
+    "scene": "api",
+    "count": 1
+  },
+  "已停止取样": {
+    "scene": "api",
+    "count": 1
+  },
+  "已清空": {
+    "scene": "api",
+    "count": 1
+  },
+  "已取样 {n} 次请求": {
+    "scene": "js",
+    "count": 1
+  },
+  "自 {time} 起": {
+    "scene": "js",
+    "count": 1
+  },
+  "血腥暴力内容": {
+    "scene": "js",
+    "count": 1
+  },
+  "消息发送成功": {
+    "scene": "js",
+    "count": 1
+  },
+  "全店加价": {
+    "scene": "js",
+    "count": 1
+  },
+  "上级会员": {
+    "scene": "js",
+    "count": 1
+  },
+  "同 IP 会员": {
+    "scene": "js",
+    "count": 1
+  },
+  "账户安全": {
+    "scene": "js",
+    "count": 1
+  },
+  "店铺订单": {
+    "scene": "js",
+    "count": 1
+  },
+  "店铺已关闭": {
+    "scene": "js",
+    "count": 1
+  },
+  "店铺资料": {
+    "scene": "js",
+    "count": 1
+  },
+  "两步验证": {
+    "scene": "js",
+    "count": 1
+  },
+  "店铺商品": {
+    "scene": "js",
+    "count": 1
+  },
+  "重置登录密码": {
+    "scene": "js",
+    "count": 1
+  },
+  "查看收款码": {
+    "scene": "js",
+    "count": 1
+  },
+  "会员链接": {
+    "scene": "js",
+    "count": 1
+  },
+  "登录记录": {
+    "scene": "js",
+    "count": 1
+  },
+  "登录于": {
+    "scene": "js",
+    "count": 1
+  },
+  "累计充值": {
+    "scene": "js",
+    "count": 1
+  },
+  "发站内信": {
+    "scene": "js",
+    "count": 1
+  },
+  "{n} 笔订单": {
+    "scene": "js",
+    "count": 1
+  },
+  "复制会员链接": {
+    "scene": "js",
+    "count": 1
+  },
+  "下级会员": {
+    "scene": "js",
+    "count": 1
+  },
+  "累计消费": {
+    "scene": "js",
+    "count": 1
+  },
+  "将关闭店铺「{name}」并取消该会员的商户等级，店铺设置会被删除。确定吗？": {
+    "scene": "js",
+    "count": 1
+  },
+  "账单": {
+    "scene": "js",
+    "count": 1
+  },
+  "下级": {
+    "scene": "js",
+    "count": 1
+  },
+  "网络异常，请稍后再试": {
+    "scene": "js",
+    "count": 1
+  },
+  "立即生效": {
+    "scene": "js",
+    "count": 1
+  },
+  "店铺交易": {
+    "scene": "js",
+    "count": 1
+  },
+  "累计交易": {
+    "scene": "js",
+    "count": 1
+  },
+  "收款信息": {
+    "scene": "js",
+    "count": 1
+  },
+  "新密码至少 6 位": {
+    "scene": "js",
+    "count": 1
+  },
+  "已让 {n} 个设备下线": {
+    "scene": "js",
+    "count": 1
+  },
+  "最近登录 IP": {
+    "scene": "js",
+    "count": 1
+  },
+  "推广收益": {
+    "scene": "js",
+    "count": 1
+  },
+  "开店时间": {
+    "scene": "js",
+    "count": 1
+  },
+  "{n} 人": {
+    "scene": "js",
+    "count": 1
+  },
+  "该会员当前没有在线的设备": {
+    "scene": "js",
+    "count": 1
+  },
+  "商品已删除": {
+    "scene": "js",
+    "count": 1
+  },
+  "注册于": {
+    "scene": "js",
+    "count": 1
+  },
+  "会员详情": {
+    "scene": "js",
+    "count": 1
+  },
+  "从未登录": {
+    "scene": "js",
+    "count": 1
+  },
+  "请填写标题和内容": {
+    "scene": "js",
+    "count": 1
+  },
+  "通行密钥": {
+    "scene": "js",
+    "count": 1
+  },
+  "安全日志": {
+    "scene": "js",
+    "count": 1
+  },
+  "还没有账单": {
+    "scene": "js",
+    "count": 1
+  },
+  "还没有推广订单": {
+    "scene": "js",
+    "count": 1
+  },
+  "关闭店铺": {
+    "scene": "js",
+    "count": 1
+  },
+  "硬币余额": {
+    "scene": "js",
+    "count": 1
+  },
+  "该会员所有设备上的登录都会立即失效，需要重新登录。确定吗？": {
+    "scene": "js",
+    "count": 1
+  },
+  "去处理": {
+    "scene": "js",
+    "count": 1
+  },
+  "会员资料分页": {
+    "scene": "js",
+    "count": 1
+  },
+  "基本资料": {
+    "scene": "js",
+    "count": 1
+  },
+  "安全": {
+    "scene": "js",
+    "count": 1
+  },
+  "快捷功能": {
+    "scene": "js",
+    "count": 1
+  },
+  "在线设备": {
+    "scene": "js",
+    "count": 1
+  },
+  "仅站长可用": {
+    "scene": "js",
+    "count": 1
+  },
+  "强制下线": {
+    "scene": "js",
+    "count": 1
+  },
+  "登录密码已重置": {
+    "scene": "js",
+    "count": 1
+  },
+  "编辑资料": {
+    "scene": "js",
+    "count": 1
+  },
+  "累计硬币": {
+    "scene": "js",
+    "count": 1
+  },
+  "资金验证": {
+    "scene": "js",
+    "count": 1
+  },
+  "没有在线的设备": {
+    "scene": "js",
+    "count": 1
+  },
+  "{n} 笔已付订单": {
+    "scene": "js",
+    "count": 1
+  },
+  "已按登录 IP 筛选会员": {
+    "scene": "js",
+    "count": 1
+  },
+  "查看商品详情": {
+    "scene": "js",
+    "count": 1
+  },
+  "查看会员详情": {
+    "scene": "js",
+    "count": 1
+  },
+  "全部操作": {
+    "scene": "js",
+    "count": 1
+  },
+  "上一条": {
+    "scene": "js",
+    "count": 1
+  },
+  "刷新失败，请稍后再试": {
+    "scene": "js",
+    "count": 1
+  },
+  "下一条": {
+    "scene": "js",
+    "count": 1
+  },
+  "没能载入": {
+    "scene": "js",
+    "count": 1
+  },
+  "暂无记录": {
+    "scene": "js",
+    "count": 1
+  },
+  "接收会员": {
+    "scene": "js",
+    "count": 1
+  },
+  "跳转链接": {
+    "scene": "js",
+    "count": 1
+  },
+  "同时发邮件": {
+    "scene": "js",
+    "count": 1
+  },
+  "会员在消息中心看到的标题": {
+    "scene": "js",
+    "count": 1
+  },
+  "空一行分段": {
+    "scene": "js",
+    "count": 1
+  },
+  "选填，例如 /user/order": {
+    "scene": "js",
+    "count": 1
+  },
+  "至少 6 位，提交后立即生效": {
+    "scene": "js",
+    "count": 1
+  },
+  "冻结期": {
+    "scene": "js",
+    "count": 1
+  },
+  "{n} 个": {
+    "scene": "js",
+    "count": 1
+  },
+  "概览": {
+    "scene": "js",
+    "count": 1
+  },
+  "强制下线只接受 POST 请求": {
+    "scene": "api",
+    "count": 1
+  },
+  "仅会员": {
+    "scene": "js",
+    "count": 1
+  },
+  "排序 {n}": {
+    "scene": "js",
+    "count": 1
+  },
+  "秒杀已结束": {
+    "scene": "js",
+    "count": 1
+  },
+  "{start} 至 {end}": {
+    "scene": "js",
+    "count": 1
+  },
+  "由对接平台供货": {
+    "scene": "js",
+    "count": 1
+  },
+  "后台链接": {
+    "scene": "js",
+    "count": 1
+  },
+  "数量 {n}": {
+    "scene": "js",
+    "count": 1
+  },
+  "卡密库存": {
+    "scene": "js",
+    "count": 1
+  },
+  "按规格": {
+    "scene": "js",
+    "count": 1
+  },
+  "发货": {
+    "scene": "js",
+    "count": 1
+  },
+  "销售额": {
+    "scene": "js",
+    "count": 1
+  },
+  "购买规则": {
+    "scene": "js",
+    "count": 1
+  },
+  "{n} 折": {
+    "scene": "js",
+    "count": 1
+  },
+  "已取消推荐": {
+    "scene": "js",
+    "count": 1
+  },
+  "长期有效": {
+    "scene": "js",
+    "count": 1
+  },
+  "取消推荐": {
+    "scene": "js",
+    "count": 1
+  },
+  "在优惠券管理中查看全部 {n} 张": {
+    "scene": "js",
+    "count": 1
+  },
+  "已用 {used} 次 · 剩余 {left} 次": {
+    "scene": "js",
+    "count": 1
+  },
+  "秒杀未开始": {
+    "scene": "js",
+    "count": 1
+  },
+  "下架": {
+    "scene": "js",
+    "count": 1
+  },
+  "展示": {
+    "scene": "js",
+    "count": 1
+  },
+  "对接加价": {
+    "scene": "js",
+    "count": 1
+  },
+  "本周 {amount}": {
+    "scene": "js",
+    "count": 1
+  },
+  "付款即发货": {
+    "scene": "js",
+    "count": 1
+  },
+  "累计": {
+    "scene": "js",
+    "count": 1
+  },
+  "{min} – {max} 件": {
+    "scene": "js",
+    "count": 1
+  },
+  "商品二维码": {
+    "scene": "js",
+    "count": 1
+  },
+  "信息": {
+    "scene": "js",
+    "count": 1
+  },
+  "缺货": {
+    "scene": "js",
+    "count": 1
+  },
+  "远端同步": {
+    "scene": "js",
+    "count": 1
+  },
+  "复制后台链接": {
+    "scene": "js",
+    "count": 1
+  },
+  "未填写": {
+    "scene": "js",
+    "count": 1
+  },
+  "商品链接": {
+    "scene": "js",
+    "count": 1
+  },
+  "推广分成": {
+    "scene": "js",
+    "count": 1
+  },
+  "未设置": {
+    "scene": "js",
+    "count": 1
+  },
+  "上游代码": {
+    "scene": "js",
+    "count": 1
+  },
+  "下载图片": {
+    "scene": "js",
+    "count": 1
+  },
+  "{n} 条未读": {
+    "scene": "js",
+    "count": 1
+  },
+  "近 14 天": {
+    "scene": "js",
+    "count": 1
+  },
+  "上架": {
+    "scene": "js",
+    "count": 1
+  },
+  "退款 {n} 笔": {
+    "scene": "js",
+    "count": 1
+  },
+  "加价 {n}%": {
+    "scene": "js",
+    "count": 1
+  },
+  "{time} 到期": {
+    "scene": "js",
+    "count": 1
+  },
+  "昨日 {amount}": {
+    "scene": "js",
+    "count": 1
+  },
+  "近 14 天共 {n} 笔，{amount}": {
+    "scene": "js",
+    "count": 1
+  },
+  "锁定 {locked} · 已售 {sold}": {
+    "scene": "js",
+    "count": 1
+  },
+  "单次购买": {
+    "scene": "js",
+    "count": 1
+  },
+  "对接": {
+    "scene": "js",
+    "count": 1
+  },
+  "已推荐": {
+    "scene": "js",
+    "count": 1
+  },
+  "游客": {
+    "scene": "js",
+    "count": 1
+  },
+  "商品已隐藏": {
+    "scene": "js",
+    "count": 1
+  },
+  "加价 {amount}": {
+    "scene": "js",
+    "count": 1
+  },
+  "创建于 {time}": {
+    "scene": "js",
+    "count": 1
+  },
+  "累计销售": {
+    "scene": "js",
+    "count": 1
+  },
+  "{n} 件": {
+    "scene": "js",
+    "count": 1
+  },
+  "已被平台下架": {
+    "scene": "js",
+    "count": 1
+  },
+  "零售价低于成本价": {
+    "scene": "js",
+    "count": 1
+  },
+  "今天": {
+    "scene": "js",
+    "count": 1
+  },
+  "货源托管": {
+    "scene": "js",
+    "count": 1
+  },
+  "允许": {
+    "scene": "js",
+    "count": 1
+  },
+  "未售 {unsold}，锁定 {locked}，已售 {sold}": {
+    "scene": "js",
+    "count": 1
+  },
+  "最多 {n} 件": {
+    "scene": "js",
+    "count": 1
+  },
+  "商品已下架": {
+    "scene": "js",
+    "count": 1
+  },
+  "暂无优惠券": {
+    "scene": "js",
+    "count": 1
+  },
+  "秒杀": {
+    "scene": "js",
+    "count": 1
+  },
+  "会员价低于成本价": {
+    "scene": "js",
+    "count": 1
+  },
+  "前台查看": {
+    "scene": "js",
+    "count": 1
+  },
+  "解除": {
+    "scene": "js",
+    "count": 1
+  },
+  "{n} 个规格缺货": {
+    "scene": "js",
+    "count": 1
+  },
+  "商品资料卡": {
+    "scene": "js",
+    "count": 1
+  },
+  "成本价 {cost}，零售价 {price}，会员价 {member}": {
+    "scene": "js",
+    "count": 1
+  },
+  "在卡密管理中查看全部 {n} 张": {
+    "scene": "js",
+    "count": 1
+  },
+  "暂无销售数据": {
+    "scene": "js",
+    "count": 1
+  },
+  "剩余 {n} 张": {
+    "scene": "js",
+    "count": 1
+  },
+  "今日销售": {
+    "scene": "js",
+    "count": 1
+  },
+  "库存已售罄": {
+    "scene": "js",
+    "count": 1
+  },
+  "跟随全站": {
+    "scene": "js",
+    "count": 1
+  },
+  "本月销售": {
+    "scene": "js",
+    "count": 1
+  },
+  "不可用": {
+    "scene": "js",
+    "count": 1
+  },
+  "对接商品": {
+    "scene": "js",
+    "count": 1
+  },
+  "分站上架": {
+    "scene": "js",
+    "count": 1
+  },
+  "自动货源托管": {
+    "scene": "js",
+    "count": 1
+  },
+  "商品标签": {
+    "scene": "js",
+    "count": 1
+  },
+  "{n} 笔": {
+    "scene": "js",
+    "count": 1
+  },
+  "仅限会员": {
+    "scene": "js",
+    "count": 1
+  },
+  "会员折扣": {
+    "scene": "js",
+    "count": 1
+  },
+  "同分类商品": {
+    "scene": "js",
+    "count": 1
+  },
+  "打开商家的会员详情": {
+    "scene": "js",
+    "count": 1
+  },
+  "平台下架中，解除后才能上架": {
+    "scene": "js",
+    "count": 1
+  },
+  "剩余 {n} 张，本周售出 {w} 笔": {
+    "scene": "js",
+    "count": 1
+  },
+  "商品详情": {
+    "scene": "js",
+    "count": 1
+  },
+  "对接发货": {
+    "scene": "js",
+    "count": 1
+  },
+  "至少 {n} 件": {
+    "scene": "js",
+    "count": 1
+  },
+  "销售": {
+    "scene": "js",
+    "count": 1
+  },
+  "分站销售": {
+    "scene": "js",
+    "count": 1
+  },
+  "{n} 笔提现待处理": {
+    "scene": "js",
+    "count": 1
+  },
+  "从未使用": {
+    "scene": "js",
+    "count": 1
+  },
+  "在提现管理中查看全部 {n} 笔": {
+    "scene": "js",
+    "count": 1
+  },
+  "暂无账单": {
+    "scene": "js",
+    "count": 1
+  },
+  "会员已禁用": {
+    "scene": "js",
+    "count": 1
+  },
+  "未命名的通行密钥": {
+    "scene": "js",
+    "count": 1
+  },
+  "打电话": {
+    "scene": "js",
+    "count": 1
+  },
+  "发邮件": {
+    "scene": "js",
+    "count": 1
+  },
+  "暂无安全日志": {
+    "scene": "js",
+    "count": 1
+  },
+  "暂无店铺订单": {
+    "scene": "js",
+    "count": 1
+  },
+  "上次使用": {
+    "scene": "js",
+    "count": 1
+  },
+  "在充值订单中查看全部 {n} 笔": {
+    "scene": "js",
+    "count": 1
+  },
+  "暂无订单": {
+    "scene": "js",
+    "count": 1
+  },
+  "暂无在线设备": {
+    "scene": "js",
+    "count": 1
+  },
+  "暂无通行密钥": {
+    "scene": "js",
+    "count": 1
+  },
+  "在工单管理中查看全部 {n} 个": {
+    "scene": "js",
+    "count": 1
+  },
+  "在订单管理中查看店铺全部订单": {
+    "scene": "js",
+    "count": 1
+  },
+  "{n} 位": {
+    "scene": "js",
+    "count": 1
+  },
+  "暂无工单": {
+    "scene": "js",
+    "count": 1
+  },
+  "暂无站内信": {
+    "scene": "js",
+    "count": 1
+  },
+  "未设置对接白名单": {
+    "scene": "js",
+    "count": 1
+  },
+  "暂无店铺商品": {
+    "scene": "js",
+    "count": 1
+  },
+  "会员资料卡": {
+    "scene": "js",
+    "count": 1
+  },
+  "暂无提现记录": {
+    "scene": "js",
+    "count": 1
+  },
+  "处理": {
+    "scene": "js",
+    "count": 1
+  },
+  "在账单管理中查看全部 {n} 条": {
+    "scene": "js",
+    "count": 1
+  },
+  "对接 IP 白名单": {
+    "scene": "js",
+    "count": 1
+  },
+  "{n} 个工单未结束": {
+    "scene": "js",
+    "count": 1
+  },
+  "复制为文字摘要": {
+    "scene": "js",
+    "count": 1
+  },
+  "在订单管理中查看全部 {n} 笔": {
+    "scene": "js",
+    "count": 1
+  },
+  "打开上级会员": {
+    "scene": "js",
+    "count": 1
+  },
+  "在会员列表中查看全部 {n} 位下级": {
+    "scene": "js",
+    "count": 1
+  },
+  "对接下单不限来源 IP": {
+    "scene": "js",
+    "count": 1
+  },
+  "添加于": {
+    "scene": "js",
+    "count": 1
+  },
+  "7 天内有高风险登录": {
+    "scene": "js",
+    "count": 1
+  },
+  "暂无推广订单": {
+    "scene": "js",
+    "count": 1
+  },
+  "暂无下级会员": {
+    "scene": "js",
+    "count": 1
+  },
+  "暂无充值记录": {
+    "scene": "js",
+    "count": 1
+  },
+  "插件出错，请联系插件作者": {
+    "scene": "js",
+    "count": 1
   }
 }

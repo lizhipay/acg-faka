@@ -40,6 +40,7 @@ class Config extends Model
      * 的内容推导，拿到网站目录就能解开），也不进 list() 交给模板的 $config。
      */
     private const NEVER_CACHE = ['request_log_key', 'csp_nonce_secret'];
+    private const CONTEXT_SECRETS = '_DB_CONFIG_SECRETS';
     private const CONTEXT_SNAPSHOT = '_DB_CONFIG_SNAPSHOT';
     private const CONTEXT_EXCLUSIVE_LOCK = '_DB_CONFIG_EXCLUSIVE_LOCK';
     private const CONTEXT_REPAIRED = '_DB_CONFIG_REPAIRED';
@@ -406,15 +407,28 @@ class Config extends Model
      * @return array
      */
     /**
-     * 直接读数据库，不经过任何缓存。
+     * 直接读数据库，不经过 runtime/config。
+     * NEVER_CACHE 的键（CSP nonce 密钥、请求日志密钥）每个请求都要各读一次，这里一条查询取齐、只在本请求内存里复用。
      *
      * @param string $key
      * @return string
      */
     public static function secret(string $key): string
     {
-        $cfg = self::query()->where('key', $key)->first();
-        return $cfg ? (string)$cfg->value : '';
+        if (!in_array($key, self::NEVER_CACHE, true)) {
+            $cfg = self::query()->where('key', $key)->first();
+            return $cfg ? (string)$cfg->value : '';
+        }
+
+        $secrets = Context::get(self::CONTEXT_SECRETS);
+        if (!is_array($secrets)) {
+            $secrets = [];
+            foreach (self::query()->whereIn('key', self::NEVER_CACHE)->orderBy('id')->get(['key', 'value']) as $row) {
+                $secrets[(string)$row->key] ??= (string)$row->value;
+            }
+            Context::set(self::CONTEXT_SECRETS, $secrets);
+        }
+        return $secrets[$key] ?? '';
     }
 
     /**
@@ -432,7 +446,10 @@ class Config extends Model
             $cfg->key = $key;
         }
         $cfg->value = $value;
-        return $cfg->save() === true;
+        $saved = $cfg->save() === true;
+        //本请求后面再读到的必须是刚写进去的值
+        Context::set(self::CONTEXT_SECRETS, null);
+        return $saved;
     }
 
     public static function list(): array

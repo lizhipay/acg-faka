@@ -15,11 +15,15 @@
     }
 
     const STYLE_ID = 'store-social-style';
-    const STYLE_REV = 'social-8';
+    const STYLE_REV = 'social-10';
     const API = '/admin/api/app/social';
     const UNAVAILABLE = 503;
     const MAX_LENGTH = 500;
     const NS = '.storeSocial';
+    //和顶栏的商店账号小红点共用：同一页用窗口事件，其它分页用广播频道
+    const UNREAD_EVENT = 'acg:store-unread';
+    const UNREAD_CHANNEL = 'acg-store-notices';
+    const ID_MAX = 2147483647;
     //文案一律直接写成 i18n 字面量调用：词条提取脚本只认这种写法
     const kindLabel = kind => [i18n('一般讨论'), i18n('问题反馈'), i18n('功能建议')][kind] || i18n('一般讨论');
     const NOTICE_GROUPS = [
@@ -65,6 +69,9 @@
     const notify = (type, text) => {
         if (text && typeof message !== 'undefined' && message && typeof message[type] === 'function') message[type](text);
     };
+    //图片（media.js）和表情（emoji.js）在本文件之前载入；没载到（旧缓存）时评论照常只有文字
+    const media = () => (window.StoreMedia && typeof window.StoreMedia.gallery === 'function' ? window.StoreMedia : null);
+    const emojiKit = () => (window.StoreEmoji && typeof window.StoreEmoji.create === 'function' ? window.StoreEmoji : null);
 
     const h = (tag, props, ...children) => {
         const node = document.createElement(tag);
@@ -205,19 +212,57 @@
         state.pages.forEach(page => page.onAvailability(value));
         state.bells.forEach(bell => bell.sync());
     };
-    const setUnread = value => {
+    //商店给的未读数要告诉顶栏和其它分页；收到别处的数字只更新自己，不再转发，免得来回传
+    const unreadLink = {channel: null, last: null, sending: false};
+    const shareUnread = value => {
+        if (unreadLink.last === value) return;
+        unreadLink.last = value;
+        unreadLink.sending = true;
+        try {
+            window.dispatchEvent(new CustomEvent(UNREAD_EVENT, {detail: {unread: value}}));
+        } catch (error) {
+            // 老浏览器没有 CustomEvent 构造函数：顶栏下一次轮询会自己对上
+        } finally {
+            unreadLink.sending = false;
+        }
+        try {
+            if (unreadLink.channel) unreadLink.channel.postMessage({type: 'unread', unread: value});
+        } catch (error) {
+            // 频道已关闭
+        }
+    };
+    const setUnread = (value, share) => {
         const next = count(value);
         const grew = state.unread !== null && next > state.unread;
         state.unread = next;
         state.unreadAt = Date.now();
         state.bells.forEach(bell => bell.sync(grew));
+        if (share) shareUnread(next);
+    };
+    const receiveUnread = value => {
+        if (value === undefined || value === null || value === '') return;
+        const next = count(value);
+        unreadLink.last = next;
+        if (state.unread === next) return;
+        setUnread(next, false);
+        //别的分页或顶栏全部读完了：开着的通知列表也跟着去掉未读圆点
+        if (next === 0) shell.views.forEach(view => typeof view.allRead === 'function' && view.allRead());
+    };
+    const onUnreadEvent = event => {
+        if (unreadLink.sending) return;
+        const detail = event && event.detail;
+        if (detail && typeof detail === 'object') receiveUnread(detail.unread);
+    };
+    const onUnreadMessage = event => {
+        const data = event && event.data;
+        if (data && typeof data === 'object' && data.type === 'unread') receiveUnread(data.unread);
     };
     const refreshUnread = force => {
         if (!force && Date.now() - state.unreadAt < 20000) return Promise.resolve();
         state.unreadAt = Date.now();
         return request('Notices', {page: 1, limit: 1}).then(data => {
             setAvailable(true);
-            setUnread(data.unread);
+            setUnread(data.unread, true);
         }, () => {
             //只在还不知道商店支不支持时判定为不可用；已经在用的页面偶尔刷新失败，不把整块收起来
             if (state.available === null) setAvailable(false);
@@ -366,6 +411,8 @@
 
     const onShellKeydown = event => {
         if (!shell.root || shell.closing) return;
+        //看大图时键盘归看图层管（Esc 先关看图，不关抽屉）
+        if (media() && media().lightboxOpen()) return;
         if (event.key === 'Escape') {
             const view = topView();
             if (view && typeof view.escape === 'function' && view.escape(event)) {
@@ -398,13 +445,21 @@
     //焦点跑到抽屉外（点了遮罩、程序聚焦）就拉回来；layui 弹层、SweetAlert 这类叠在上面的不管
     const onShellFocusIn = event => {
         if (!shell.root || shell.closing || shell.panel.contains(event.target)) return;
-        if (event.target.closest && event.target.closest('.layui-layer, .swal2-container, #toast-container')) return;
+        if (event.target.closest && event.target.closest('.layui-layer, .swal2-container, #toast-container, .sm-lb')) return;
         shell.panel.focus({preventScroll: true});
     };
     //滚轮、触摸滑动只给抽屉里能滚的区域，别让后面的页面跟着动
     const blockScroll = event => {
         const target = event.target instanceof Element ? event.target : null;
-        if (!target || !target.closest('.ss-scroll, .ss-compose__input, .ss-notes__body')) event.preventDefault();
+        if (!target || !target.closest('.ss-scroll, .ss-compose__input, .ss-notes__body, .se-scroll')) event.preventDefault();
+    };
+    //文件拖进抽屉但没放在输入框上：别让浏览器把图片当网页打开、把后台页面换掉
+    const guardDrop = event => {
+        const files = event.dataTransfer && Array.from(event.dataTransfer.types || []).includes('Files');
+        if (!files) return;
+        event.preventDefault();
+        const target = event.target instanceof Element ? event.target : null;
+        if (event.type === 'dragover' && !(target && target.closest('.ss-composer.can-drop'))) event.dataTransfer.dropEffect = 'none';
     };
     const onShellResize = () => {
         if (shell.root) shell.root.setAttribute('data-mode', shellMode());
@@ -430,6 +485,8 @@
         shell.back.addEventListener('click', () => popView());
         shell.root.addEventListener('wheel', blockScroll, {passive: false});
         shell.root.addEventListener('touchmove', blockScroll, {passive: false});
+        shell.root.addEventListener('dragover', guardDrop);
+        shell.root.addEventListener('drop', guardDrop);
         bindSheetDrag(head);
         document.addEventListener('keydown', onShellKeydown, true);
         document.addEventListener('focusin', onShellFocusIn);
@@ -534,6 +591,7 @@
     };
 
     const teardownShell = () => {
+        if (media()) media().closeLightbox();
         window.clearTimeout(shell.closing);
         shell.closing = 0;
         shell.views.forEach(view => view.destroy());
@@ -559,13 +617,26 @@
 
     /* ---------- 公共片段 ---------- */
 
-    const avatar = (user, small) => {
-        const official = Number(user && user.role) === 2;
-        const node = h('span', {class: 'ss-av' + (small ? ' ss-av--sm' : '') + (official ? ' ss-av--official' : ''), 'aria-hidden': 'true'});
+    //头像：有图显示图（people.js 负责加载失败退回首字），没有就是色相底＋首字；官方一律用认证标志
+    const AVATAR_CLASS = {36: 'ss-av', 26: 'ss-av ss-av--sm', 18: 'ss-av ss-av--xs'};
+    const avatar = (user, size) => {
+        const px = AVATAR_CLASS[size] ? size : 36;
+        const people = window.StorePeople;
+        if (people && typeof people.avatar === 'function') {
+            return people.avatar(user || {}, {size: px, className: AVATAR_CLASS[px]});
+        }
+        const official = Number(user && user.role) === 2 && (!user.name || user.name === '官方');
+        const node = h('span', {class: AVATAR_CLASS[px] + ' ss-av--plain' + (official ? ' ss-av--official' : ''), 'aria-hidden': 'true'});
         if (official) node.append(mi('verified'));
         else node.textContent = initial(user && user.name);
         node.style.setProperty('--h', String(count(user && user.hue) % 360));
         return node;
+    };
+    //插件作者（列表行里的 user）：只有真的上传了头像才放，官方不放
+    const authorAvatar = (author, size) => {
+        const people = window.StorePeople;
+        if (!author || author.official || !people || typeof people.authorAvatar !== 'function') return null;
+        return people.authorAvatar({username: author.name, avatar: author.avatar, official: 0}, size, 'ss-face');
     };
     const starRow = (value, cls) => {
         const score = Math.max(0, Math.min(5, Number(value) || 0));
@@ -625,6 +696,10 @@
             this.composeKind = 0;
             this.busy = {like: false, rate: false, send: false};
             this.timers = new Set();
+            this.tray = null;            // 输入框的附图（media.js），整个视图共用一份，重画输入框不丢
+            this.picker = null;          // 表情面板，跟着输入框重建
+            this.waiting = false;        // 按了发送、图片还在上传：传完自动发
+            this.dragDepth = 0;
             this.node = this.build();
         }
 
@@ -682,7 +757,11 @@
             this.paintHero();
             this.paintEngage();
             this.paintComposer();
-            return h('div', {class: 'ss-view ss-view--plugin'}, this.scroller, this.composer);
+            this.bindAttach();
+            const view = h('div', {class: 'ss-view ss-view--plugin'}, this.scroller, this.composer);
+            //截图在抽屉里任何地方粘贴都收：焦点不一定在输入框里
+            view.addEventListener('paste', event => this.onPaste(event));
+            return view;
         }
 
         mount() {
@@ -700,6 +779,10 @@
         destroy() {
             this.alive = false;
             this.saveDraft();
+            //移除时输入框可能还会触发一次 blur：别让它用已清空的附图覆盖刚存好的草稿
+            this.input = null;
+            if (this.picker) this.picker.destroy();
+            if (this.tray) this.tray.destroy();
             if (this.observer) this.observer.disconnect();
             this.timers.forEach(timer => window.clearTimeout(timer));
             this.timers.clear();
@@ -710,6 +793,15 @@
         }
 
         escape() {
+            if (this.picker && this.picker.isOpen()) {
+                this.picker.close('escape');
+                return true;
+            }
+            if (this.waiting) {
+                this.setWaiting(false);
+                announce(i18n('已取消发送'));
+                return true;
+            }
             const confirm = this.node.querySelector('.ss-confirm:not([hidden])');
             if (confirm) {
                 this.closeConfirm(confirm);
@@ -754,7 +846,7 @@
                 price: seed.price,
                 group: seed.group,
                 update_date: seed.update_date || '',
-                author: seed.user ? {name: seed.user.username || '', official: Number(seed.user.official) === 1} : null
+                author: seed.user ? {name: seed.user.username || '', official: Number(seed.user.official) === 1, avatar: seed.user.avatar || null} : null
             };
         }
 
@@ -764,7 +856,9 @@
             const name = h('h3', {class: 'ss-hero__name', html: inlineHtml(info.plugin_name || '')});
             const by = h('div', {class: 'ss-hero__by'});
             if (info.author && info.author.name) {
-                by.append(h('span', {class: 'ss-hero__author', text: info.author.name}));
+                by.append(h('span', {class: 'ss-hero__author'},
+                    authorAvatar(info.author, 18),
+                    h('span', {class: 'ss-hero__author-name', text: userText(info.author.name)})));
                 if (info.author.official) by.append(h('span', {class: 'ss-badge ss-badge--official', text: i18n('官方')}));
             } else if (!this.detail && !this.detailError) {
                 by.append(h('i', {class: 'ss-skel__line ss-skel__line--short', 'aria-hidden': 'true'}));
@@ -1040,12 +1134,21 @@
             this.detailError = null;
             if (this.hero.querySelector('.ss-inline-error')) this.paintHero();
             try {
-                const data = await request('Detail', {plugin_id: this.id});
+                //从链接打开时已经先取过一次详情（确认插件存在），直接用那一份
+                const preload = this.options.preload;
+                this.options.preload = null;
+                const data = preload && typeof preload === 'object' ? preload : await request('Detail', {plugin_id: this.id});
                 if (!this.alive) return;
                 const plugin = data.plugin || {};
                 const stats = Object.assign({likes: 0, comments: 0, threads: 0, open: 0, rating: 0, rating_count: 0, dist: [0, 0, 0, 0, 0]}, data.stats || {});
                 const me = Object.assign({liked: false, rating: 0, can_comment: false, can_rate: false, is_author: false, is_official: false, reason: ''}, data.me || {});
-                this.detail = {plugin: Object.assign(this.info(), plugin, {id: this.id}), stats, me};
+                const seeded = this.info();
+                const merged = Object.assign({}, seeded, plugin, {id: this.id});
+                //详情没带作者头像时沿用列表那一行的（同一个名字才用）
+                if (merged.author && seeded.author && !merged.author.avatar && seeded.author.avatar && merged.author.name === seeded.author.name) {
+                    merged.author = Object.assign({}, merged.author, {avatar: seeded.author.avatar});
+                }
+                this.detail = {plugin: merged, stats, me};
                 patchStats(this.id, {likes: stats.likes, liked: me.liked, comments: stats.comments, rating: stats.rating, rating_count: stats.rating_count, open: stats.open});
                 setAvailable(true);
             } catch (error) {
@@ -1117,7 +1220,7 @@
                 });
                 setAvailable(true);
                 if (page === 1 && this.focusId) {
-                    const target = [this.focusId, count(data.focus_thread)];
+                    const target = [this.focusId, count(data.focus_thread) || count(this.options.thread)];
                     if (this.detail || this.detailError) this.later(() => this.reveal(target[0], target[1]), 60);
                     else this.pendingReveal = target;
                 }
@@ -1183,16 +1286,19 @@
             if (data.kind === 1 || data.kind === 2) tags.push(h('span', {class: 'ss-tag ss-tag--kind' + data.kind, text: kindLabel(data.kind)}));
             if (data.resolved) tags.push(h('span', {class: 'ss-tag ss-tag--done'}, mi('task_alt'), i18n('已处理')));
             if (data.state === 'hidden') tags.push(h('span', {class: 'ss-tag ss-tag--hidden'}, mi('visibility_off'), i18n('未通过审核，仅你可见')));
+            //只有图片的评论没有正文，不留一行空白
+            const text = userText(data.content);
             const main = h('div', {class: 'ss-c__main'},
                 this.renderHead(data),
                 tags.length ? h('div', {class: 'ss-c__tags'}, tags) : null,
-                h('div', {class: 'ss-c__body', text: userText(data.content)}),
+                text.trim() || !this.hasImages(data) ? h('div', {class: 'ss-c__body', text: text}) : null,
+                this.renderGallery(data, false),
                 this.renderFoot(data, true),
                 this.renderConfirm(data, true));
             thread.repliesNode = h('ol', {class: 'ss-replies'});
             thread.toggleNode = h('div', {class: 'ss-c__more'});
             main.append(thread.repliesNode, thread.toggleNode);
-            node.append(avatar(data.user, false), main);
+            node.append(avatar(data.user, 36), main);
             this.paintReplies(thread);
             return node;
         }
@@ -1200,10 +1306,17 @@
         renderHead(data) {
             const user = data.user || {};
             const head = h('div', {class: 'ss-c__head'});
-            const name = h('span', {class: 'ss-c__name' + (user.role === 2 ? ' is-official' : ''), text: userText(user.name) || '—'});
+            //官方：后台以官方身份发言（名字就是「官方」）用认证标志；官方账号照样显示自己的昵称，名字后面挂「官方」标记，取代「作者」
+            const official = user.role === 2;
+            const system = official && (!user.name || user.name === '官方');
+            const name = h('span', {class: 'ss-c__name' + (system ? ' is-official' : ''), text: userText(user.name) || '—'});
             head.append(name);
-            if (user.role === 2) head.append(mi('verified', 'ss-c__verified'));
+            if (system) head.append(mi('verified', 'ss-c__verified'));
+            else if (official) head.append(h('span', {class: 'ss-badge ss-badge--official'}, mi('verified', 'ss-badge__icon'), i18n('官方')));
             if (user.role === 1) head.append(h('span', {class: 'ss-badge ss-badge--author', text: i18n('作者')}));
+            if (user.enterprise === true && user.role !== 2) {
+                head.append(h('span', {class: 'ss-badge ss-badge--ent', title: i18n('企业版用户')}, mi('workspace_premium', 'ss-badge__crown'), i18n('企业版')));
+            }
             if (user.is_me) head.append(h('span', {class: 'ss-badge ss-badge--me', text: i18n('我')}));
             if (user.rating > 0) head.append(starRow(user.rating, 'ss-stars--xs'));
             return head;
@@ -1241,10 +1354,47 @@
             if (target && target.name && target.name !== (thread.data.user && thread.data.user.name)) {
                 body.append(h('span', {class: 'ss-replyto'}, i18n('回复'), ' ', h('b', {text: '@' + userText(target.name)}), '：'));
             }
-            body.append(document.createTextNode(userText(reply.content)));
+            const text = userText(reply.content);
+            body.append(document.createTextNode(text));
             const tags = reply.state === 'hidden' ? h('div', {class: 'ss-c__tags'}, h('span', {class: 'ss-tag ss-tag--hidden'}, mi('visibility_off'), i18n('未通过审核，仅你可见'))) : null;
-            node.append(avatar(reply.user, true), h('div', {class: 'ss-c__main'}, this.renderHead(reply), tags, body, this.renderFoot(reply, false), this.renderConfirm(reply, false)));
+            const keepBody = body.childNodes.length > 1 || text.trim() || !this.hasImages(reply);
+            node.append(avatar(reply.user, 26), h('div', {class: 'ss-c__main'}, this.renderHead(reply), tags, keepBody ? body : null,
+                this.renderGallery(reply, true), this.renderFoot(reply, false), this.renderConfirm(reply, false)));
             return node;
+        }
+
+        hasImages(item) {
+            return Boolean(media() && item && Array.isArray(item.images) && item.images.length);
+        }
+
+        //评论里的图片：一张按原比例，两到四张排成两列方格；点开看大图。能不能移除以商店给的 removable 为准
+        renderGallery(item, isReply) {
+            if (!this.hasImages(item)) return null;
+            return media().gallery(item.images, {
+                compact: isReply,
+                onRemove: image => this.removeImage(item, image, isReply),
+                fallback: () => {
+                    const node = this.listNode.querySelector(`.ss-c[data-comment="${count(item.id)}"]`);
+                    return (node && node.querySelector(':scope > .ss-c__main > .ss-c__foot button')) || shell.panel;
+                }
+            });
+        }
+
+        async removeImage(item, image, isReply) {
+            const id = count(image && image.id);
+            if (!id) return;
+            await request('ImageRemove', {id: id});
+            item.images = (Array.isArray(item.images) ? item.images : []).filter(entry => count(entry && entry.id) !== id);
+            if (!this.alive) return;
+            const node = this.listNode.querySelector(`.ss-c[data-comment="${count(item.id)}"]`);
+            const main = node && node.querySelector(':scope > .ss-c__main');
+            const old = main && main.querySelector(':scope > .sm-gal');
+            if (old) {
+                const fresh = this.renderGallery(item, isReply);
+                if (fresh) old.replaceWith(fresh);
+                else old.remove();
+            }
+            announce(i18n('图片已移除'));
         }
 
         paintReplies(thread) {
@@ -1347,7 +1497,7 @@
                 }
                 return;
             }
-            if (act === 'reply') this.setReply({id: id, name: userText(found.item.user && found.item.user.name), thread: found.thread.data.id});
+            if (act === 'reply') this.setReply({id: id, name: userText(found.item.user && found.item.user.name), user: found.item.user || null, thread: found.thread.data.id});
             else if (act === 'pin') this.pin(found.thread, button);
             else if (act === 'resolve') this.resolve(found.thread, button);
             else if (act === 'delete') this.openConfirm(button.closest('.ss-c__main'), id);
@@ -1494,28 +1644,184 @@
             }
         }
 
-        reveal(focusId, threadId) {
-            const found = this.findComment(focusId) || (threadId ? this.findComment(threadId) : null);
+        //定位到某条评论：是回复但不在预览里时，把那一串的回复展开到找到为止（最多翻几页），找不到就停在整串上
+        async reveal(focusId, threadId) {
+            let found = this.findComment(focusId);
+            const thread = !found && threadId ? this.threads.get(threadId) : null;
+            if (thread && count(thread.data.reply_count) > 0) {
+                for (let round = 0; round < 6 && !found && this.alive; round++) {
+                    if (round > 0 && !(thread.expanded && thread.hasMore)) break;
+                    await this.loadReplies(thread);
+                    found = this.findComment(focusId);
+                }
+            }
+            if (!this.alive) return;
+            if (!found && threadId) found = this.findComment(threadId);
             if (!found) return;
             const node = found.isThread ? found.thread.node : found.thread.repliesNode.querySelector(`[data-comment="${found.item.id}"]`);
             if (!node) return;
             const top = node.getBoundingClientRect().top - this.scroller.getBoundingClientRect().top + this.scroller.scrollTop;
             this.scroller.scrollTo({top: Math.max(0, top - this.scroller.clientHeight / 3), behavior: reducedMotion() ? 'auto' : 'smooth'});
+            node.classList.remove('is-focus', 'is-focus-out');
+            void node.offsetWidth;
             node.classList.add('is-focus');
-            this.later(() => node.classList.remove('is-focus'), 2600);
+            this.later(() => {
+                node.classList.add('is-focus-out');
+                node.classList.remove('is-focus');
+                this.later(() => node.classList.remove('is-focus-out'), 900);
+            }, 2200);
         }
 
         /* ---- 输入框 ---- */
 
+        //草稿：文字、类型和已经传好的图片（关掉抽屉再打开还在；没传完的不留）
         saveDraft() {
             if (!this.input) return;
             const text = this.input.value;
-            if (text.trim()) state.drafts.set(this.id, {text: text, kind: this.composeKind});
+            const images = this.tray ? this.tray.snapshot() : [];
+            if (text.trim() || images.length) state.drafts.set(this.id, {text: text, kind: this.composeKind, images: images});
             else state.drafts.delete(this.id);
+        }
+
+        ensureTray(draft) {
+            const kit = media();
+            if (this.tray || !kit) return this.tray;
+            this.tray = new kit.Tray({
+                onChange: info => this.onTrayChange(info),
+                announce: text => announce(text),
+                preview: (items, index, opener) => kit.lightbox({items: items, index: index, opener: opener}),
+                //传好了却不发的图，顺手告诉商店删掉（不等它一天后自己过期）
+                discard: id => request('ImageRemove', {id: id}).catch(() => {}),
+                focusOut: () => this.input && this.input.focus({preventScroll: true})
+            });
+            if (draft && Array.isArray(draft.images) && draft.images.length) this.tray.restore(draft.images);
+            return this.tray;
+        }
+
+        canAttach() {
+            return Boolean(this.input && this.tray && this.alive);
+        }
+
+        //拖图片进输入框：整块输入区都是放置区，拖到上面时高亮
+        bindAttach() {
+            const zone = this.composer;
+            const leave = () => {
+                this.dragDepth = 0;
+                zone.classList.remove('is-drop');
+            };
+            const files = event => media() && media().hasFiles(event);
+            zone.addEventListener('dragenter', event => {
+                if (!this.canAttach() || !files(event)) return;
+                event.preventDefault();
+                this.dragDepth++;
+                zone.classList.add('is-drop');
+            });
+            zone.addEventListener('dragover', event => {
+                if (!this.canAttach() || !files(event)) return;
+                event.preventDefault();
+                event.dataTransfer.dropEffect = 'copy';
+            });
+            zone.addEventListener('dragleave', () => {
+                if (this.dragDepth > 0 && --this.dragDepth === 0) zone.classList.remove('is-drop');
+            });
+            zone.addEventListener('drop', event => {
+                if (!files(event)) return;
+                event.preventDefault();
+                leave();
+                if (this.canAttach()) this.tray.add(event.dataTransfer.files, 'drop');
+            });
+            window.addEventListener('dragend', leave);
+        }
+
+        onPaste(event) {
+            if (!this.canAttach()) return;
+            const list = media().clipboardFiles(event.clipboardData);
+            if (!list.length) return;
+            event.preventDefault();
+            this.tray.add(list, 'paste');
+        }
+
+        onTrayChange() {
+            if (!this.alive) return;
+            this.paintCounter();
+            if (this.imageButton) {
+                const room = this.tray ? this.tray.remaining() : 0;
+                this.imageButton.setAttribute('aria-disabled', room <= 0 ? 'true' : 'false');
+                this.imageButton.setAttribute('aria-label', room <= 0 ? fill(i18n('每条评论最多 {count} 张图片'), {count: media().MAX_IMAGES}) : i18n('添加图片'));
+            }
+            //等着发送的：图都传完了就发；有失败的就停下来说明
+            if (this.waiting && this.tray) {
+                const info = this.tray.state();
+                if (info.pending > 0) return;
+                this.setWaiting(false);
+                if (info.failed > 0) notify('warning', i18n('有图片没有传上去，重试或移除后再发送'));
+                else this.send();
+            }
+        }
+
+        setWaiting(value) {
+            this.waiting = Boolean(value);
+            if (this.sendButton) this.sendButton.classList.toggle('is-waiting', this.waiting);
+            if (this.hintNode) {
+                this.hintNode.classList.toggle('is-wait', this.waiting);
+                this.hintNode.textContent = this.waiting ? i18n('图片传完后自动发送') : (this.hintText || '');
+            }
+            if (this.waiting) announce(i18n('图片传完后自动发送'));
+            this.paintCounter();
+        }
+
+        //表情插在光标处；超过字数就不插，提示一下
+        insertText(value) {
+            const input = this.input;
+            if (!input) return false;
+            const start = typeof input.selectionStart === 'number' ? input.selectionStart : input.value.length;
+            const end = typeof input.selectionEnd === 'number' ? input.selectionEnd : start;
+            const next = input.value.slice(0, start) + value + input.value.slice(end);
+            if (textLength(normalizeContent(next)) > MAX_LENGTH) {
+                notify('warning', i18n('评论最多 500 个字'));
+                return false;
+            }
+            if (typeof input.setRangeText === 'function') input.setRangeText(value, start, end, 'end');
+            else input.value = next;
+            this.autosize();
+            this.paintCounter();
+            this.saveDraft();
+            return true;
+        }
+
+        syncEmojiButton() {
+            const button = this.emojiButton;
+            if (!button) return;
+            const open = Boolean(this.picker && this.picker.isOpen());
+            //手机上表情面板占的是键盘的位置：打开后按钮变成「键盘」，点一下回到打字
+            const sheet = shellMode() === 'sheet';
+            button.replaceChildren(mi(open && sheet ? 'keyboard' : 'sentiment_satisfied_alt'));
+            const label = open && sheet ? i18n('切换到键盘') : i18n('表情');
+            button.setAttribute('aria-label', label);
+            button.title = label;
+        }
+
+        toggleEmoji(fromKeyboard) {
+            if (!this.picker || !this.input) return;
+            const sheet = shellMode() === 'sheet';
+            if (this.picker.isOpen()) {
+                this.picker.close('toggle');
+                if (sheet) this.input.focus({preventScroll: true});
+            } else {
+                if (sheet) this.input.blur();
+                this.picker.open(fromKeyboard);
+            }
+            this.syncEmojiButton();
         }
 
         paintComposer() {
             this.saveDraft();
+            if (this.picker) {
+                this.picker.destroy();
+                this.picker = null;
+            }
+            this.emojiButton = this.imageButton = this.hintNode = null;
+            this.composer.classList.remove('can-drop', 'is-drop');
             this.input = null;
             this.composer.hidden = !this.detail && Boolean(this.detailError);
             if (!this.detail) {
@@ -1561,6 +1867,7 @@
 
             const draft = state.drafts.get(this.id);
             if (draft && !this.reply) this.composeKind = draft.kind || 0;
+            const tray = this.ensureTray(draft);
             this.kindChips = [0, 1, 2].map(kind => h('button', {
                 type: 'button', role: 'radio', class: 'ss-chip ss-chip--sm', 'data-kind': kind,
                 'aria-checked': kind === this.composeKind ? 'true' : 'false', text: kindLabel(kind)
@@ -1583,12 +1890,30 @@
             this.input.value = draft ? draft.text : '';
             this.sendButton = h('button', {type: 'submit', class: 'ss-send', 'aria-label': i18n('发送'), title: i18n('发送'), disabled: true}, svg('send'));
             this.counter = h('span', {class: 'ss-count', 'aria-live': 'polite'});
-            const hint = touch ? null : h('span', {class: 'ss-hint', text: i18n('Enter 发送，Shift+Enter 换行')});
+            this.hintText = touch ? '' : i18n('Enter 发送，Shift+Enter 换行');
+            this.hintNode = h('span', {class: 'ss-hint', text: this.hintText});
+            //工具列：加图片、表情；按住不放焦点（电脑上光标留在输入框里，接着打字）
+            const keepCaret = event => {
+                if (shellMode() !== 'sheet') event.preventDefault();
+            };
+            if (tray) {
+                this.imageButton = h('button', {type: 'button', class: 'ss-tool', 'aria-label': i18n('添加图片'), title: i18n('添加图片，也可以直接粘贴或拖进来')}, mi('add_photo_alternate'));
+                this.imageButton.addEventListener('mousedown', keepCaret);
+                this.imageButton.addEventListener('click', () => tray.pick());
+            }
+            const kit = emojiKit();
+            if (kit) {
+                this.emojiButton = h('button', {type: 'button', class: 'ss-tool', 'aria-haspopup': 'dialog', 'aria-expanded': 'false'});
+                this.emojiButton.addEventListener('mousedown', keepCaret);
+                this.emojiButton.addEventListener('click', event => this.toggleEmoji(event.detail === 0));
+            }
+            const dropHint = tray ? h('span', {class: 'ss-drop', 'aria-hidden': 'true'}, mi('add_photo_alternate'), i18n('松开即可添加图片')) : null;
             const form = h('form', {class: 'ss-compose', novalidate: true},
                 this.replyRow,
                 this.kindRow,
-                h('div', {class: 'ss-compose__box'}, this.input, this.sendButton),
-                h('div', {class: 'ss-compose__meta'}, hint || h('span'), this.counter));
+                h('div', {class: 'ss-compose__box'}, tray ? tray.node : null, this.input, this.sendButton, dropHint),
+                h('div', {class: 'ss-compose__bar'}, this.imageButton, this.emojiButton, this.hintNode, this.counter),
+                tray ? tray.input : null);
             form.addEventListener('submit', event => {
                 event.preventDefault();
                 this.send();
@@ -1605,8 +1930,23 @@
             });
             this.input.addEventListener('blur', () => this.saveDraft());
             this.composer.replaceChildren(form);
+            this.composer.classList.toggle('can-drop', Boolean(tray));
+            if (kit) {
+                this.picker = kit.create({
+                    host: this.composer,
+                    anchor: this.emojiButton,
+                    sheet: () => shellMode() === 'sheet',
+                    onPick: value => this.insertText(value),
+                    onClose: (reason, hadFocus) => {
+                        this.syncEmojiButton();
+                        if (reason === 'escape' && hadFocus && this.emojiButton) this.emojiButton.focus({preventScroll: true});
+                    }
+                });
+                this.syncEmojiButton();
+            }
             this.setReply(this.reply, true);
-            this.paintCounter();
+            this.setWaiting(this.waiting);
+            this.onTrayChange();
             this.later(() => this.autosize(), 0);
         }
 
@@ -1616,13 +1956,16 @@
             this.input.style.height = Math.min(this.input.scrollHeight, 168) + 'px';
         }
 
+        //有字或至少一张图（传好的、正在传的）就能发
         paintCounter() {
             if (!this.input) return;
             const length = textLength(normalizeContent(this.input.value));
+            const images = this.tray ? this.tray.state() : null;
             this.counter.textContent = `${length}/${MAX_LENGTH}`;
             this.counter.classList.toggle('is-near', length > MAX_LENGTH - 50 && length <= MAX_LENGTH);
             this.counter.classList.toggle('is-over', length > MAX_LENGTH);
-            this.sendButton.disabled = this.busy.send || length < 1 || length > MAX_LENGTH;
+            const ready = length <= MAX_LENGTH && (length >= 1 || Boolean(images && images.usable > 0));
+            this.sendButton.disabled = this.busy.send || this.waiting || !ready;
         }
 
         setReply(target, silent) {
@@ -1636,8 +1979,15 @@
                     this.setReply(null);
                     this.input.focus();
                 });
-                this.replyRow.replaceChildren(mi('reply', 'ss-compose__ctxicon'), h('span', {class: 'ss-compose__ctxtext'}, i18n('回复'), ' ', h('b', {text: '@' + (this.reply.name || '')})), cancel);
-                this.input.placeholder = fill(i18n('回复 @{name}'), {name: this.reply.name || ''});
+                this.replyRow.replaceChildren(mi('reply', 'ss-compose__ctxicon'),
+                    h('span', {class: 'ss-compose__ctxtext'},
+                        h('span', {class: 'ss-compose__ctxverb', text: i18n('回复')}),
+                        this.reply.user ? avatar(this.reply.user, 18) : null,
+                        h('b', {text: '@' + (this.reply.name || '')})),
+                    cancel);
+                //占位文字只有一行：名字太长（昵称最多 16 个字）就截短，全名在上面那一行
+                const chars = Array.from(this.reply.name || '');
+                this.input.placeholder = fill(i18n('回复 @{name}'), {name: chars.length > 10 ? chars.slice(0, 9).join('') + '…' : chars.join('')});
                 if (!silent) this.input.focus();
             } else {
                 this.replyRow.replaceChildren();
@@ -1649,11 +1999,25 @@
             if (!this.input || this.busy.send || !this.detail) return;
             const text = normalizeContent(this.input.value);
             const length = textLength(text);
-            if (length < 1 || length > MAX_LENGTH) {
-                if (length > MAX_LENGTH) notify('warning', i18n('评论最多 500 个字'));
+            const images = this.tray ? this.tray.state() : {usable: 0, pending: 0, failed: 0, done: 0};
+            if (length > MAX_LENGTH) {
+                notify('warning', i18n('评论最多 500 个字'));
                 return;
             }
+            if (length < 1 && images.usable < 1) return;
+            //图片还在传：等传完自动发（Esc 取消）
+            if (images.pending > 0) {
+                this.setWaiting(true);
+                return;
+            }
+            if (images.failed > 0) {
+                notify('warning', i18n('有图片没有传上去，重试或移除后再发送'));
+                return;
+            }
+            const ids = this.tray ? this.tray.ids() : [];
             const payload = {plugin_id: this.id, content_b64: toBase64(text)};
+            //旧接口不认 images：没有图片时请求和以前一模一样
+            if (ids.length) payload.images = ids.join(',');
             const reply = this.reply;
             if (reply) payload.reply_to = reply.id;
             else payload.kind = this.composeKind;
@@ -1676,6 +2040,8 @@
                 }
                 if (!this.alive) return;
                 this.input.value = '';
+                if (this.tray) this.tray.reset();
+                if (this.picker && this.picker.isOpen()) this.picker.close('sent');
                 this.setReply(null, true);
                 this.autosize();
                 this.paintCounts();
@@ -1684,6 +2050,8 @@
             } catch (error) {
                 if (!this.alive) return;
                 notify('error', reasonOf(error, i18n('发送失败')));
+                //商店说图片过期了：缩略图变成「点按重新上传」，文字留着
+                if (ids.length && /图片.*失效|失效.*图片/.test(String(error && error.msg))) this.tray.invalidate();
                 //被商店拒绝（重复、洗版、太频繁、没过审核被暂停发言）时文字留着；顺便刷新一次权限，暂停发言就切到对应状态
                 if (!error.network && error.code !== UNAVAILABLE) this.refreshMe();
             } finally {
@@ -1845,7 +2213,7 @@
                 this.page = page;
                 this.hasMore = Boolean(data.has_more) && rows.length > 0;
                 setAvailable(true);
-                setUnread(data.unread);
+                setUnread(data.unread, true);
             } catch (error) {
                 if (!this.alive || token !== this.token) return;
                 this.error = error.code === UNAVAILABLE ? i18n('应用商店暂时无法连接') : reasonOf(error, i18n('加载失败，请重试'));
@@ -1889,7 +2257,7 @@
             const plugin = item.plugin || {};
             const actor = item.actor || {};
             return h('button', {type: 'button', class: 'ss-n' + (item.is_read ? '' : ' is-unread'), 'data-notice': item.id},
-                avatar(actor, false),
+                avatar(actor, 36),
                 h('span', {class: 'ss-n__main'},
                     h('span', {class: 'ss-n__line'},
                         h('b', {class: 'ss-n__actor' + (actor.role === 2 ? ' is-official' : ''), text: userText(actor.name) || '—'}),
@@ -1907,7 +2275,7 @@
             if (!item.is_read) {
                 item.is_read = true;
                 setUnread(Math.max(0, count(state.unread) - 1));
-                request('NoticeRead', {ids: String(id)}).then(data => setUnread(data.unread), () => {
+                request('NoticeRead', {ids: String(id)}).then(data => setUnread(data.unread, true), () => {
                     // 标已读失败不影响查看，下次打开通知还会是未读
                 });
                 if (button) button.classList.remove('is-unread');
@@ -1917,11 +2285,22 @@
             const context = this.context || {};
             pushView(new PluginView(plugin.id, {
                 focus: item.comment_id,
+                thread: item.thread_id,
                 seed: (context.rowFor && context.rowFor(plugin.id)) || {id: plugin.id, plugin_name: plugin.name, icon: plugin.icon},
                 purchase: context.purchase || null,
                 offer: context.offer || null,
                 row: context.rowFor ? () => context.rowFor(plugin.id) : null
             }));
+        }
+
+        //顶栏或别的分页把通知全部读完了：这里的未读圆点也去掉
+        allRead() {
+            if (!this.alive || !Array.from(this.items.values()).some(item => !item.is_read)) return;
+            this.items.forEach(item => {
+                item.is_read = true;
+            });
+            this.paint();
+            if (topView() === this) syncHead();
         }
 
         async readAll() {
@@ -1933,7 +2312,7 @@
                 this.items.forEach(item => {
                     item.is_read = true;
                 });
-                setUnread(data.unread);
+                setUnread(data.unread, true);
                 this.paint(null);
                 announce(i18n('全部标为已读'));
             } catch (error) {
@@ -1966,6 +2345,8 @@
         openShell(new PluginView(id, {
             seed: lookup(),
             focus: opts.focus,
+            thread: opts.thread,
+            preload: opts.preload || null,
             purchase: opts.purchase || (page && page.purchase) || null,
             offer: (page && page.offer) || null,
             row: lookup
@@ -1975,6 +2356,103 @@
     const openNotices = opener => {
         const page = activePage;
         openShell(new NoticesView(page ? {purchase: page.purchase, rowFor: page.rowFor, offer: page.offer} : null), opener || document.activeElement);
+    };
+
+    /* ---------- 页面链接：#notices 打开通知；#comment=插件:主评论:评论 打开那条评论（顶栏通知点进来） ---------- */
+
+    const parseLink = hash => {
+        let raw = String(hash || '').replace(/^#/, '');
+        try {
+            raw = decodeURIComponent(raw);
+        } catch (error) {
+            return null;
+        }
+        if (raw === 'notices') return {kind: 'notices'};
+        if (!/^comment=/.test(raw)) return null;
+        const match = /^comment=(\d{1,10}):(\d{1,10}):(\d{1,10})$/.exec(raw);
+        const ids = match ? match.slice(1).map(Number) : [];
+        if (!match || !ids[0] || !ids[2] || ids.some(id => id > ID_MAX)) return {kind: 'invalid'};
+        return {kind: 'comment', plugin: ids[0], thread: ids[1], comment: ids[2]};
+    };
+    //处理完就把链接从地址栏拿掉，重新整理不会再打开一次；保留 pjax 的历史状态
+    const clearHash = () => {
+        try {
+            window.history.replaceState(window.history.state, '', window.location.pathname + window.location.search);
+        } catch (error) {
+            // 拿不掉也只是重新整理时再打开一次
+        }
+    };
+
+    const linkRouter = page => {
+        const router = {pending: false, token: 0};
+        const bellNode = () => {
+            const bell = page.bells.find(item => item.node && !item.node.hidden && item.node.getClientRects().length > 0);
+            return bell ? bell.node : null;
+        };
+        //这条评论对应的未读通知一并标为已读（顶栏点进来的，铃铛和顶栏小红点都跟着变）
+        const markRead = async link => {
+            try {
+                const data = await request('Notices', {page: 1, limit: 50, unread: 1});
+                const ids = (Array.isArray(data.list) ? data.list : [])
+                    .filter(item => item && !item.is_read && count(item.comment_id) === link.comment
+                        && (!count(item.plugin && item.plugin.id) || count(item.plugin.id) === link.plugin))
+                    .map(item => count(item.id))
+                    .filter(Boolean);
+                if (!ids.length) {
+                    setUnread(data.unread, true);
+                    return;
+                }
+                const result = await request('NoticeRead', {ids: ids.join(',')});
+                setUnread(result.unread, true);
+            } catch (error) {
+                // 标不了已读不影响查看
+            }
+        };
+        //先确认插件存在、看得到，再打开抽屉；编号不对或没权限就安静地什么都不做
+        const openComment = async link => {
+            const token = ++router.token;
+            let data = null;
+            try {
+                data = await request('Detail', {plugin_id: link.plugin});
+            } catch (error) {
+                return;
+            }
+            if (!page.alive || token !== router.token || !data || !data.plugin || count(data.plugin.id) !== link.plugin) return;
+            open(page.rowFor(link.plugin) || link.plugin, {page: page, focus: link.comment, thread: link.thread, preload: data, opener: bellNode()});
+            markRead(link);
+        };
+        router.check = () => {
+            if (!page.alive) return;
+            const link = parseLink(window.location.hash);
+            if (!link) return;
+            if (link.kind === 'invalid') {
+                clearHash();
+                return;
+            }
+            //商店还没确认能用：等列表统计或一次通知请求回来再开
+            if (state.available !== true) {
+                if (!router.pending) {
+                    router.pending = true;
+                    if (state.available === null) refreshUnread(true);
+                }
+                return;
+            }
+            router.pending = false;
+            clearHash();
+            if (link.kind === 'notices') openNotices(bellNode());
+            else openComment(link);
+        };
+        //铃铛要等可用性广播完才出现，晚一拍再处理，关抽屉时焦点才回得到铃铛上
+        router.available = value => {
+            if (value === true && router.pending) window.setTimeout(() => router.check(), 0);
+        };
+        const onHash = () => router.check();
+        window.addEventListener('hashchange', onHash);
+        router.destroy = () => {
+            router.token++;
+            window.removeEventListener('hashchange', onHash);
+        };
+        return router;
     };
 
     /* ---------- 挂到页面：表格统计行、铃铛、点名称开抽屉 ---------- */
@@ -1987,6 +2465,7 @@
         if (!tableNode) return null;
         ensureStyle();
         const cardBody = tableNode.closest('.card-body') || tableNode.parentElement;
+        let router = null;
         const page = {
             scope: scope,
             purchase: typeof opts.purchase === 'function' ? opts.purchase : null,
@@ -2004,6 +2483,12 @@
             frame: 0,
             lastIds: '',
             lastAt: 0,
+            //正在向商店要统计的编号 → 那次请求（表格这一页与今日推荐同时要时，同一个编号只要一次）
+            statsPending: new Map(),
+            //表格第一页的统计还没开始取时，今日推荐要的编号先放这里，跟着那一次一起要
+            statsStarted: false,
+            statsExtra: new Set(),
+            statsWaiters: [],
             summaryAt: 0,
             rows() {
                 try {
@@ -2023,6 +2508,7 @@
                 if (value === false) nudgeMobile();
                 paint();
                 page.changed();
+                if (router) router.available(value);
             },
             //页面订阅的「统计变了」：作者汇总到了、抽屉里点赞或评论、可用性确定
             watchers: new Set(),
@@ -2144,7 +2630,11 @@
 
         //商店一次最多收 100 个编号，每页 200 条时分两批取
         const fetchStats = rows => {
-            const ids = Array.from(new Set(rows.map(row => count(row && row.id)).filter(Boolean)));
+            const ids = Array.from(new Set(rows.map(row => count(row && row.id)).concat(Array.from(page.statsExtra)).filter(Boolean)));
+            page.statsExtra.clear();
+            page.statsStarted = true;
+            //等着并单的今日推荐：这一次的请求登记好之后放行，它们会等这些请求回来，再只补还缺的
+            Promise.resolve().then(() => page.statsWaiters.splice(0).forEach(release => release()));
             if (!ids.length) return;
             const key = ids.join(',');
             if (key === page.lastIds && Date.now() - page.lastAt < 3000) return;
@@ -2152,7 +2642,7 @@
             page.lastAt = Date.now();
             for (let start = 0; start < ids.length; start += 100) {
                 const batch = ids.slice(start, start + 100);
-                request('Stats', {ids: batch.join(',')}).then(data => {
+                trackStats(batch, request('Stats', {ids: batch.join(',')}).then(data => {
                     if (!page.alive) return;
                     const stats = data.stats && typeof data.stats === 'object' ? data.stats : {};
                     batch.forEach(id => {
@@ -2167,13 +2657,21 @@
                         });
                     });
                     setAvailable(true);
-                    setUnread(data.unread);
+                    setUnread(data.unread, true);
                     paint();
                 }, () => {
                     page.lastIds = '';
                     if (page.alive && state.available !== true) setAvailable(false);
-                });
+                }));
             }
+        };
+        //记下这几个编号正在取；请求结束（成功失败都算）就清掉
+        const trackStats = (ids, pending) => {
+            ids.forEach(id => page.statsPending.set(id, pending));
+            pending.then(() => ids.forEach(id => {
+                if (page.statsPending.get(id) === pending) page.statsPending.delete(id);
+            }));
+            return pending;
         };
         const fetchSummary = rows => {
             if (Date.now() - page.summaryAt < 15000 && rows.every(row => state.summary.has(count(row && row.id)))) {
@@ -2251,26 +2749,37 @@
             open: (rowOrId, opener) => open(rowOrId, {page: page, opener: opener}),
             //别处要显示统计时（例如今日推荐的主推卡）先确保拿到这些编号的数据；已有的不重取
             ensure(ids) {
-                const want = Array.from(new Set((Array.isArray(ids) ? ids : []).map(count).filter(id => id && !state.stats.has(id)))).slice(0, 100);
-                if (!page.alive || scope !== 'market' || !want.length) return Promise.resolve();
-                return request('Stats', {ids: want.join(',')}).then(data => {
-                    if (!page.alive) return;
-                    const stats = data.stats && typeof data.stats === 'object' ? data.stats : {};
-                    want.forEach(id => {
-                        const row = stats[id] || stats[String(id)];
-                        state.stats.set(id, {
-                            likes: count(row && row.likes),
-                            liked: Boolean(row && row.liked),
-                            comments: count(row && row.comments),
-                            rating: Number(row && row.rating) || 0,
-                            rating_count: count(row && row.rating_count),
-                            private: Boolean(row && row.private)
+                const list = Array.from(new Set((Array.isArray(ids) ? ids : []).map(count).filter(id => id && !state.stats.has(id))));
+                if (!page.alive || scope !== 'market' || !list.length) return Promise.resolve();
+                //表格第一页的统计还没开始取：把这几个编号并进那一次请求（最多等 3 秒，表格出错或太慢就自己取）
+                const ride = page.statsStarted ? Promise.resolve() : new Promise(resolve => {
+                    list.forEach(id => page.statsExtra.add(id));
+                    page.statsWaiters.push(resolve);
+                    window.setTimeout(resolve, 3000);
+                });
+                //这几个编号正在取的话先等它回来，再只要还缺的那几个
+                return ride.then(() => Promise.all(Array.from(new Set(list.map(id => page.statsPending.get(id)).filter(Boolean))))).then(() => {
+                    const want = list.filter(id => !state.stats.has(id) && !page.statsPending.has(id)).slice(0, 100);
+                    if (!page.alive || !want.length) return;
+                    return trackStats(want, request('Stats', {ids: want.join(',')}).then(data => {
+                        if (!page.alive) return;
+                        const stats = data.stats && typeof data.stats === 'object' ? data.stats : {};
+                        want.forEach(id => {
+                            const row = stats[id] || stats[String(id)];
+                            state.stats.set(id, {
+                                likes: count(row && row.likes),
+                                liked: Boolean(row && row.liked),
+                                comments: count(row && row.comments),
+                                rating: Number(row && row.rating) || 0,
+                                rating_count: count(row && row.rating_count),
+                                private: Boolean(row && row.private)
+                            });
                         });
-                    });
-                    setAvailable(true);
-                    paint();
-                }, () => {
-                    // 拿不到统计只是少一行评分
+                        setAvailable(true);
+                        paint();
+                    }, () => {
+                        // 拿不到统计只是少一行评分
+                    }));
                 });
             },
             //这个插件目前知道的统计（开发者中心是作者汇总，含 private、grants）；还没拿到时为 null
@@ -2316,6 +2825,7 @@
                 window.clearTimeout(page.frame);
                 cardBody.removeEventListener('click', onClick);
                 document.removeEventListener('visibilitychange', onVisible);
+                if (router) router.destroy();
                 if (page.observer) page.observer.disconnect();
                 page.bells.forEach(bell => bell.destroy());
                 if (header) header.classList.remove('ss-has-bell');
@@ -2329,6 +2839,11 @@
         };
         page.destroy = handle.destroy;
         page.onAvailability(state.available);
+        //只有插件市场接链接：开发者中心的 # 是分页用的
+        if (scope === 'market') {
+            router = linkRouter(page);
+            router.check();
+        }
         return handle;
     };
 
@@ -2460,7 +2975,8 @@ html[data-admin-layout="mobile"] .ss,html[data-admin-layout="mobile"] .ss-meta{
 .ss-hero__id{min-width:0;flex:1}
 .ss-hero__name{margin:0;font-size:17px;font-weight:700;line-height:1.35;letter-spacing:-.01em;color:var(--ss-text);overflow-wrap:anywhere;text-spacing-trim:trim-start}
 .ss-hero__by{display:flex;align-items:center;gap:6px;margin-top:4px;min-height:20px;font-size:12.5px;color:var(--ss-muted)}
-.ss-hero__author{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ss-hero__author{display:inline-flex;align-items:center;gap:6px;min-width:0}
+.ss-hero__author-name{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;unicode-bidi:isolate}
 .ss-hero__facts{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-top:14px;font-size:12px;color:var(--ss-muted);font-variant-numeric:tabular-nums}
 .ss-hero__meta{margin-left:4px;white-space:nowrap}
 .ss-hero__meta:first-child{margin-left:0}
@@ -2585,20 +3101,24 @@ html[data-admin-layout="mobile"] .ss,html[data-admin-layout="mobile"] .ss-meta{
 .ss-list{margin:0;padding:0;list-style:none}
 .ss-c{display:grid;grid-template-columns:36px minmax(0,1fr);gap:12px;margin:0 -12px;padding:12px;border-radius:16px;transition:background-color .3s ease}
 .ss-c--reply{grid-template-columns:26px minmax(0,1fr);gap:10px;margin:0 -10px;padding:8px 10px;border-radius:12px}
-.ss-c.is-focus,.ss-c.is-new{animation:ss-glow 2.4s var(--ss-ease)}
+.ss-c.is-new{animation:ss-glow 2.4s var(--ss-ease)}
+.ss-c.is-focus{background:color-mix(in srgb,var(--ss-primary) 8%,transparent);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--ss-primary) 22%,transparent);
+ transition:background-color .3s ease,box-shadow .3s ease}
+.ss-c.is-focus-out{transition:background-color .9s ease,box-shadow .9s ease}
 @keyframes ss-glow{0%,35%{background:color-mix(in srgb,var(--ss-primary) 11%,transparent)}100%{background:transparent}}
 .ss-c.is-leaving{overflow:hidden;opacity:0;padding-top:0;padding-bottom:0;transition:height .22s var(--ss-ease),opacity .18s ease,padding .22s var(--ss-ease)}
-.ss-av{display:grid;place-items:center;width:36px;height:36px;border-radius:50%;font-size:14.5px;font-weight:700;line-height:1;user-select:none;
- background:hsl(var(--h,210) 72% 93%);color:hsl(var(--h,210) 46% 34%)}
-:root[data-theme="dark"] .ss-av{background:hsl(var(--h,210) 28% 25%);color:hsl(var(--h,210) 75% 82%)}
-.ss-av--sm{width:26px;height:26px;font-size:11.5px}
-.ss-av--official{background:color-mix(in srgb,var(--ss-official) 14%,transparent);color:var(--ss-official)}
-.ss-av--official .material-icons-outlined{font-size:20px}
-.ss-av--sm.ss-av--official .material-icons-outlined{font-size:15px}
+.ss-av{--pf-size:36px}
+.ss-av--sm{--pf-size:26px}
+.ss-av--xs{--pf-size:18px}
+.ss-av--plain{display:grid;place-items:center;flex:none;width:var(--pf-size);height:var(--pf-size);border-radius:50%;font-size:calc(var(--pf-size) * .4);font-weight:700;
+ line-height:1;user-select:none;background:hsl(var(--h,210) 72% 93%);color:hsl(var(--h,210) 46% 34%)}
+:root[data-theme="dark"] .ss-av--plain{background:hsl(var(--h,210) 28% 25%);color:hsl(var(--h,210) 75% 82%)}
+.ss-av--plain.ss-av--official{background:color-mix(in srgb,var(--ss-official) 14%,transparent);color:var(--ss-official)}
+.ss-av--plain.ss-av--official .material-icons-outlined{font-size:calc(var(--pf-size) * .56)}
 .ss-c.is-hidden>.ss-av{opacity:.5}
 .ss-c__main{min-width:0}
 .ss-c__head{display:flex;align-items:center;flex-wrap:wrap;gap:2px 6px;min-height:20px;font-size:13px;line-height:20px}
-.ss-c__name{max-width:14em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:650;color:var(--ss-text);unicode-bidi:isolate}
+.ss-c__name{max-width:100%;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:650;color:var(--ss-text);unicode-bidi:isolate}
 .ss-c__name.is-official{color:var(--ss-official)}
 .ss-c__verified{font-size:15px;color:var(--ss-official);margin-left:-3px}
 .ss-c--reply .ss-c__head{font-size:12.5px}
@@ -2606,8 +3126,14 @@ html[data-admin-layout="mobile"] .ss,html[data-admin-layout="mobile"] .ss-meta{
 .ss-c__time{margin-right:6px;font-size:12px;color:var(--ss-faint);font-variant-numeric:tabular-nums;white-space:nowrap}
 .ss-badge{display:inline-flex;align-items:center;height:18px;padding:0 6px;border-radius:6px;font-size:10.5px;font-weight:700;line-height:1;white-space:nowrap}
 .ss-badge--author{color:var(--ss-primary);background:color-mix(in srgb,var(--ss-primary) 12%,transparent)}
-.ss-badge--official{color:var(--ss-official);background:color-mix(in srgb,var(--ss-official) 12%,transparent)}
+.ss-badge--official{gap:2px;padding:0 6px 0 4px;color:var(--ss-official);background:color-mix(in srgb,var(--ss-official) 12%,transparent)}
+.ss-badge--official .ss-badge__icon{font-size:12px;line-height:1}
 .ss-badge--me{color:var(--ss-muted);background:var(--ss-soft)}
+.ss-badge--ent{position:relative;gap:2px;padding:0 7px 0 4px;overflow:hidden;color:#fff;letter-spacing:.02em;background:linear-gradient(135deg,#2f2380 0%,#4c35c4 52%,#7b55f0 100%);box-shadow:inset 0 0 0 1px rgba(255,255,255,.16),0 1px 2px rgba(47,35,128,.28)}
+.ss-badge--ent::after{content:"";position:absolute;inset:0;background:linear-gradient(100deg,transparent 30%,rgba(255,255,255,.28) 48%,transparent 66%);transform:translateX(-120%);pointer-events:none}
+.ss-c__head:hover .ss-badge--ent::after{transform:translateX(120%);transition:transform .9s cubic-bezier(.2,.7,.2,1)}
+.ss-badge--ent .ss-badge__crown{font-size:12px;line-height:1;color:#f7d77c;filter:drop-shadow(0 0 2px rgba(247,215,124,.35))}
+@media (prefers-reduced-motion:reduce){.ss-c__head:hover .ss-badge--ent::after{transition:none;transform:translateX(-120%)}}
 .ss-badge--private{gap:2px;padding:0 6px 0 4px;color:var(--ss-text);background:color-mix(in srgb,var(--ss-text) 9%,transparent)}
 .ss-badge--private .material-icons-outlined{font-size:12px}
 .ss-c__tags{display:flex;flex-wrap:wrap;gap:5px;margin-top:6px}
@@ -2675,20 +3201,21 @@ html[data-admin-layout="mobile"] .ss,html[data-admin-layout="mobile"] .ss-meta{
 @keyframes ss-shimmer{0%{background-position:100% 0}100%{background-position:-100% 0}}
 
 /* 输入框 */
-.ss-composer{flex:none;padding:10px 16px max(12px,env(safe-area-inset-bottom));border-top:1px solid var(--ss-line);background:var(--ss-surface)}
+.ss-composer{position:relative;flex:none;padding:10px 16px max(10px,env(safe-area-inset-bottom));border-top:1px solid var(--ss-line);background:var(--ss-surface)}
 .ss-compose__ctx{display:flex;align-items:center;gap:6px;margin:0 0 8px;padding:0 2px 0 4px;font-size:12.5px;color:var(--ss-muted)}
 .ss-compose__ctx[hidden],.ss-compose__kinds[hidden]{display:none}
 .ss-compose__ctxicon{font-size:16px}
-.ss-compose__ctxtext{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.ss-compose__ctxtext b{font-weight:650;color:var(--ss-text);unicode-bidi:isolate}
+.ss-compose__ctxtext{flex:1;display:flex;align-items:center;gap:6px;min-width:0;white-space:nowrap}
+.ss-compose__ctxverb{flex:none}
+.ss-compose__ctxtext b{min-width:0;overflow:hidden;text-overflow:ellipsis;font-weight:650;color:var(--ss-text);unicode-bidi:isolate}
 .ss-compose__kinds{display:flex;gap:6px;margin:0 0 8px}
-.ss-compose__box{display:flex;align-items:flex-end;gap:8px;min-height:48px;padding:6px 6px 6px 16px;border:1px solid transparent;border-radius:24px;background:var(--ss-soft);
+.ss-compose__box{position:relative;display:flex;flex-wrap:wrap;align-items:flex-end;gap:0 8px;min-height:48px;padding:6px 6px 6px 16px;border:1px solid transparent;border-radius:24px;background:var(--ss-soft);
  transition:border-color .15s ease,background-color .15s ease,box-shadow .15s ease}
 .ss-compose__box:focus-within{border-color:color-mix(in srgb,var(--ss-primary) 45%,transparent);background:var(--ss-surface);
  box-shadow:0 0 0 3px color-mix(in srgb,var(--ss-primary) 13%,transparent)}
 .ss-compose__box.is-disabled{align-items:center}
 .ss-compose__ghost{font-size:13px;color:var(--ss-faint)}
-.ss-compose__input{flex:1;min-width:0;height:34px;max-height:168px;margin:0;padding:6px 0;border:0;outline:0;resize:none;background:transparent;color:var(--ss-text);
+.ss-compose__input{flex:1 1 160px;min-width:0;height:34px;max-height:168px;margin:0;padding:6px 0;border:0;outline:0;resize:none;background:transparent;color:var(--ss-text);
  font:400 14px/22px var(--md-font,inherit);overflow-y:auto;overscroll-behavior:contain;box-shadow:none}
 .ss-compose__input::placeholder{color:var(--ss-faint)}
 html[data-admin-layout="mobile"] .ss-compose__input{font-size:16px}
@@ -2700,8 +3227,30 @@ html[data-admin-layout="mobile"] .ss-compose__input{font-size:16px}
 .ss-send:disabled{opacity:.32;cursor:default}
 .ss-send.is-busy .ss-svg{animation:ss-fly .9s var(--ss-ease) infinite}
 @keyframes ss-fly{0%{transform:translateX(0);opacity:1}50%{transform:translateX(6px);opacity:0}51%{transform:translateX(-6px);opacity:0}100%{transform:translateX(0);opacity:1}}
-.ss-compose__meta{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-top:6px;padding:0 8px;font-size:11.5px;color:var(--ss-faint)}
-.ss-count{font-variant-numeric:tabular-nums;transition:color .15s ease}
+.ss-send.is-waiting{opacity:1;cursor:progress}
+.ss-send.is-waiting .ss-svg{opacity:0}
+.ss-send.is-waiting::after{content:"";position:absolute;width:18px;height:18px;border-radius:50%;border:2px solid color-mix(in srgb,var(--ss-on-primary) 35%,transparent);
+ border-top-color:var(--ss-on-primary);animation:ss-spin .8s linear infinite}
+.ss-send{position:relative}
+.ss-compose__bar{display:flex;align-items:center;gap:2px;min-height:36px;margin-top:4px;padding:0 6px 0 2px;font-size:11.5px;color:var(--ss-faint)}
+.ss-tool{position:relative;flex:none;display:grid;place-items:center;width:36px;height:36px;padding:0;border:0;border-radius:50%;background:transparent;color:var(--ss-muted);cursor:pointer;
+ transition:background-color .15s ease,color .15s ease}
+.ss-tool::before{content:"";position:absolute;inset:-2px;border-radius:50%}
+.ss-tool .material-icons-outlined{font-size:21px}
+.ss-tool:hover{background:var(--ss-hover);color:var(--ss-text)}
+.ss-tool[aria-expanded="true"]{color:var(--ss-primary);background:color-mix(in srgb,var(--ss-primary) 10%,transparent)}
+.ss-tool[aria-disabled="true"]{opacity:.4;cursor:default;background:transparent}
+.ss-tool:focus-visible{outline:2px solid var(--ss-primary);outline-offset:1px}
+.ss[data-mode="sheet"] .ss-tool{width:40px;height:40px}
+.ss[data-mode="sheet"] .ss-tool::before{inset:0}
+.ss-hint{flex:1;min-width:0;margin-left:6px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;transition:color .15s ease}
+.ss-hint.is-wait{color:var(--ss-primary);font-weight:600}
+.ss-count{flex:none;margin-left:auto;font-variant-numeric:tabular-nums;transition:color .15s ease}
+.ss-drop{position:absolute;inset:-1px;z-index:2;display:none;align-items:center;justify-content:center;gap:8px;border-radius:inherit;font-size:13px;font-weight:650;
+ color:var(--ss-primary);background:color-mix(in srgb,var(--ss-primary) 9%,var(--ss-surface));box-shadow:inset 0 0 0 1.5px color-mix(in srgb,var(--ss-primary) 55%,transparent);pointer-events:none}
+.ss-drop .material-icons-outlined{font-size:20px}
+.ss-composer.is-drop .ss-drop{display:flex}
+.ss-composer.is-drop .ss-compose__box{min-height:72px}
 .ss-count.is-near{color:var(--ss-warn)}.ss-count.is-over{color:var(--ss-danger);font-weight:700}
 .ss-locked{display:flex;align-items:center;gap:10px;min-height:48px;padding:6px 6px 6px 14px;border-radius:16px;background:var(--ss-soft);font-size:13px;color:var(--ss-muted)}
 .ss-locked__icon{font-size:19px;color:var(--ss-faint)}
@@ -2722,9 +3271,10 @@ html[data-admin-layout="mobile"] .ss-compose__input{font-size:16px}
 .ss-n:hover{background:var(--ss-hover)}
 .ss-n__main{display:grid;gap:3px;min-width:0}
 .ss-n__line{display:flex;align-items:center;gap:6px;min-width:0;font-size:13px;line-height:20px;color:var(--ss-muted)}
-.ss-n__actor{max-width:12em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:650;color:var(--ss-text);unicode-bidi:isolate}
+.ss-n__actor{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:650;color:var(--ss-text);unicode-bidi:isolate}
+.ss-n__line>.ss-badge{flex:none}
 .ss-n__actor.is-official{color:var(--ss-official)}
-.ss-n__verb{white-space:nowrap}
+.ss-n__verb{flex:none;white-space:nowrap}
 .ss-n__summary{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;font-size:13.5px;line-height:1.55;color:var(--ss-text);
  white-space:pre-line;overflow-wrap:anywhere;unicode-bidi:plaintext}
 .ss-n__meta{display:flex;align-items:center;gap:6px;min-width:0;font-size:11.5px;color:var(--ss-faint)}
@@ -2757,7 +3307,26 @@ html[data-admin-layout="mobile"] .ss-compose__input{font-size:16px}
         state.pages.clear();
         activePage = null;
         if (typeof $ !== 'undefined') $(document).off(NS);
+        window.removeEventListener(UNREAD_EVENT, onUnreadEvent);
+        if (unreadLink.channel) {
+            try {
+                unreadLink.channel.close();
+            } catch (error) {
+                // 已关闭
+            }
+            unreadLink.channel = null;
+        }
     };
+
+    window.addEventListener(UNREAD_EVENT, onUnreadEvent);
+    if (typeof BroadcastChannel === 'function') {
+        try {
+            unreadLink.channel = new BroadcastChannel(UNREAD_CHANNEL);
+            unreadLink.channel.addEventListener('message', onUnreadMessage);
+        } catch (error) {
+            unreadLink.channel = null;
+        }
+    }
 
     if (typeof $ !== 'undefined') {
         $(document).off('pjax:beforeReplace' + NS).on('pjax:beforeReplace' + NS, () => closeShell(true));

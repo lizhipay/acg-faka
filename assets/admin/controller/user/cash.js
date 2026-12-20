@@ -248,7 +248,7 @@
     ]);
 
     table.setSearch([
-        {title: "搜索会员", name: "equal-user_id", type: "remoteSelect", dict: "user,id,username"},
+        {title: "搜索会员", name: "equal-user_id", type: "remoteSelect", dict: "user,id,username", default: util.urlParam('user', /^\d{1,12}$/), defaultLabel: util.urlParam('uname', /^[^<>"'&]{1,64}$/)},
         {
             title: "类型", name: "equal-type", type: "select", dict: "_cash_type"
         }, {

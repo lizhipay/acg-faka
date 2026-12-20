@@ -19,20 +19,19 @@ class User extends Manage
     public function index(): string
     {
 
-        $userCount = \App\Model\User::query()->count();
-        $businessCount = \App\Model\User::query()->whereNotNull("business_level")->count();
-        $balance = \App\Model\User::query()->sum("balance");
+        //五个会员统计扫的是同一张表，一条查询取齐；COUNT(business_level) 只数非 NULL，与 whereNotNull 同口径
+        $users = \App\Model\User::query()->toBase()->selectRaw(
+            "COUNT(*) AS user_count, COUNT(`business_level`) AS business_count, SUM(`balance`) AS balance, SUM(`coin`) AS coin, SUM(`total_coin`) AS total_coin"
+        )->first();
         $recharge = UserRecharge::query()->where("status", 1)->sum("amount");
-        $coin = \App\Model\User::query()->sum("coin");
-        $totalCoin = \App\Model\User::query()->sum("total_coin");
 
         return $this->render("会员管理", "User/User.html", [
-            "userCount" => number_format((int)$userCount),
-            "businessCount" => number_format((int)$businessCount),
-            "balance" => \App\Util\Currency::symbol() . number_format((float)$balance, 2),
+            "userCount" => number_format((int)$users->user_count),
+            "businessCount" => number_format((int)$users->business_count),
+            "balance" => \App\Util\Currency::symbol() . number_format((float)$users->balance, 2),
             "recharge" => number_format((float)$recharge, 2),
-            "coin" => \App\Util\Currency::symbol() . number_format((float)$coin, 2),
-            "totalCoin" => number_format((float)$totalCoin, 2)
+            "coin" => \App\Util\Currency::symbol() . number_format((float)$users->coin, 2),
+            "totalCoin" => number_format((float)$users->total_coin, 2)
         ]);
     }
 

@@ -21,6 +21,29 @@
  * ============================================================= */
 html { background-color: var(--md-bg); }
 
+/* Type: the operating system's own UI faces (nothing to download), chosen per page language so Han characters get
+ * the right regional glyphs and Latin text keeps the platform face. Read by body/#kt_body here and by mobile.css. */
+:root {
+  --md-font-latin: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial;
+  --md-font-emoji: "Apple Color Emoji", "Segoe UI Emoji", "Segoe UI Symbol", "Noto Color Emoji";
+  --md-font: var(--md-font-latin), "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif, var(--md-font-emoji);
+}
+:root:lang(zh) {
+  --md-font: "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans CJK SC", var(--md-font-latin), sans-serif, var(--md-font-emoji);
+}
+:root:lang(zh-TW),
+:root:lang(zh-HK),
+:root:lang(zh-MO),
+:root:lang(zh-Hant) {
+  --md-font: "PingFang TC", "Microsoft JhengHei", "Noto Sans CJK TC", var(--md-font-latin), sans-serif, var(--md-font-emoji);
+}
+:root:lang(ja) {
+  --md-font: "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Yu Gothic UI", "Meiryo", "Noto Sans CJK JP", var(--md-font-latin), sans-serif, var(--md-font-emoji);
+}
+:root:lang(ko) {
+  --md-font: "Apple SD Gothic Neo", "Malgun Gothic", "Noto Sans CJK KR", var(--md-font-latin), sans-serif, var(--md-font-emoji);
+}
+
 #kt_body {
   font-family: var(--md-font);
   background-color: var(--md-bg);
@@ -121,6 +144,17 @@ html[data-theme-pref="auto"]  #md-theme-toggle .md-ico-auto { display: inline-bl
 
 /* On dark, shadows are near-invisible → add a hairline to define the surface. */
 :root[data-theme="dark"] .card { border: 1px solid var(--md-divider); }
+
+/* Metronic frosts these surfaces with backdrop-filter: blur(20px). Here they are opaque (cards, header, sidebar) or
+ * sit on the flat canvas (page header), so the blur never shows, yet the GPU still re-blurs what is behind them
+ * every frame while scrolling (DrawFrame ~48 ms → ~4 ms without it). */
+:root[data-theme] .card,
+:root[data-theme] #kt_header.header,
+:root[data-theme] #kt_aside.aside,
+:root[data-theme] #kt_toolbar.md-page-header {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
 
 /* ============================================================= *
  * 3. Sidebar / aside + menu
@@ -277,6 +311,9 @@ html[data-theme-pref="auto"]  #md-theme-toggle .md-ico-auto { display: inline-bl
 [data-kt-aside-minimize="on"] #kt_aside:not(:hover) .aside-logo { justify-content: center; padding: 0; }
 /* smooth width transition for collapse + hover-expand */
 :root[data-theme] #kt_aside.aside { transition: width var(--md-dur) var(--md-ease), box-shadow var(--md-dur) var(--md-ease); }
+/* only the fixed sidebar animates; the content column takes its new padding in a single layout instead of
+ * re-flowing the whole page every frame (Metronic eases .wrapper padding-left over 300ms) */
+:root[data-theme] #kt_wrapper { transition: none; }
 /* collapsed rail width — explicit + robust (id-specificity so it wins the cascade) */
 .aside-fixed[data-kt-aside-minimize="on"] #kt_aside.aside:not(:hover) { width: 75px !important; }
 /* hovering the collapsed rail re-expands it (floats over content) — pure CSS, no JS */
@@ -905,8 +942,9 @@ html[data-theme-pref="auto"]  #md-theme-toggle .md-ico-auto { display: inline-bl
   margin-left: auto !important;
   margin-right: auto !important;
 }
-/* center the whole page: toolbar title+tabs match the centered card (config pages only) */
-:root[data-theme] #kt_content:has(.md-settings) #kt_toolbar_container {
+/* center the whole page: toolbar title+tabs match the centered card (config pages only).
+   :has() 只认直接子元素：写成后代选择器时，内容区任何一次 DOM 变动都会让整个 #kt_content 重算样式 */
+:root[data-theme] #kt_content:has(> #kt_post > .md-settings) #kt_toolbar_container {
   max-width: 1080px !important;
   margin-left: auto !important;
   margin-right: auto !important;
@@ -3480,7 +3518,7 @@ html[data-theme-pref="auto"]  #md-theme-toggle .md-ico-auto { display: inline-bl
 :root[data-theme] .dash-bars__icon.is-blank { background: transparent; }
 :root[data-theme] .dash-bars__label { overflow: hidden; color: var(--dash-ink); text-overflow: ellipsis; }
 :root[data-theme] .dash-bars .dash-bars__meta > td { padding: 0 0 8px 30px; color: var(--dash-ink-3); font-size: 12px; line-height: 16px; white-space: normal; }
-:root[data-theme] .dash-bars .dash-bars__group:has(> .dash-bars__meta) > .dash-bars__row > * { padding-bottom: 4px; }
+:root[data-theme] .dash-bars .dash-bars__group:has(> .dash-bars__meta) > .dash-bars__row > :is(th, td) { padding-bottom: 4px; }
 :root[data-theme] .dash-bars .dash-bars__more > tr > td { padding: 2px 0 6px 24px; }
 :root[data-theme] .dash-bars__toggle {
   display: inline-flex;
@@ -3633,3 +3671,55 @@ html[data-theme-pref="auto"]  #md-theme-toggle .md-ico-auto { display: inline-bl
   :root[data-theme] :is(.dash-seg__btn, .dash-trend__tab-label, .dash-trend__tab-value, .dash-trend__stage, .dash-data__body, .dash-bars__fill, .dash-todo__row, .dash-news__item) { transition: none; }
   :root[data-theme] .dash-trend__tab::after { transition: none; }
 }
+
+/* ============================================================= *
+ * Smoothness: no invisible GPU work, calmer motion on request
+ * ============================================================= */
+/* Sticky action column on a sideways-scrolling table: the cell surface is 94% opaque, so the 14px blur behind it was
+ * all but invisible while each sticky cell paid for its own backdrop pass on every scroll frame. Opaque and unblurred. */
+:root[data-theme] #kt_body .bootstrap-table .fixed-table-body.is-overflowing:not(.is-scrolled-end) .action-col {
+  --md-sticky-surface: var(--acg-component-surface, var(--md-surface));
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+/* Page changes: old and new content cross-fade quietly (pjax viewTransition, switched on in global.js; skipped under
+ * reduced motion). The shell is identical in both frames, so only the content area visibly changes. */
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation-duration: 150ms;
+  animation-timing-function: cubic-bezier(.2, 0, 0, 1);
+}
+
+/* Reduced motion on the desktop shell: state changes land at once instead of easing. Loaders, skeletons and dialogs
+ * keep their own opacity-only versions (component.css), so progress stays visible. */
+@media (prefers-reduced-motion: reduce) {
+  :root[data-theme][data-admin-layout="desktop"] *,
+  :root[data-theme][data-admin-layout="desktop"] *::before,
+  :root[data-theme][data-admin-layout="desktop"] *::after {
+    transition-duration: 1ms !important;
+    transition-delay: 0ms !important;
+    scroll-behavior: auto !important;
+  }
+  :root[data-theme] .menu-item .menu-link.active::before { animation: none; }
+  ::view-transition-group(*),
+  ::view-transition-old(*),
+  ::view-transition-new(*) { animation: none !important; }
+}
+
+/* 手机版外壳与手机专用区块在电脑版一律隐藏。mobile.css 开头有同样几条；宽屏时 ready.js 让整份 mobile.css 不参与样式计算，
+ * 所以这里留一份（两份要一起改） */
+.admin-mobile-shell,
+.admin-mobile-appbar,
+.admin-mobile-context-tabs,
+.admin-mobile-bottom-nav,
+.admin-mobile-restore,
+.admin-mobile-card-list { display: none; }
+.admin-mobile-only-section,
+.admin-mobile-settings-nav,
+.admin-mobile-settings-section-title,
+.admin-mobile-settings-help,
+.admin-mobile-settings-details,
+.admin-mobile-setting-label-mobile,
+.admin-mobile-setting-label-description { display: none; }
+.admin-mobile-operation-only { display: none !important; }

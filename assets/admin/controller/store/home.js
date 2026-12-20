@@ -571,6 +571,57 @@
         clearServiceState(true);
     }
 
+    /* GitHub 一键登录 / 注册：弹窗、确认代码与轮询都在顶栏账号模块的 github.js 里（个人资料绑定也用它）。
+       弹窗必须在点击当下同步打开，否则会被浏览器拦截；模块还没载入时先开空白窗口再交给它。 */
+    const GITHUB_MARK = '<svg class="admin-store-auth-github__mark" viewBox="0 0 16 16" width="20" height="20" aria-hidden="true" focusable="false"><path fill="currentColor" d="M8 0c4.42 0 8 3.58 8 8a8.013 8.013 0 0 1-5.45 7.59c-.4.08-.55-.17-.55-.38 0-.27.01-1.13.01-2.2 0-.75-.25-1.23-.54-1.48 1.78-.2 3.65-.88 3.65-3.95 0-.88-.31-1.59-.82-2.15.08-.2.36-1.02-.08-2.12 0 0-.67-.22-2.2.82-.64-.18-1.32-.27-2-.27-.68 0-1.36.09-2 .27-1.53-1.03-2.2-.82-2.2-.82-.44 1.1-.16 1.92-.08 2.12-.51.56-.82 1.28-.82 2.15 0 3.06 1.86 3.75 3.64 3.95-.23.2-.44.55-.51 1.07-.46.21-1.61.55-2.33-.66-.15-.24-.6-.83-1.23-.82-.67.01-.27.38.01.53.34.19.73.9.82 1.13.16.45.68 1.31 2.69.94 0 .67.01 1.3.01 1.49 0 .21-.15.45-.55.38A7.995 7.995 0 0 1 0 8c0-4.42 3.58-8 8-8Z"/></svg>';
+    const githubAuthBlock = label => `<div class="admin-store-auth-alt">
+                    <span class="admin-store-auth-or">${i18n('或')}</span>
+                    <button type="button" class="admin-store-auth-github">${GITHUB_MARK}<span>${label}</span></button>
+                  </div>`;
+    const preloadGithubAuth = () => {
+        const SA = window.StoreAccount;
+        if (SA && typeof SA.load === 'function' && !SA.github) SA.load(['dialog', 'github']).catch(() => {});
+    };
+    const startGithubAuth = (button, title) => {
+        if (!controllerActive) return;
+        const SA = window.StoreAccount;
+        const options = {
+            purpose: 'login',
+            title: title,
+            opener: button,
+            // 商店登录已由服务端写好，刷新后整页就是登录状态
+            onDone: () => window.setTimeout(() => window.location.reload(), 650)
+        };
+        if (!SA || typeof SA.load !== 'function') {
+            message.error(i18n('页面资源加载失败，请刷新后重试'));
+            return;
+        }
+        if (SA.github) {
+            SA.github.start(options);
+            return;
+        }
+        let popup = null;
+        try {
+            popup = window.open('', 'acg-github-auth-' + Date.now().toString(36), 'popup=yes,width=520,height=720');
+            if (popup) popup.opener = null;
+        } catch (error) {
+            popup = popup || null;
+        }
+        button.disabled = true;
+        SA.load(['dialog', 'github']).then(() => {
+            button.disabled = false;
+            SA.github.start(Object.assign(options, {popup: popup}));
+        }, () => {
+            button.disabled = false;
+            try {
+                if (popup) popup.close();
+            } catch (error) {
+                // nothing to clean up
+            }
+            message.error(i18n('页面资源加载失败，请刷新后重试'));
+        });
+    };
+
     function _Auth() {
         showAuthGate();
         if (authPopupOpen || !controllerActive) return;
@@ -614,7 +665,13 @@
                       <span>${i18n('登录应用商店')}</span>
                     </button>
                   </div>
+                  ${githubAuthBlock(i18n('使用 GitHub 登录'))}
                 </div>`);
+
+                                preloadGithubAuth();
+                                dom.find('.admin-store-auth-github').on('click', function () {
+                                    startGithubAuth(this, i18n('使用 GitHub 登录'));
+                                });
 
                                 const $loginForm = dom.find('.form-store-login');
                                 const $username = $loginForm.find('#login-username');
@@ -713,7 +770,13 @@
                       <span>${i18n('创建账户')}</span>
                     </button>
                   </div>
+                  ${githubAuthBlock(i18n('使用 GitHub 一键注册'))}
                 </div>`);
+
+                                preloadGithubAuth();
+                                dom.find('.admin-store-auth-github').on('click', function () {
+                                    startGithubAuth(this, i18n('使用 GitHub 一键注册'));
+                                });
 
                                 const $registerForm = dom.find('.form-store-register');
                                 const $username = $registerForm.find('#register-username');
@@ -1347,9 +1410,17 @@
         });
     }
 
-    util.post({
-        url: "/admin/api/app/service",
-        loader: false,
+    //整页打开后台时右上角的商店账户（global.js）已经取过 /admin/api/app/service，结果在 window.__acgStoreService：
+    //页面打开一分钟内（多半是 pjax 点进来）直接拿来用，不用再等一次；没有（未登录、还没取到、太久以前取的）就照旧自己取
+    const requestService = handlers => {
+        const shell = window.__acgStoreService;
+        if (shell && typeof shell === 'object' && Number(shell.id) > 0 && performance.now() < 60000) {
+            Promise.resolve().then(() => handlers.done({code: 200, data: shell}));
+            return;
+        }
+        util.post(Object.assign({url: "/admin/api/app/service", loader: false}, handlers));
+    };
+    requestService({
         done: res => {
             if (!controllerActive) return;
             if (res?.data?.id <= 0) {
@@ -1400,7 +1471,11 @@
                         if (item?.user?.official == 1) {
                             return '<span class="a-badge a-badge-success">' + i18n('官方') + '</span>';
                         }
-                        return '<span class="a-badge a-badge-light">' + escapeHtml(item?.user?.username || '-') + '</span>';
+                        //第三方作者：商店给的显示名称（昵称或随机字母代号）；上传过头像的在名字前放小头像
+                        const people = window.StorePeople;
+                        const face = people && typeof people.authorAvatarHtml === 'function' ? people.authorAvatarHtml(item?.user, 22, 'store-author__face') : '';
+                        return '<span class="a-badge a-badge-light store-author' + (face ? ' has-face' : '') + '">' + face
+                            + '<span class="store-author__name">' + escapeHtml(item?.user?.username || '-') + '</span></span>';
                     }
                 }
                 ,
@@ -1833,6 +1908,8 @@
             }
             //卡片视图跟着表格每次画完一起重画
             if (front) table.onComplete(() => front.painted());
+            //作者头像是表格 formatter 输出的标记：画完补一次加载状态（图片比监听先到时）
+            table.onComplete(() => window.StorePeople && window.StorePeople.sweep(document.getElementById('plugin-table')));
 
             table.setState("owner", "_store_plugin_owner");
             table.render();

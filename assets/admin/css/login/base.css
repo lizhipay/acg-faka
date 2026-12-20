@@ -5,7 +5,10 @@
  */
 
 .lk {
-  --lk-font: -apple-system, BlinkMacSystemFont, "Segoe UI Variable Text", "Segoe UI", system-ui, "Helvetica Neue", Arial, sans-serif;
+  /* system UI faces only (no web font), Han glyphs picked per page language below */
+  --lk-font-latin: -apple-system, BlinkMacSystemFont, "Segoe UI Variable Text", "Segoe UI", system-ui, "Helvetica Neue", Arial;
+  --lk-font-emoji: "Apple Color Emoji", "Segoe UI Emoji", "Segoe UI Symbol", "Noto Color Emoji";
+  --lk-font: var(--lk-font-latin), "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif, var(--lk-font-emoji);
   --lk-font-display: ui-rounded, "SF Pro Rounded", -apple-system, BlinkMacSystemFont, "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif;
 
   --lk-accent: #0a84ff;
@@ -59,6 +62,25 @@
   --lk-shade:
     radial-gradient(120% 62% at 50% -8%, rgba(12, 8, 40, .26) 0%, rgba(12, 8, 40, 0) 66%),
     linear-gradient(0deg, rgba(12, 8, 40, .28) 0%, rgba(12, 8, 40, 0) 34%);
+}
+
+.lk:lang(zh) {
+  --lk-font: "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans CJK SC", var(--lk-font-latin), sans-serif, var(--lk-font-emoji);
+}
+
+.lk:lang(zh-TW),
+.lk:lang(zh-HK),
+.lk:lang(zh-MO),
+.lk:lang(zh-Hant) {
+  --lk-font: "PingFang TC", "Microsoft JhengHei", "Noto Sans CJK TC", var(--lk-font-latin), sans-serif, var(--lk-font-emoji);
+}
+
+.lk:lang(ja) {
+  --lk-font: "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Yu Gothic UI", "Meiryo", "Noto Sans CJK JP", var(--lk-font-latin), sans-serif, var(--lk-font-emoji);
+}
+
+.lk:lang(ko) {
+  --lk-font: "Apple SD Gothic Neo", "Malgun Gothic", "Noto Sans CJK KR", var(--lk-font-latin), sans-serif, var(--lk-font-emoji);
 }
 
 html[data-theme="dark"] .lk {

@@ -70,11 +70,16 @@ interface App
      */
     public function login(string $username, string $password): array;
 
+    public function githubTicket(string $originHost): array;
+
+    public function githubPoll(string $publicId, string $secret): array;
+
     /**
      * @param array $data
+     * @param array $options 额外的请求选项（如更短的超时）
      * @return array
      */
-    public function plugins(array $data): array;
+    public function plugins(array $data, array $options = []): array;
 
     /**
      * 应用商店里有已上架插件的作者名单，用于「按作者筛选」
@@ -103,6 +108,11 @@ interface App
      * @return array
      */
     public function social(string $action, array $data = [], bool $quick = false): array;
+
+    /**
+     * @param string $action info|nickname|avatar|avatarRemove|githubTicket|github|githubUnbind|setPassword
+     */
+    public function profile(string $action, array $data = []): array;
 
     /**
      * @param int $type
@@ -167,6 +177,13 @@ interface App
      * @return array
      */
     public function developerPlugins(array $data): array;
+
+    /**
+     * 开发者中心各状态的插件数（每种筛选只向商店要总数）
+     * @param array $filters 名称 => 筛选条件，如 ["live" => ["status" => 1]]
+     * @return array 名称 => 数量
+     */
+    public function developerCounts(array $filters): array;
 
     /**
      * @param array $data

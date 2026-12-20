@@ -104,11 +104,25 @@ a {
 
 .shop-nav__list {
     display: flex;
+    /* 不让清单缩小：缩了项目会和搜索框重叠，量不出溢出 */
+    flex: 0 0 auto;
+    flex-wrap: nowrap;
     align-items: center;
     gap: 2px;
     list-style: none;
     margin: 0;
     padding: 0;
+}
+
+/* 每一项都保持一行、不被挤扁；放不下的由脚本从尾端收进「更多」 */
+.shop-nav__cell,
+.shop-more {
+    flex: 0 0 auto;
+}
+
+.shop-nav__cell.is-overflow,
+.shop-more[hidden] {
+    display: none;
 }
 
 .shop-nav__item {
@@ -121,7 +135,83 @@ a {
     color: var(--uc-ink-med);
     font-size: 14px;
     font-weight: 500;
+    white-space: nowrap;
     transition: background .16s, color .16s;
+}
+
+.shop-nav__item:focus-visible {
+    outline: 2px solid var(--md-primary);
+    outline-offset: 2px;
+}
+
+/* 更多 */
+.shop-more {
+    position: relative;
+}
+
+.shop-more__btn {
+    border: 0;
+    background: transparent;
+    font: inherit;
+    cursor: pointer;
+    padding-right: 10px;
+}
+
+.shop-more__ico {
+    font-size: 17px;
+}
+
+.shop-more__chev {
+    font-size: 18px;
+    margin-left: -3px;
+    opacity: .6;
+    transition: transform .18s;
+}
+
+.shop-more.is-open .shop-more__chev {
+    transform: rotate(180deg);
+}
+
+.shop-more.is-open .shop-more__btn {
+    color: var(--uc-ink);
+    background: rgba(var(--md-primary-rgb), .08);
+}
+
+.shop-more__btn.is-current {
+    color: var(--md-primary);
+    background: rgba(var(--md-primary-rgb), .1);
+}
+
+.shop-more > .shop-more__menu {
+    left: 0;
+    right: auto;
+    min-width: 196px;
+}
+
+.shop-more__menu .shop-menu__item[hidden] {
+    display: none;
+}
+
+.shop-more__menu .nav-icon {
+    flex: none;
+    width: 18px;
+    font-size: 17px;
+    text-align: center;
+    color: var(--uc-ink-dis);
+}
+
+.shop-more__menu svg.nav-icon {
+    height: 18px;
+}
+
+.shop-more__menu .shop-menu__item.active {
+    color: var(--md-primary);
+    font-weight: 600;
+    background: rgba(var(--md-primary-rgb), .1);
+}
+
+.shop-more__menu .shop-menu__item.active .nav-icon {
+    color: var(--md-primary);
 }
 
 .shop-nav__item i,
@@ -143,7 +233,7 @@ a {
 /* 搜索 */
 .shop-search {
     flex: 1 1 auto;
-    min-width: 0;
+    min-width: 200px;
     display: flex;
     justify-content: flex-end;
     padding: 0 6px;
@@ -230,7 +320,8 @@ a {
 }
 
 .shop-lang__menu,
-.shop-user__menu {
+.shop-user__menu,
+.shop-more__menu {
     position: absolute;
     top: calc(100% + 10px);
     right: 0;
@@ -251,12 +342,14 @@ a {
 }
 
 :root[data-theme="dark"] .shop-lang__menu,
-:root[data-theme="dark"] .shop-user__menu {
+:root[data-theme="dark"] .shop-user__menu,
+:root[data-theme="dark"] .shop-more__menu {
     background: rgba(32, 36, 45, 0.97);
 }
 
 .shop-lang.is-open .shop-lang__menu,
-.shop-user.is-open .shop-user__menu {
+.shop-user.is-open .shop-user__menu,
+.shop-more.is-open .shop-more__menu {
     opacity: 1;
     visibility: visible;
     transform: translateY(0);

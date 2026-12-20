@@ -162,7 +162,7 @@ final class UploadGuard
     }
 
     /** GD 解码约需 宽×高×5 字节；不够时尝试临时调高 memory_limit */
-    private static function ensureMemory(int $pixels): bool
+    public static function ensureMemory(int $pixels): bool
     {
         $need = $pixels * 5 + 32 * 1024 * 1024;
         $limit = self::bytes((string)ini_get('memory_limit'));
@@ -189,7 +189,7 @@ final class UploadGuard
     }
 
     /** 读 JPEG 的 EXIF Orientation（1–8），没有就当 1。没装 exif 扩展，手动解析 APP1 里的 TIFF 头 */
-    private static function jpegOrientation(string $path): int
+    public static function jpegOrientation(string $path): int
     {
         $data = (string)file_get_contents($path, false, null, 0, 131072);
         $offset = 2;
@@ -231,7 +231,7 @@ final class UploadGuard
     }
 
     /** @param \GdImage|resource $image */
-    private static function applyOrientation($image, int $orientation)
+    public static function applyOrientation($image, int $orientation)
     {
         if ($orientation <= 1) {
             return $image;

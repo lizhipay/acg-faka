@@ -584,6 +584,9 @@
             name: "equal-commodity_id",
             type: "select",
             dict: "commodity,id,name",
+            //?commodity=ID&cname=名称：从商品详情抽屉跳过来时预先按商品筛好
+            default: util.urlParam('commodity', /^\d{1,12}$/),
+            defaultLabel: util.urlParam('cname', /^[^<>"'&]{1,64}$/),
             change: (_, __) => {
                 const revision = ++searchSkuRevision;
                 _.hide("equal-race");

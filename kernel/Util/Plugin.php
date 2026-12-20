@@ -27,6 +27,21 @@ class Plugin
     public static ?string $currentControllerPluginName = null;
 
     /**
+     * 只读启用状态（Config.php 的 STATUS）：/plugin/* 每个请求都要先确认插件开着，不必为此载入表单和 Submit.js
+     * @param string $name
+     * @return int
+     */
+    public static function status(string $name): int
+    {
+        $path = BASE_PATH . "/app/Plugin/{$name}/Config/";
+        if (!file_exists($path . 'Info.php') || !file_exists($path . 'Config.php')) {
+            return 0;
+        }
+        $config = (array)require($path . 'Config.php');
+        return (int)($config[\App\Consts\Plugin::STATUS] ?? 0);
+    }
+
+    /**
      * @param string $name
      * @param bool $cache
      * @return array|null
@@ -43,8 +58,9 @@ class Plugin
             return null;
         }
 
+        //写配置、安装、更新时都会废除缓存；这里只补上「文件在别处被改过」的情况，没变就不动 OPcache
         if (!$cache) {
-            Opcache::invalidate($infoPath, $submitPath, $configPath);
+            Opcache::refresh($infoPath, $submitPath, $configPath);
         }
 
         $info = (array)require($infoPath);
@@ -85,6 +101,53 @@ class Plugin
             }
         }
         return $plugins;
+    }
+
+    /**
+     * 插件列表用的精简信息：Info.php 的全部字段、插件标识、STATUS 与 top 两项配置，以及有没有配置表单（HAS_SUBMIT）。
+     * 不带表单本身（Submit.js 往往几十 KB）和其余配置，打开某个插件的配置时再用 getPlugin() 取
+     * @return array
+     */
+    public static function getSummaries(): array
+    {
+        $root = BASE_PATH . "/app/Plugin/";
+        $plugins = [];
+        foreach (File::scan($root) as $name) {
+            $path = $root . $name . '/Config/';
+            $infoPath = $path . 'Info.php';
+            if (!file_exists($infoPath)) {
+                continue;
+            }
+            $configPath = $path . 'Config.php';
+            Opcache::refresh($infoPath, $configPath);
+            $info = (array)require($infoPath);
+            $config = file_exists($configPath) ? (array)require($configPath) : [];
+            $info[\App\Consts\Plugin::PLUGIN_NAME] = $name;
+            $info[\App\Consts\Plugin::PLUGIN_CONFIG] = array_intersect_key($config, ['STATUS' => true, 'top' => true]);
+            $info['HAS_SUBMIT'] = self::hasSubmit($path);
+            $plugins[] = $info;
+        }
+        return $plugins;
+    }
+
+    /**
+     * 与插件列表「配置」按钮原来的判断一致：Submit.js 不为空，或 Submit.php 是非空的表单项列表
+     * @param string $path 插件的 Config/ 目录
+     * @return bool
+     */
+    private static function hasSubmit(string $path): bool
+    {
+        if (file_exists($path . 'Submit.js')) {
+            return (int)filesize($path . 'Submit.js') > 0;
+        }
+        if (!file_exists($path . 'Submit.php')) {
+            return false;
+        }
+        $submit = require($path . 'Submit.php');
+        if (is_string($submit)) {
+            return $submit !== '';
+        }
+        return is_array($submit) && $submit !== [] && array_keys($submit) === range(0, count($submit) - 1);
     }
 
     /**
@@ -134,14 +197,20 @@ class Plugin
         if (Context::get(Base::STORE_STATUS) && Context::get(Base::IS_INSTALL)) {
             $list = (Plugin::$container['hook'] ?? [])[$point] ?? [];
             $results = "";
+            //外挂耗时取样（后台「效能分析」开着时才计时；平时每个请求只多一次 is_file）
+            $profile = $list !== [] && HookProfiler::active();
 
             foreach ($list as $item) {
                 if (!is_dir(BASE_PATH . "/app/Plugin/{$item['pluginName']}")) continue;
+                $started = $profile ? hrtime(true) : 0;
                 if (!class_exists($item['namespace'])) continue;
                 Plugin::$currentPluginName = $item['pluginName'];
                 $instance = new $item['namespace'];
                 Di::inst()->inject($instance);
                 $result = call_user_func_array([$instance, $item['method']], $args);
+                if ($profile) {
+                    HookProfiler::record($item['pluginName'], $point, hrtime(true) - $started);
+                }
 
                 // Stock 是短路信号，必须最先判
                 if ($result instanceof Stock) {

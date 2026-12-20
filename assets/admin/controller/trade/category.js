@@ -78,7 +78,13 @@
     }
     table.setColumns([
         {checkbox: true},
-        {field: 'icon', title: '', type: "image", style: "border-radius:25%;", width: 28},
+        {
+            //列表里显示缩略图（icon_thumb，没有时用原图），点开放大仍是原图（data-preview，见下方 zoomOriginal）
+            field: 'icon', title: '', width: 28, formatter: (val, item) => {
+                if (val === '' || val === undefined || val === null) return '-';
+                return `<img style="border-radius:25%;" class="render-image" role="button" tabindex="0" src="${escapeHtml(item.icon_thumb || val)}" data-preview="${escapeHtml(val)}" data-id="${escapeHtml(item.id)}" alt="${i18n('放大图片')}" width="28" height="28" loading="lazy" decoding="async">`;
+            }
+        },
         {
             field: 'owner', title: '创建者', formatter: (_, __) => mdOwnerCell(_)
         },
@@ -198,9 +204,22 @@
         }, {desktopConfirm: true});
     });
 
+    //表格组件按 <img> 的 src 放大图片，而这里的 src 是缩略图：在捕获阶段先接住点击（与回车、空格），放大原图
+    const zoomOriginal = event => {
+        const img = event.target instanceof Element ? event.target.closest('#category-table img[data-preview]') : null;
+        if (!img || (event.type === 'keydown' && !['Enter', ' '].includes(event.key))) return;
+        event.preventDefault();
+        event.stopPropagation();
+        component.previewImage(img.getAttribute('data-preview'));
+    };
+    document.addEventListener('click', zoomOriginal, true);
+    document.addEventListener('keydown', zoomOriginal, true);
+
     function destroy() {
         if (!controllerActive) return;
         controllerActive = false;
+        document.removeEventListener('click', zoomOriginal, true);
+        document.removeEventListener('keydown', zoomOriginal, true);
         dragSort?.destroy();
         dragSort = null;
         $('.btn-app-create, .btn-app-del, .start, .stop').off(namespace);

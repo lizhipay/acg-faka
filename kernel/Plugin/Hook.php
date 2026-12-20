@@ -53,8 +53,7 @@ class Hook
         $route = explode("/", trim(Context::get(Base::ROUTE), "/"));
         if (strtolower($route[0]) == "plugin") {
             $pluginName = ucfirst($route[1]);
-            $pluginCfg = Plugin::getPlugin($pluginName);
-            if ($pluginCfg['PLUGIN_CONFIG']['STATUS'] != 1) {
+            if (Plugin::status($pluginName) != 1) {
                 Client::redirect("/", "当前插件未启用");
             }
         }

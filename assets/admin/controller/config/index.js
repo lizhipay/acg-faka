@@ -217,6 +217,42 @@
         }
 
 
+        //页面只带模板的名称、版本这些；设置表单（Submit.js 动辄几十 KB）和已保存的设置在打开时再取，
+        //拿到后拼回原来的结构（info、submit、setting），表单脚本里读 values.* 的写法不受影响
+        let settingLoading = false;
+        function openSetting(theme) {
+            const themeKey = String(theme?.info?.KEY || '');
+            if (!/^[A-Za-z][A-Za-z0-9_]{0,63}$/.test(themeKey)) {
+                layer.msg(i18n('模板信息不完整，请刷新页面后重试'));
+                return;
+            }
+            if (settingLoading) return;
+            settingLoading = true;
+            util.post({
+                url: '/admin/api/plugin/getThemeConfig',
+                data: {id: themeKey},
+                done: res => {
+                    settingLoading = false;
+                    if (!controllerActive) return;
+                    const data = res?.data || {};
+                    modal(Object.assign({}, theme, {
+                        info: Object.assign({}, theme.info, data.info || {}),
+                        theme: data.theme,
+                        submit: data.submit,
+                        setting: data.setting
+                    }), i18n('模板设置'));
+                },
+                error: res => {
+                    settingLoading = false;
+                    if (controllerActive) message.error(res?.msg);
+                },
+                fail: xhr => {
+                    settingLoading = false;
+                    if (controllerActive) message.error(util.httpFailure(xhr).msg);
+                }
+            });
+        }
+
         /* ── 下拉项内的「更新 / 设置 / 卸载」按钮 ──────────────────────
            原来每个下拉右边配一个「模板设置」按钮，只能配置当前选中的那个；
            有更新也只是显示一行提示，得自己跑去应用商店。现在三个动作都直接
@@ -416,7 +452,7 @@
             const act = btn.getAttribute('data-theme-act');
 
             if (act === 'setting') {
-                modal(theme, i18n('模板设置'));
+                openSetting(theme);
                 return;
             }
 

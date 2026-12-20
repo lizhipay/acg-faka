@@ -1,4 +1,8 @@
 </div>
+#{if $_pjax|default:false}
+</body>
+</html>
+#{else}
 </div>
 <!--end::Wrapper-->
 </div>
@@ -52,7 +56,6 @@
 "/assets/common/js/component/table.js",
 "/assets/common/js/component/select2.min.js",
 "/assets/common/js/cache.js",
-"/assets/common/js/editor/editor.js",
 "/assets/common/js/editor/code/code.js",
 "/assets/common/js/component/decimal.js",
 "/assets/admin/js/dict.js",
@@ -75,6 +78,13 @@
 ["/assets/admin/js/webauthn.js", "/assets/admin/js/lock.js"]
 )}
 
+#{* 应用商店账号：顶栏头像与未读红点、账号面板、跨分页轮询；编辑资料、裁剪头像、改密码的脚本用到时才载入（同一个 ?rev=）。
+    chip.js 必须最后载入，它会接手 _admin.js 已经拿到的 /service 数据 *}
+#{js(
+["/assets/admin/js/store-account/core.js?rev=sa-6", "/assets/admin/js/store-account/poller.js?rev=sa-6", "/assets/admin/js/store-account/popover.js?rev=sa-6", "/assets/admin/js/store-account/chip.js?rev=sa-6"],
+["/assets/admin/js/store-account/core.js?rev=sa-6", "/assets/admin/js/store-account/poller.js?rev=sa-6", "/assets/admin/js/store-account/popover.js?rev=sa-6", "/assets/admin/js/store-account/chip.js?rev=sa-6"]
+)}
+
 <!--start::HOOK-->
 #{hook(\App\Consts\Hook::ADMIN_VIEW_BODY)}
 <!--end::HOOK-->
@@ -84,3 +94,4 @@
 #{hook(\App\Consts\Hook::ADMIN_VIEW_FOOTER)}
 <!--end::HOOK-->
 </html>
+#{/if}

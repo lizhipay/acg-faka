@@ -202,8 +202,16 @@ class Search {
         selectInstance.html(`<option value="">${i18n('全部')}</option>`);
 
         if (item.hasOwnProperty('dict')) {
+            //defaultLabel：字典是异步取的，先放一个已选中的占位选项，第一次查询就带上预设值（例如从详情抽屉跳过来按商品筛选）
+            const pending = item.defaultLabel !== undefined && item.default !== undefined && item.default !== null && String(item.default) !== '';
+            if (pending) {
+                selectInstance.append($('<option>').val(item.default).text(String(item.defaultLabel || ('ID ' + item.default))).prop('selected', true).attr('data-search-placeholder', '1'));
+            }
             _Dict.advanced(item.dict, res => {
                 if (this.isDestroyed) return;
+                if (pending && res.some(s => String(s.id) === String(item.default))) {
+                    selectInstance.find('option[data-search-placeholder]').remove();
+                }
                 res.forEach(s => {
                     const option = $('<option>').val(s.id).text(String(s.name ?? '').replace(/(<([^>]+)>)/ig, ''));
                     option.prop('selected', parseInt(item.default) === parseInt(s.id));
@@ -297,8 +305,13 @@ class Search {
 
     remoteSelectRegister(item) {
         let _this = this;
+        //default（会员 ID 等）可以预先选好：远程下拉没有本地选项，先放一个只含这一项的选项（defaultLabel 当显示文字）
+        const preset = item.default !== undefined && item.default !== null && String(item.default) !== ''
+            ? [{name: String(item.defaultLabel || ('ID ' + item.default)), value: item.default, selected: true}]
+            : null;
         this.controls[item.name] = xmSelect.render({
             el: "." + this.unique + " ." + item.name,
+            ...(preset ? {data: preset} : {}),
             size: 'mini',
             style: {
                 height: '28px'
@@ -520,6 +533,7 @@ class Search {
         } catch (error) {
             util.debug('Search control destroy skipped: ' + name, '#ff4f33');
         }
+        util.releaseWidget(control);
         delete this.controls[name];
     }
 

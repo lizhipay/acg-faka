@@ -2,6 +2,15 @@ window._data_var = {};
 
 const __cspNonce = document.currentScript ? (document.currentScript.nonce || '') : '';
 
+//后台手机版样式表只在窄屏生效：宽屏时整份不参与样式计算（其中的 :has() 规则会让每次 DOM 变动多重算一大片样式）。
+//本脚本排在样式表之后、<body> 之前执行；窗口变窄时浏览器按 media 自动启用。电脑版要用的几条隐藏规则在 material.css 另有一份
+(function () {
+    const sheet = document.querySelector('link[rel="stylesheet"][href*="/assets/admin/css/_mobile.css"], link[rel="stylesheet"][href*="/assets/admin/css/mobile.css"]');
+    if (sheet && !sheet.media) {
+        sheet.media = '(max-width: 991.98px)';
+    }
+})();
+
 function documentReady(callback) {
     if (document.readyState === "complete" || document.readyState === "interactive") {
         callback();
@@ -265,8 +274,33 @@ function _i18nMarkup(text, dict) {
     return (hit && !pending) ? parts.join("") : null;
 }
 
-//miss 收集：去重攒批，3秒 debounce 上报到 /user/api/lang/report(服务端复用同一 miss 队列与 LANG_MISS 钩子)
-const _i18nMissState = {set: new Set(), timer: null, reported: new Set()};
+//miss 收集：去重攒批上报到 /user/api/lang/report(服务端复用同一 miss 队列与 LANG_MISS 钩子)。
+//报过的词条记在 sessionStorage，同一个标签页里换页、整页刷新都不再重复上报；
+//新词条等 5 秒没有新的再一起发（最长 30 秒、满 50 条就发），离开页面前把手上的发掉
+const _i18nMissState = {set: new Set(), timer: null, first: 0, reported: null, storeKey: ''};
+
+function _i18nReported() {
+    if (_i18nMissState.reported) {
+        return _i18nMissState.reported;
+    }
+    _i18nMissState.storeKey = 'acg-i18n-reported:' + (getVar("LANG") || '');
+    let list = [];
+    try {
+        list = JSON.parse(sessionStorage.getItem(_i18nMissState.storeKey) || '[]');
+    } catch (e) {
+    }
+    _i18nMissState.reported = new Set(Array.isArray(list) ? list : []);
+    return _i18nMissState.reported;
+}
+
+function _i18nRemember(list) {
+    const reported = _i18nReported();
+    list.forEach(item => reported.add(item));
+    try {
+        sessionStorage.setItem(_i18nMissState.storeKey, JSON.stringify(Array.from(reported).slice(-2000)));
+    } catch (e) {
+    }
+}
 
 function _i18nMiss(text) {
     if (typeof text !== "string" || text.length > 500 || !/[一-鿿]/.test(text)) {
@@ -288,22 +322,29 @@ function _i18nMiss(text) {
             return;
         }
     }
-    if (_i18nMissState.reported.has(text) || _i18nMissState.set.size >= 50) {
+    if (_i18nMissState.set.has(text) || _i18nReported().has(text)) {
         return;
     }
     _i18nMissState.set.add(text);
-    if (_i18nMissState.timer === null) {
-        _i18nMissState.timer = setTimeout(_i18nFlushMiss, 3000);
+    if (_i18nMissState.set.size >= 50) {
+        _i18nFlushMiss();
+        return;
     }
+    const now = Date.now();
+    _i18nMissState.first = _i18nMissState.first || now;
+    clearTimeout(_i18nMissState.timer);
+    _i18nMissState.timer = setTimeout(_i18nFlushMiss, Math.max(0, Math.min(5000, _i18nMissState.first + 30000 - now)));
 }
 
 function _i18nFlushMiss() {
+    clearTimeout(_i18nMissState.timer);
     _i18nMissState.timer = null;
+    _i18nMissState.first = 0;
     if (_i18nMissState.set.size === 0) {
         return;
     }
     const list = Array.from(_i18nMissState.set);
-    list.forEach(item => _i18nMissState.reported.add(item));
+    _i18nRemember(list);
     _i18nMissState.set.clear();
     try {
         fetch("/user/api/lang/report", {
@@ -316,6 +357,11 @@ function _i18nFlushMiss() {
     } catch (e) {
     }
 }
+
+window.addEventListener('pagehide', _i18nFlushMiss);
+document.addEventListener('visibilitychange', () => {
+    document.visibilityState === 'hidden' && _i18nFlushMiss();
+});
 
 //切换语言：写 cookie 后整页刷新，前后台共用
 function setLang(lang) {

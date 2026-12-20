@@ -230,10 +230,110 @@
             clearRequestState(feedback);
             renderEarnings(res.data.stats);
             renderTodo(res.data.todo, res.data.is_owner === true);
+            if (res.data.is_owner === true) loadEnvHealth();
         }).fail((xhr, status) => {
             if (!controllerActive || status === 'abort' || current !== generation.overview) return;
             grid?.setAttribute('aria-busy', 'false');
             renderRetryState(feedback, i18n('网络异常，数据加载失败'), loadOverview);
+        }));
+    }
+
+    // ---------------------------------------------------------------------------------------------
+    // 运行环境：服务器配置拖慢整站（OPcache、Xdebug）时给站长一条可关闭的提示；正常时什么都不显示。
+    // 关掉后只在问题有变化时再出现；结果在本标签页里留 10 分钟，pjax 来回不重复请求
+    // ---------------------------------------------------------------------------------------------
+    const ENV_DISMISS_KEY = 'admin-dashboard-env-dismissed';
+    const ENV_CACHE_MS = 10 * 60 * 1000;
+    const envSignature = issues => issues.map(issue => issue.key + (issue.limit ? ':' + issue.limit : '')).join('|');
+    const envCode = text => span('dash-env__code', text);
+
+    /** 宝塔面板里的操作路径：每一步单独翻译；箭头跟在步骤后面，换行只发生在两步之间 */
+    function envPath(steps) {
+        const line = span('dash-env__fix');
+        line.append(span('dash-env__via', i18n('宝塔')));
+        steps.forEach((step, index) => {
+            const node = span(typeof step === 'string' ? 'dash-env__step' : 'dash-env__step dash-env__step--code');
+            node.append(typeof step === 'string' ? document.createTextNode(step) : step);
+            if (index < steps.length - 1) node.append(span('dash-env__sep', '→'));
+            line.append(node, document.createTextNode(' '));
+        });
+        return line;
+    }
+
+    function envItem(issue, php) {
+        const phpName = 'PHP-' + php;
+        const phpConfig = [i18n('软件商店'), phpName, i18n('设置')];
+        switch (issue.key) {
+            case 'opcache_off':
+                return {label: i18n('OPcache 未开启'), steps: [...phpConfig, i18n('安装扩展'), i18n('安装') + ' opcache']};
+            case 'opcache_full':
+                return issue.limit === 'files'
+                    ? {label: i18n('OPcache 缓存文件数快满'), meta: i18n('已用') + ' ' + toNumber(issue.used) + '%', steps: [...phpConfig, i18n('配置文件'), envCode('opcache.max_accelerated_files=32531')]}
+                    : {label: i18n('OPcache 内存快满'), meta: i18n('已用') + ' ' + toNumber(issue.used) + '%', steps: [...phpConfig, i18n('配置文件'), envCode('opcache.memory_consumption=256')]};
+            case 'xdebug':
+                return {label: i18n('Xdebug 已加载'), steps: [...phpConfig, i18n('安装扩展'), i18n('卸载') + ' xdebug']};
+            default:
+                return null;
+        }
+    }
+
+    function renderEnvHealth(data) {
+        const host = document.querySelector('[data-dash-env]');
+        const list = host?.querySelector('[data-dash-env-list]');
+        if (!host || !list) return;
+        const issues = (Array.isArray(data?.issues) ? data.issues : []).filter(issue => issue && typeof issue.key === 'string');
+        const items = issues.map(issue => envItem(issue, String(data.php || ''))).filter(Boolean);
+        let dismissed = '';
+        try {
+            dismissed = window.localStorage.getItem(ENV_DISMISS_KEY) || '';
+        } catch (error) {}
+        if (!items.length || dismissed === envSignature(issues)) {
+            host.hidden = true;
+            return;
+        }
+        list.replaceChildren(...items.map(item => {
+            const li = document.createElement('li');
+            li.className = 'dash-env__item';
+            const label = span('dash-env__label', item.label);
+            if (item.meta) label.append(span('dash-env__meta', item.meta));
+            li.append(label, envPath(item.steps));
+            return li;
+        }));
+        host.classList.remove('is-leaving');
+        host.hidden = false;
+
+        const close = host.querySelector('[data-dash-env-close]');
+        if (close && !close.dataset.bound) {
+            close.dataset.bound = '1';
+            close.addEventListener('click', () => {
+                try {
+                    window.localStorage.setItem(ENV_DISMISS_KEY, envSignature(issues));
+                } catch (error) {}
+                const hadFocus = host.contains(document.activeElement);
+                const hide = () => {
+                    host.hidden = true;
+                    if (hadFocus) document.querySelector('.dash__main a[href], .dash__main button:not([disabled])')?.focus({preventScroll: true});
+                };
+                if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+                    hide();
+                    return;
+                }
+                host.classList.add('is-leaving');
+                setTimeout(hide, 130);
+            });
+        }
+    }
+
+    function loadEnvHealth() {
+        const cached = window.__acgDashEnvHealth;
+        if (cached && Date.now() - cached.at < ENV_CACHE_MS) {
+            renderEnvHealth(cached.data);
+            return;
+        }
+        trackRequest($.get('/admin/api/dashboard/health', res => {
+            if (!controllerActive || res?.code != 200 || !res.data) return;
+            window.__acgDashEnvHealth = {at: Date.now(), data: res.data};
+            renderEnvHealth(res.data);
         }));
     }
 

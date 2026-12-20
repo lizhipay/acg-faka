@@ -491,6 +491,9 @@ ACC_JP_6M_0KLD-22MM-PP31║${i18n('地区')}:${i18n('日区')}·${i18n('时长')
             name: "equal-commodity_id",
             type: "select",
             dict: "commodity->owner=0 and delivery_way=0 and (shared_id is null or shared_id=0),id,name",
+            //?commodity=ID&cname=名称：从商品详情抽屉跳过来时预先按商品筛好
+            default: util.urlParam('commodity', /^\d{1,12}$/),
+            defaultLabel: util.urlParam('cname', /^[^<>"'&]{1,64}$/),
             change: (_, __) => {
                 const revision = ++searchSkuRevision;
                 _.hide("equal-race");

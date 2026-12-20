@@ -365,6 +365,8 @@ class Category extends Manage
 
         foreach ($data['list'] as &$item) {
             $item['share_url'] = Client::getUrl() . "/cat/{$item['id']}";
+            //列表里显示的小图标；没有时前端用原图
+            $item['icon_thumb'] = \App\Util\Thumbnail::url($item['icon'] ?? null);
         }
 
         return $this->json(data: $data);

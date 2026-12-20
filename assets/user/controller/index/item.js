@@ -322,6 +322,89 @@
         return true;
     }
 
+    const checkoutKey = 'acg:pending-checkout';
+    let checking = false;
+
+    function _ForgetCheckout() {
+        try {
+            sessionStorage.removeItem(checkoutKey);
+        } catch (e) {}
+    }
+
+    // Written by the query / purchase-record page. It lives in localStorage because after a cross-site
+    // round trip Chrome's back/forward cache hands this page its own stale fork of sessionStorage.
+    function _CheckoutDone(tradeNo) {
+        try {
+            const at = JSON.parse(localStorage.getItem('acg:checkout-done'))?.[tradeNo], age = Date.now() - at;
+            return Number.isSafeInteger(at) && age >= 0 && age < 600000;
+        } catch (e) {
+            return false;
+        }
+    }
+
+    function _RememberCheckout({tradeNo, resume}) {
+        if (!['guest', 'member'].includes(resume) || typeof tradeNo !== 'string' || !/^\d{18}$/.test(tradeNo)) return;
+        try {
+            const started = Date.now();
+            history.replaceState({...history.state, acgCheckout: started}, '');
+            sessionStorage.setItem(checkoutKey, JSON.stringify({tradeNo, resume, started, attempts: 0}));
+        } catch (e) {}
+    }
+
+    function _PendingCheckout() {
+        try {
+            const order = JSON.parse(sessionStorage.getItem(checkoutKey));
+            if (!order || !Number.isSafeInteger(order.started)) return;
+            if (Date.now() - order.started >= 600000 || Date.now() < order.started) {
+                _ForgetCheckout();
+                return;
+            }
+            if (order.started !== history.state?.acgCheckout || typeof order.tradeNo !== 'string') return;
+            if (/^\d{18}$/.test(order.tradeNo) && ['guest', 'member'].includes(order.resume)) {
+                if (!_CheckoutDone(order.tradeNo)) return order;
+                _ForgetCheckout();
+            }
+        } catch (e) {}
+    }
+
+    function _ResumeCheckout() {
+        if (checking || document.hidden || !$cashPay[0]?.isConnected) return;
+        const order = _PendingCheckout();
+        if (!order || !Number.isInteger(order.attempts) || order.attempts < 0 || order.attempts >= 5) return;
+        order.attempts++;
+        try {
+            sessionStorage.setItem(checkoutKey, JSON.stringify(order));
+        } catch (e) {
+            return;
+        }
+        checking = true;
+        const finish = res => {
+            checking = false;
+            if (_PendingCheckout()?.tradeNo !== order.tradeNo || !$cashPay[0]?.isConnected) return;
+            if (res?.data?.trade_no === order.tradeNo && Number(res.data.status) === 1) {
+                _ForgetCheckout();
+                const path = order.resume === 'guest' ? '/user/index/query' : '/user/personal/purchaseRecord';
+                window.location.replace(path + '?tradeNo=' + order.tradeNo);
+            } else if (order.attempts >= 5) {
+                _ForgetCheckout();
+            } else if (!document.hidden) {
+                checking = true;
+                setTimeout(() => {
+                    checking = false;
+                    if (_PendingCheckout()?.tradeNo === order.tradeNo) _ResumeCheckout();
+                }, 1000 * 2 ** (order.attempts - 1));
+            }
+        };
+        util.post({
+            url: '/user/api/order/state', data: {tradeNo: order.tradeNo}, loader: false,
+            done: finish, error: () => finish(), fail: () => finish()
+        });
+    }
+
+    $(window).off('pageshow.checkout').on('pageshow.checkout', _ResumeCheckout);
+    $(document).off('visibilitychange.checkout').on('visibilitychange.checkout', _ResumeCheckout);
+    _ResumeCheckout();
+
     function _SetPayList() {
         const $payList = $(`.pay-list`);
         util.post({
@@ -354,6 +437,7 @@
 
             let post = _getPostData();
             post["pay_id"] = $(this).data("id");
+            _ForgetCheckout();
             util.post("/user/api/order/trade", post, res => {
                 if (post["pay_id"] == 1) {
                     //余额购买，直接反馈
@@ -367,6 +451,7 @@
                     return;
                 }
 
+                _RememberCheckout(res.data);
                 window.location.href = res.data.url;
             }, error => {
                 message.error(error.msg);

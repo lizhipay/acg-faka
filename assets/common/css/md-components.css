@@ -117,8 +117,9 @@
   border-color: currentColor !important;
 }
 :root[data-theme] .table .action-col .a-badge-glass { background: transparent !important; }
-/* 纯图标按钮(无文字,.btn-title 为空):去掉 icon 与空 span 之间的 gap,否则右侧多留 5px、图标偏左 */
-:root[data-theme] .a-badge-glass:has(.btn-title:empty) { gap: 0; }
+/* 纯图标按钮(无文字,.btn-title 为空):空 span 不参与排版,icon 右侧就不会多出 5px 的 gap、图标不偏左
+   (不用 :has():表格里每个按钮都会变成 :has 的锚点,DOM 一变就要重新判定) */
+:root[data-theme] .a-badge-glass .btn-title:empty { display: none; }
 
 /* --- semantic text-color utilities → Material palette (this build hard-codes
  *     Bootstrap defaults like #0d6efd on .text-*, ignoring --bs-* vars) --- */
@@ -282,6 +283,13 @@
 @keyframes md-drawer-in  { from { transform: translateX(100%); } to { transform: translateX(0); } }
 @keyframes md-drawer-out { from { transform: translateX(0); } to { transform: translateX(100%); } }
 :root[data-theme] .layui-layer.component-drawer.layer-anim-close { animation: md-drawer-out var(--md-dur) var(--md-ease) forwards; }
+/* reduced motion: the drawer fades in place instead of sliding */
+@keyframes md-drawer-fade-in  { from { opacity: 0; } }
+@keyframes md-drawer-fade-out { to { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) {
+  :root[data-theme] .layui-layer.component-drawer { animation-name: md-drawer-fade-in; }
+  :root[data-theme] .layui-layer.component-drawer.layer-anim-close { animation-name: md-drawer-fade-out; }
+}
 
 /* ---- Layui inputs / textarea — MUI outlined ---- */
 :root[data-theme] .layui-input,
@@ -1455,14 +1463,22 @@
   :root[data-theme] .ev2-preview { max-height: 200px; flex: 0 0 auto; }
 }
 
+/* ---- image preview (component.previewImage): originals can be far larger than the screen — fit, keep aspect ---- */
+:root[data-theme] .layui-layer:not(.md-image-preview-layer) .md-image-preview img {
+  display: block;
+  width: auto;
+  height: auto;
+  max-width: calc(100vw - 64px);
+  max-height: calc(100vh - 64px);
+}
+
 /* ---- misc: loading spinner colour ---- */
 :root[data-theme] .layui-layer-loading .layui-layer-content { filter: none; }
 
-/* A request still needs visible progress when the OS reduces decorative motion. */
+/* A request still needs visible progress when the OS reduces decorative motion: only the arc keeps turning, slower.
+   (The card and the track never spin; component.css owns the delayed, opacity-only entrance.) */
 @media (prefers-reduced-motion: reduce) {
-  :root[data-theme] .chahuo-ring { animation: chahuo-ring-spin 1.8s infinite linear; }
-  :root[data-theme] .chahuo-ring::before { animation: chahuo-ring-spin 2.4s infinite linear; }
-  :root[data-theme] .chahuo-ring::after { animation: chahuo-ring-spin 3s infinite linear; }
+  :root[data-theme] .chahuo-ring::after { animation: chahuo-ring-spin 1.8s infinite linear; }
 }
 
 /* search toolbar carries a faint green→blue gradient in _admin.css → flatten */
@@ -1681,14 +1697,13 @@
 :root[data-theme] .uc-cardtip__warn strong { color: var(--md-warning); }
 
 /* 通用插件列表: 插件名做成 MUI 药丸芯片(图标+名字同框,主色微染,像"Pro"chip) + 版本号/作者芯片,token 驱动明暗 */
-/* 中性磨砂玻璃胶囊:半透明 + backdrop 模糊 + 顶部玻璃高光 + 弥散柔光,不抢插件图标颜色 */
+/* 中性玻璃胶囊:半透明 + 顶部玻璃高光 + 弥散柔光,不抢插件图标颜色。
+   不做 backdrop 模糊:胶囊下面是纯色的表格行,模糊看不出来,却让每一行都多一次 GPU 模糊 */
 :root[data-theme] .md-plugin {
   display: inline-flex; align-items: center; gap: 8px;
   padding: 4px 10px;
   border-radius: var(--md-radius-pill);
   border: 1px solid var(--md-divider);
-  backdrop-filter: blur(12px) saturate(1.4);
-  -webkit-backdrop-filter: blur(12px) saturate(1.4);
   transition: box-shadow .22s ease, transform .22s ease, border-color .22s ease, background .22s ease;
 }
 :root[data-theme="light"] .md-plugin {
