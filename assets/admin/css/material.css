@@ -3707,11 +3707,11 @@ html[data-theme-pref="auto"]  #md-theme-toggle .md-ico-auto { display: inline-bl
 }
 
 /* 已设置的密钥：标题浮起，框里写明「已设置」；原文要按「查看」再输一次登录密码才显示 */
-:root[data-theme]:not([data-admin-layout="mobile"]) .component-content:has(> .component-secret) { position: relative; }
-:root[data-theme]:not([data-admin-layout="mobile"]) .component-content:has(> .component-secret) > .layui-input { padding-right: 68px; }
-:root[data-theme]:not([data-admin-layout="mobile"]) .component-content:has(> .component-secret) > :is(.layui-input, .layui-textarea)::placeholder { color: var(--md-on-surface-med); }
-:root[data-theme]:not([data-admin-layout="mobile"]) .mui-float:has(> .component-content > .component-secret) > .layui-form-label { transform: translateY(-18px) scale(.75); }
-:root[data-theme]:not([data-admin-layout="mobile"]) .component-secret {
+:root[data-theme]:not([data-admin-layout="mobile"]) .component-content:has(> .form-secret-view) { position: relative; }
+:root[data-theme]:not([data-admin-layout="mobile"]) .component-content:has(> .form-secret-view) > .layui-input { padding-right: 68px; }
+:root[data-theme]:not([data-admin-layout="mobile"]) .component-content:has(> .form-secret-view) > :is(.layui-input, .layui-textarea)::placeholder { color: var(--md-on-surface-med); }
+:root[data-theme]:not([data-admin-layout="mobile"]) .mui-float:has(> .component-content > .form-secret-view) > .layui-form-label { transform: translateY(-18px) scale(.75); }
+:root[data-theme]:not([data-admin-layout="mobile"]) .form-secret-view {
   position: absolute;
   top: 6px;
   right: 6px;
@@ -3728,8 +3728,8 @@ html[data-theme-pref="auto"]  #md-theme-toggle .md-ico-auto { display: inline-bl
   cursor: pointer;
   transition: background-color .15s ease;
 }
-:root[data-theme]:not([data-admin-layout="mobile"]) .component-secret:hover { background: rgba(var(--md-primary-rgb), .1); }
-:root[data-theme]:not([data-admin-layout="mobile"]) .component-secret:focus-visible { outline: 2px solid var(--md-primary); outline-offset: 1px; }
+:root[data-theme]:not([data-admin-layout="mobile"]) .form-secret-view:hover { background: rgba(var(--md-primary-rgb), .1); }
+:root[data-theme]:not([data-admin-layout="mobile"]) .form-secret-view:focus-visible { outline: 2px solid var(--md-primary); outline-offset: 1px; }
 
 /* 手机版外壳与手机专用区块在电脑版一律隐藏。mobile/base.css 开头有同样几条；宽屏时 ready.js 让手机版样式整份不参与样式计算，
  * 所以这里留一份（两份要一起改） */

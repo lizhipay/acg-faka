@@ -139,8 +139,9 @@ class Form {
         return this.mobile ? i18n('已设置') : i18n('已设置，不修改请留空');
     }
 
+    // Not a component-* class: every field already gets component-<its name>, and many are called "secret"
     secretButton(form) {
-        return this.keepsSecret(form.name) ? `<button type="button" class="component-secret">${i18n('查看')}</button>` : '';
+        return this.keepsSecret(form.name) ? `<button type="button" class="form-secret-view">${i18n('查看')}</button>` : '';
     }
 
     /** Reading stored credentials back takes the login password */
@@ -164,7 +165,7 @@ class Form {
         this.opt.assign && Object.assign(this.opt.assign, values);
         typeof this.opt.secrets.reveal === 'function' && this.opt.secrets.reveal(values);
         const root = $('.' + this.unique);
-        root.find('.component-secret').remove();
+        root.find('.form-secret-view').remove();
         Object.keys(values).forEach(name => {
             const form = this.form[name];
             const control = root.find('input, textarea').filter((_, element) => element.name === name);
@@ -1205,7 +1206,7 @@ class Form {
             return;
         }
         let opt = this.opt;
-        $('.' + this.unique).on('click', '.component-secret', () => this.revealSecrets());
+        $('.' + this.unique).on('click', '.form-secret-view', () => this.revealSecrets());
         opt.tab.forEach((item, index) => {
             item.form.forEach((form, ix) => {
                 //   (opt.hasOwnProperty('assign') && opt.assign.hasOwnProperty(form.name)) && (form.default = opt.assign[form.name]);

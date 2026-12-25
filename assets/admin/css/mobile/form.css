@@ -183,9 +183,9 @@
     html[data-admin-layout="mobile"][data-theme] .admin-mobile-field__unit { flex: none; margin-inline-start: 5px; color: var(--admin-mobile-muted); }
 
     /* A stored credential: "Set" where the value would be, and the button that reads it back */
-    html[data-admin-layout="mobile"][data-theme] .component-secret { position: relative; flex: none; margin: 0 -8px 0 4px; border: 0; padding: 0 8px; background: none; color: var(--admin-mobile-primary); font: inherit; font-size: 17px; line-height: 22px; -webkit-appearance: none; appearance: none; }
-    html[data-admin-layout="mobile"][data-theme] .component-secret::before { position: absolute; inset: -11px 0; content: ""; }
-    html[data-admin-layout="mobile"][data-theme] .component-secret:active { opacity: .4; }
+    html[data-admin-layout="mobile"][data-theme] .form-secret-view { position: relative; flex: none; margin: 0 -8px 0 4px; border: 0; padding: 0 8px; background: none; color: var(--admin-mobile-primary); font: inherit; font-size: 17px; line-height: 22px; -webkit-appearance: none; appearance: none; }
+    html[data-admin-layout="mobile"][data-theme] .form-secret-view::before { position: absolute; inset: -11px 0; content: ""; }
+    html[data-admin-layout="mobile"][data-theme] .form-secret-view:active { opacity: .4; }
 
     /* Values picked from a list: the real select, the date input and the button that opens a sheet lie unseen over the whole row */
     html[data-admin-layout="mobile"][data-theme] .admin-mobile-fields .admin-mobile-field:is(.is-menu, .is-push, .is-date) :is(.admin-mobile-field__native, .admin-mobile-field__press) {
