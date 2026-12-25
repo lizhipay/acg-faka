@@ -58,6 +58,8 @@
         const api = dialogApi();
         if (api && index !== undefined && index !== null) api.busy(index, on);
     };
+    //手机的表单一律用右上角的勾送出
+    const confirmWord = text => mobileAdminEnabled() ? i18n('提交') : text;
     const confirmAsk = options => {
         const api = dialogApi();
         if (api && typeof api.confirm === 'function') return api.confirm(options);
@@ -266,11 +268,44 @@
     table = new Table("/admin/api/app/developerPlugins", "#dev-plugin-table");
     //插件互动：每个插件名称下方显示评论、待处理、评分与未读，点开就是评论抽屉；商店不支持时整块不出现
     const social = window.StoreSocial && typeof window.StoreSocial.attach === 'function'
-        ? window.StoreSocial.attach({scope: 'developer', table: table, host: '#dev-plugin-table'})
+        ? window.StoreSocial.attach({scope: 'developer', table: table, host: '#dev-plugin-table', menu: row => phoneMenu(row)})
         : null;
+    //手机：清单上方的收益、评论、AI 入口和应用自己的那一页由 js/mobile/developer.js 画；数据、请求和操作都还在这里
+    const devRoot = document.getElementById('dev-center');
+    const phone = devRoot && window.AdminMobile && AdminMobile.developer ? AdminMobile.developer.connect({
+        root: devRoot,
+        table: table,
+        social: social,
+        notices: opener => window.StoreSocial && window.StoreSocial.openNotices(opener),
+        create: () => _Modal(),
+        markdown: (text, done) => {
+            ensureRejectReasonStyle();
+            renderMarkdown(text, done);
+        },
+        demo: row => normalizeHttpUrl(row?.web_site)?.href || '',
+        find: id => new Promise(resolve => util.post({
+            url: '/admin/api/app/developerPlugins',
+            data: {page: 1, limit: 200},
+            loader: false,
+            done: res => resolve((res?.data?.list || []).find(row => Number(row?.id) === id) || null),
+            error: () => resolve(null),
+            fail: () => resolve(null)
+        }))
+    }) : null;
+    const phoneOn = () => phone && mobileAdminEnabled() ? phone : null;
+    //手机上「评论」那一页的更多菜单
+    const phoneMenu = row => {
+        if (!row?.plugin_name || !table) return [];
+        const titles = {'定价': 'tag', '上传安装包': 'upload', '更新插件': 'upload', '编辑简介': 'edit', '授权与私有': 'key', '查看演示': 'globe'};
+        return Object.keys(titles).map(title => ({action: findAction(title, row), title: title})).filter(item => item.action).map(item => ({
+            icon: titles[item.title],
+            label: i18n(item.title),
+            run: () => table && table.runAction(item.action.id, row)
+        }));
+    };
     //Tabs (devtabs.js): plugins / earnings / MCP. Without it every panel stays visible, one below another
     const tabs = window.StoreDevTabs && typeof window.StoreDevTabs.attach === 'function'
-        ? window.StoreDevTabs.attach({root: '#dev-center'})
+        ? window.StoreDevTabs.attach({root: '#dev-center', onLink: key => phone && phone.show(key === 'mcp' ? 'ai' : key)})
         : null;
     const openMcp = () => {
         if (tabs && tabs.select('mcp', {user: true, focus: true})) return;
@@ -279,7 +314,7 @@
     };
     //页面布局（页头、概况、状态胶囊、卡片视图）：devfront.js 在本文件之前加载；没加载到时就是原来的表格
     const front = window.StoreDevFront && typeof window.StoreDevFront.attach === 'function'
-        ? window.StoreDevFront.attach({table: table, host: '#dev-plugin-table', social: social, create: () => _Modal(), ai: openMcp})
+        ? window.StoreDevFront.attach({table: table, host: '#dev-plugin-table', social: social, create: () => _Modal(), ai: openMcp, phone: phone})
         : null;
     //Earnings & withdrawals (earnings.js, withdraw.js): attached to its tab panel after the service check
     let earnings = null;
@@ -301,6 +336,14 @@
 
         $StoreContent.show();
         $container.children('.card, .dev-center').not('.admin-store-service-state').hide();
+        if (mobileAdminEnabled()) {
+            const ui = AdminMobile.ui;
+            $container.children('.admin-store-service-state').remove();
+            $container.prepend(ui.element('section', 'admin-store-service-state', type === 'loading'
+                ? AdminMobile.market.waiting(title)
+                : ui.group({rows: ui.empty({icon: 'cloud-off', title: i18n('加载失败'), detail: title, action: {label: i18n('重新加载'), run: retry}})})));
+            return;
+        }
         const loading = type === 'loading';
         const stateClass = loading ? '' : ' admin-mobile-load-state--error';
         const indicator = loading
@@ -403,16 +446,27 @@
             ? i18n('需要改数据库时，把 update.sql 放在插件根目录（从最初版本累计、先检测再更改、不要写注释）')
             : i18n('需要建表时，把 install.sql 放在插件根目录（sql 文件中不要带注释）');
 
+        const introLine = i18n('无需自己压缩，提交后直接从本机目录打包上传：');
+        const rules = [settingLine, configLine, i18n('自动排除 runtime.log 等日志与运行态文件'), i18n('填写的版本号会写回插件的 Info，保证包内版本与提交一致'), sqlLine].filter(Boolean);
+        //手机只留两行，其余收进「打包规则」
+        if (phoneOn()) {
+            const source = isUpdate
+                ? i18n('从 {dir} 自动打包，不含 {file} 和日志').replace('{file}', isTheme ? 'Setting.php' : 'Config.php')
+                : (isTheme ? i18n('从 {dir} 自动打包，不含日志') : i18n('从 {dir} 自动打包，包内 Config.php 为空，不含日志'));
+            dom.empty().append(phoneOn().packing(
+                [source.replace('{dir}', () => dir), isUpdate ? i18n('改数据库时附 update.sql') : i18n('建表时附 install.sql')],
+                [introLine + dir].concat(rules)));
+            return;
+        }
+
         //目录名来自商店（插件标识），一律当文字放进去
-        const intro = $('<p></p>').text(i18n('无需自己压缩，提交后直接从本机目录打包上传：')).append($('<code></code>').text(dir));
+        const intro = $('<p></p>').text(introLine).append($('<code></code>').text(dir));
         const list = $('<ul class="sd-checks"></ul>');
-        [settingLine, configLine, i18n('自动排除 runtime.log 等日志与运行态文件'), i18n('填写的版本号会写回插件的 Info，保证包内版本与提交一致'), sqlLine]
-            .filter(Boolean)
-            .forEach(text => {
-                const item = $('<li><span class="material-icons-outlined" aria-hidden="true">check</span><span></span></li>');
-                item.children().last().text(text);
-                list.append(item);
-            });
+        rules.forEach(text => {
+            const item = $('<li><span class="material-icons-outlined" aria-hidden="true">check</span><span></span></li>');
+            item.children().last().text(text);
+            list.append(item);
+        });
         const api = dialogApi();
         if (api && typeof api.callout === 'function') {
             dom.empty().append(api.callout({tone: 'success', icon: 'inventory_2', title: i18n('服务器自动打包'), body: [intro[0], list[0]]}));
@@ -421,6 +475,14 @@
         dom.empty().append($('<div class="sd-callout sd-callout--success"></div>')
             .append($('<strong class="sd-callout__title"></strong>').text(i18n('服务器自动打包')), intro, list));
     };
+
+    //手机上要填的在前，打包说明放在最后
+    const packField = (row, isUpdate) => ({
+        title: false,
+        name: 'auto_tips',
+        type: 'custom',
+        complete: (form, dom) => autoPackNotice(dom, row, isUpdate)
+    });
 
     if (mobileAdminEnabled()) {
         showServiceState('loading', i18n('正在进入开发者中心'), i18n('正在核对账号权限并读取应用列表。'));
@@ -514,7 +576,7 @@
             autoPosition: true,
             adaptiveHeight: true,
             maxmin: false,
-            confirmText: `${util.icon("fa-duotone fa-regular fa-layer-plus")} ${i18n('创建插件')}`,
+            confirmText: confirmWord(`${util.icon("fa-duotone fa-regular fa-layer-plus")} ${i18n('创建插件')}`),
             renderComplete: (unique, index) => {
                 const $form = $('.' + unique);
                 $form.find('input[name="icon"]').attr({
@@ -543,7 +605,8 @@
                 if (!dialog) return;
                 dialog.section('icon', i18n('基本信息'));
                 dialog.section('price', i18n('售价与版本'));
-                dialog.section('description', i18n('介绍'));
+                //手机上简介自己的标题就在卡片上方，不再叠一层分区
+                if (!phoneOn()) dialog.section('description', i18n('介绍'));
                 dialog.help('plugin_key', i18n('4–32 位，英文字母开头，可用字母、数字、下划线；须和插件目录名一致'));
                 dialog.help('price', i18n('单位为元，留空或填 0 即免费'));
                 dialog.help('description', i18n('简介最多 255 个字'));
@@ -669,7 +732,7 @@
             autoPosition: true,
             maxmin: false,
             height: "auto",
-            confirmText: `${util.icon("fa-duotone fa-regular fa-floppy-disk")} ${i18n('保存简介')}`,
+            confirmText: confirmWord(`${util.icon("fa-duotone fa-regular fa-floppy-disk")} ${i18n('保存简介')}`),
             renderComplete: (unique, index) => {
                 const $area = $('.' + unique + ' textarea[name="description"]');
                 input = $area.get(0) || null;
@@ -677,7 +740,8 @@
                 $area.attr({autocomplete: 'off', 'aria-describedby': unique + '-desc-tip'});
                 const $foot = $(`<div class="dev-desc-foot" id="${unique}-desc-tip"><span class="dev-desc-tip"></span><span class="dev-desc-count" aria-live="polite"></span></div>`);
                 $foot.find('.dev-desc-tip').text(i18n('最多 255 个字，可以换行；保存前商店会先审核内容。'));
-                $area.after($foot);
+                const $field = mobileAdminEnabled() ? $area.closest('.admin-mobile-field') : $area;
+                ($field.length ? $field : $area).after($foot);
                 counter = $foot.find('.dev-desc-count').get(0);
                 $area.on('input', sync);
                 sync();
@@ -858,6 +922,35 @@
         $('#mcp-claude-go-text').text(connected ? i18n('打开 Claude') : i18n('一键接入 Claude 插件'));
     }
 
+    //手机的「AI 接入」页和上面的卡片用同一份状态、同一批操作
+    function syncPhoneAi() {
+        if (!phone || !controllerActive) return;
+        const data = mcpState;
+        const client = MCP_CLIENTS.find(item => item.id === mcpClient) || MCP_CLIENTS[0];
+        const link = claudeLink(mcpClaudeLink);
+        phone.ai(data ? {
+            configured: Boolean(data.configured),
+            enabled: Boolean(data.enabled),
+            https: Boolean(data.https),
+            url: String(data.url || ''),
+            key: String(data.access_key || ''),
+            clients: MCP_CLIENTS,
+            client: client,
+            snippet: mcpSnippets[client.id] || '',
+            hint: mcpHints[client.id] || '',
+            claude: link ? {connected: Boolean(data.claude?.connected), open: () => window.location.assign(link)} : null,
+            choose: id => {
+                mcpClient = id;
+                renderMcpClients();
+                updateMcpConfig();
+                syncPhoneAi();
+            },
+            toggle: () => $('#mcp-toggle').trigger('click'),
+            reset: () => $('#mcp-reset').trigger('click'),
+            generate: () => $('#mcp-generate').trigger('click')
+        } : null);
+    }
+
     function renderMcp(data) {
         if (!controllerActive || !data) return;
         const $card = $('#mcp-card');
@@ -903,6 +996,7 @@
             $('#mcp-url').text(String(data.url || ''));
             renderMcpKey();
         }
+        syncPhoneAi();
     }
 
     function mcpUnavailable() {
@@ -910,6 +1004,7 @@
         $('#mcp-card').hide();
         if (front) front.ai(null);
         if (tabs) tabs.available('mcp', false);
+        syncPhoneAi();
     }
 
     function loadMcp() {
@@ -936,10 +1031,12 @@
             error: res => {
                 mcpBusy = false;
                 if (controllerActive) message.error(storePlainText(res?.msg) || i18n('操作失败'));
+                syncPhoneAi();
             },
             fail: () => {
                 mcpBusy = false;
                 if (controllerActive) message.error(i18n('网络异常，请求未完成。'));
+                syncPhoneAi();
             }
         });
     }
@@ -1126,7 +1223,7 @@
                                     autoPosition: true,
                                     maxmin: false,
                                     height: "auto",
-                                    confirmText: `${util.icon('fa-duotone fa-regular fa-floppy-disk')} ${i18n('保存定价')}`,
+                                    confirmText: confirmWord(`${util.icon('fa-duotone fa-regular fa-floppy-disk')} ${i18n('保存定价')}`),
                                     renderComplete: (unique, index) => {
                                         $('.' + unique + ' input[name="price"]').attr({
                                             inputmode: 'decimal',
@@ -1172,12 +1269,7 @@
                                                             reasonCallout(dom, i18n('上次审核未通过'), i18n('请按上述意见修改后再提交，提交后将重新进入审核。')));
                                                     }
                                                 },
-                                                {
-                                                    title: false,
-                                                    name: "auto_tips",
-                                                    type: "custom",
-                                                    complete: (form, dom) => autoPackNotice(dom, row, false)
-                                                },
+                                                ...(phoneOn() ? [] : [packField(row, false)]),
                                                 {
                                                     title: "版本号",
                                                     name: "version",
@@ -1185,6 +1277,7 @@
                                                     default: row?.version || "",
                                                     placeholder: "如 1.0.0"
                                                 },
+                                                ...(phoneOn() ? [packField(row, false)] : []),
                                             ]
                                         },
 
@@ -1193,7 +1286,7 @@
                                     autoPosition: true,
                                     adaptiveHeight: true,
                                     maxmin: false,
-                                    confirmText: `${util.icon("fa-duotone fa-regular fa-cloud-arrow-up")} ${i18n('提交审核')}`,
+                                    confirmText: confirmWord(`${util.icon("fa-duotone fa-regular fa-cloud-arrow-up")} ${i18n('提交审核')}`),
                                     renderComplete: (unique, index) => {
                                         $('.' + unique + ' input[name="version"]').attr({
                                             autocapitalize: 'none',
@@ -1241,12 +1334,7 @@
                                                         }
                                                     }
                                                 },
-                                                {
-                                                    title: false,
-                                                    name: "auto_tips",
-                                                    type: "custom",
-                                                    complete: (form, dom) => autoPackNotice(dom, row, true)
-                                                },
+                                                ...(phoneOn() ? [] : [packField(row, true)]),
                                                 {
                                                     title: "版本号",
                                                     name: "audit_version",
@@ -1260,9 +1348,10 @@
                                                     name: "audit_update_content",
                                                     type: "textarea",
                                                     height: 160,
-                                                    placeholder: "必填，否则会导致插件无法更新",
+                                                    placeholder: phoneOn() ? "必填" : "必填，否则会导致插件无法更新",
                                                     required: true
                                                 },
+                                                ...(phoneOn() ? [packField(row, true)] : []),
                                             ]
                                         },
                                     ],
@@ -1271,7 +1360,7 @@
                                     autoPosition: true,
                                     adaptiveHeight: true,
                                     maxmin: false,
-                                    confirmText: `${util.icon("fa-duotone fa-regular fa-cloud-arrow-up")} ${i18n('提交审核')}`,
+                                    confirmText: confirmWord(`${util.icon("fa-duotone fa-regular fa-cloud-arrow-up")} ${i18n('提交审核')}`),
                                     renderComplete: (unique, index) => {
                                         $('.' + unique + ' input[name="audit_version"]').attr({
                                             autocapitalize: 'none',
@@ -1321,7 +1410,15 @@
                             title: '授权与私有',
                             class: 'text-primary',
                             show: () => Boolean(window.StoreGrants),
-                            click: (event, value, row) => window.StoreGrants && window.StoreGrants.open(row, {social: social})
+                            click: (event, value, row) => window.StoreGrants && window.StoreGrants.open(row, {social: social, phone: phoneOn()})
+                        },
+                        {
+                            //手机点一下清单打开的那一页（operation:7）
+                            icon: 'fa-duotone fa-regular fa-circle-info',
+                            class: 'admin-mobile-operation-only text-primary',
+                            title: '详情',
+                            show: () => Boolean(phoneOn()),
+                            click: (event, value, row) => phone.open(row)
                         }
                     ]
                 }
@@ -1355,6 +1452,10 @@
             }
             //卡片视图、状态胶囊跟着表格每次画完一起更新
             if (front) table.onComplete(() => front.painted());
+            if (phone) {
+                table.onComplete(() => phone.painted());
+                if (social) social.subscribe(() => phone.painted());
+            }
             table.render();
             if (front) front.mount();
             //After the first load, a search or reload of the plugin list while another tab is open
@@ -1371,6 +1472,7 @@
             if (earningsPanel && window.StoreEarnings && typeof window.StoreEarnings.attach === 'function') {
                 earnings = window.StoreEarnings.attach({
                     host: earningsPanel,
+                    phone: phone,
                     onState: (state, info) => {
                         if (!tabs || !controllerActive) return;
                         tabs.available('earnings', state !== 'unavailable');
@@ -1415,6 +1517,7 @@
         if (window.StoreWithdraw && typeof window.StoreWithdraw.close === 'function') window.StoreWithdraw.close();
         if (window.StoreDialog && typeof window.StoreDialog.dispose === 'function') window.StoreDialog.dispose();
         if (front) front.destroy();
+        if (phone) phone.destroy();
         if (tabs) tabs.destroy();
         if (social) social.destroy();
         if (table && table.$table) table.$table.off(namespace);

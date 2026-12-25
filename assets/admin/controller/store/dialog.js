@@ -2,7 +2,7 @@
     'use strict';
     /* 开发者中心弹窗的统一外观：标题区（图标、标题、插件）、分区标题、说明与行内错误、右对齐的按钮栏、
        提交中状态、Esc 关闭，以及同一套样子的确认框。表单仍由 component.popup 生成，提交流程不变；
-       手机上沿用后台自己的底部面板，这里只补插件名称、分区、说明和错误提示。
+       手机上全部交给后台手机版自己的面板、表单列和确认框（样式在 css/mobile/store.css），这里只补插件名称、分区、说明和错误提示。
        pjax 每次进开发者中心都会重新执行本文件。 */
 
     const previous = window.StoreDialog;
@@ -15,7 +15,7 @@
     }
 
     const STYLE_ID = 'store-dialog-style';
-    const STYLE_REV = 'store-dialog-1';
+    const STYLE_REV = 'store-dialog-2';
     const SIZES = ['sm', 'md', 'lg'];
     const TONES = ['primary', 'success', 'warning', 'danger'];
 
@@ -45,7 +45,7 @@
         : String(value).replace(/[^a-zA-Z0-9_-]/g, ch => '\\' + ch);
     const matches = query => typeof window.matchMedia === 'function' && window.matchMedia(query).matches;
     const reducedMotion = () => matches('(prefers-reduced-motion: reduce)');
-    const mobileLayout = () => document.documentElement.getAttribute('data-admin-layout') === 'mobile';
+    const phone = () => window.AdminMobile && AdminMobile.isEnabled() ? AdminMobile : null;
     const h = (tag, props, ...children) => {
         const node = document.createElement(tag);
         Object.entries(props || {}).forEach(([key, value]) => {
@@ -87,6 +87,8 @@
     //提示块：审核意见、审核中提醒、自动打包说明都用它；正文是节点或纯文字
     const callout = options => {
         const opts = options || {};
+        const mobile = phone();
+        if (mobile) return mobile.market.callout(opts);
         const tone = ['danger', 'warning', 'success', 'info'].includes(opts.tone) ? opts.tone : 'info';
         const body = h('div', {class: 'sd-callout__body'});
         (Array.isArray(opts.body) ? opts.body : [opts.body]).forEach(part => {
@@ -158,12 +160,7 @@
         const el = layerOf(index, opts.unique);
         if (!el) return null;
         if (el.__storeDialog) return el.__storeDialog;
-        ensureStyle();
-        const mobile = el.classList.contains('admin-mobile-layer-popup') || mobileLayout();
-        const tone = TONES.includes(opts.tone) ? opts.tone : 'primary';
-        el.classList.add('sd', 'sd--' + (SIZES.includes(opts.size) ? opts.size : 'md'));
-        el.setAttribute('data-sd-tone', tone);
-        if (mobile) el.classList.add('sd--mobile');
+        const mobile = phone();
         const content = el.querySelector('.layui-layer-content');
         //opener：关窗后焦点还给打开它的按钮；touched：用户动过表单（Esc 关窗前要先问）
         const ctrl = {el: el, index: index, mobile: mobile, alive: true, busy: false, touched: false, rules: [], listeners: [], observers: [], opener: openerNow(el)};
@@ -173,6 +170,9 @@
         };
 
         if (!mobile) {
+            ensureStyle();
+            el.classList.add('sd', 'sd--' + (SIZES.includes(opts.size) ? opts.size : 'md'));
+            el.setAttribute('data-sd-tone', TONES.includes(opts.tone) ? opts.tone : 'primary');
             const title = el.querySelector('.layui-layer-title');
             if (title) {
                 const id = 'sd-title-' + (++seq);
@@ -247,9 +247,14 @@
                     first.focus();
                 }
             });
-        } else if (opts.plugin && content && !content.querySelector(':scope > .sd-context')) {
-            //手机底部面板的标题栏很窄：插件放在内容最上面
-            content.prepend(h('div', {class: 'sd-context'}, chip(opts.plugin)));
+        } else if (opts.plugin && content) {
+            //标题栏只放得下动作名称：是哪个插件写在内容最上面
+            const version = String(opts.plugin.version ?? '').trim().replace(/^v/i, '');
+            (content.querySelector(':scope > .layui-layer-wrap') || content).prepend(mobile.ui.group({className: 'admin-mobile-dialog-app', rows: mobile.ui.row({
+                lead: mobile.market.icon(httpUrl(opts.plugin.icon), 'admin-mobile-licences__icon'),
+                label: mobile.market.rich('span', '', opts.plugin.plugin_name || ''),
+                detail: version && version !== '-' ? 'v' + version : ''
+            })}));
         }
 
         /* ---- 表单：分区、说明、行内错误 ---- */
@@ -279,7 +284,9 @@
         ctrl.section = (beforeName, text) => {
             const item = itemOf(beforeName);
             if (!item || !text) return null;
-            const node = h('div', {class: 'sd-section'}, h('span', {class: 'sd-section__title', text: text}));
+            const node = mobile
+                ? h('h3', {class: 'admin-mobile-group__title'}, h('span', {text: text}))
+                : h('div', {class: 'sd-section'}, h('span', {class: 'sd-section__title', text: text}));
             item.before(node);
             return node;
         };
@@ -287,14 +294,24 @@
             const block = blockOf(name);
             if (!block || !text) return null;
             const id = 'sd-help-' + (++seq);
-            const node = h('div', {class: 'sd-help', id: id, text: text});
-            block.append(node);
+            const node = h(mobile ? 'small' : 'div', {class: mobile ? 'admin-mobile-form-help' : 'sd-help', id: id, text: text});
+            (mobile ? itemOf(name) : block).append(node);
+            //类名一变，手机表单会重新排一次：说明写在卡片下面，这一列就是这张卡的最后一列
+            if (mobile) itemOf(name).classList.add('has-help');
             describe(name, id, true);
             return node;
+        };
+        const failing = name => {
+            const item = itemOf(name);
+            return Boolean(item) && item.classList.contains(mobile ? 'admin-mobile-field-invalid' : 'is-invalid');
         };
         ctrl.error = (name, message) => {
             const block = blockOf(name);
             if (!block) return;
+            if (mobile) {
+                mobile.fields.setError(itemOf(name), message);
+                return;
+            }
             let node = block.querySelector(':scope > .sd-error');
             if (!node) {
                 node = h('div', {class: 'sd-error', id: 'sd-error-' + (++seq), 'aria-live': 'polite'}, mi('error_outline'), h('span'));
@@ -307,6 +324,10 @@
         };
         ctrl.clear = name => {
             const block = blockOf(name);
+            if (mobile) {
+                if (block) mobile.fields.clearError(itemOf(name));
+                return;
+            }
             const node = block ? block.querySelector(':scope > .sd-error') : null;
             if (node) {
                 describe(name, node.id, false);
@@ -360,7 +381,7 @@
                     const hidden = controlsOf(rule.name).every(control => control.type === 'hidden' || control.offsetParent === null);
                     if (!block || !hidden) return;
                     const observer = new MutationObserver(() => {
-                        if (!ctrl.alive || !block.querySelector(':scope > .sd-error')) return;
+                        if (!ctrl.alive || !failing(rule.name)) return;
                         if (!checkRule(rule)) ctrl.clear(rule.name);
                     });
                     observer.observe(block, {childList: true, subtree: true, attributes: true, attributeFilter: ['src', 'value']});
@@ -374,8 +395,7 @@
             const name = event.target && event.target.getAttribute ? event.target.getAttribute('name') : '';
             if (!name) return;
             const rule = ctrl.rules.find(item => item.name === name);
-            const block = blockOf(name);
-            if (!rule || !block || !block.querySelector(':scope > .sd-error')) return;
+            if (!rule || !failing(name)) return;
             const message = checkRule(rule);
             message ? ctrl.error(name, message) : ctrl.clear(name);
         };
@@ -486,7 +506,7 @@
         if (el && el.__storeDialog) el.__storeDialog.setBusy(on);
     };
 
-    /* ---------- 确认框：同一套样子；电脑居中、手机从底部弹出 ---------- */
+    /* ---------- 确认框：同一套样子；手机用后台统一的确认框 ---------- */
 
     const confirms = new Set();
     const confirm = options => new Promise(resolve => {
@@ -497,12 +517,15 @@
         const cancelText = String(opts.cancelText || i18n('取消'));
         const danger = opts.danger === true;
         const tone = danger ? 'danger' : (TONES.includes(opts.tone) ? opts.tone : 'primary');
+        if (phone()) {
+            phone().market.confirm({title: title, name: opts.plugin ? opts.plugin.plugin_name : '', text: text, ok: okText, cancel: cancelText, danger: danger}).then(resolve);
+            return;
+        }
         if (typeof layer === 'undefined' || !layer || typeof layer.open !== 'function') {
             resolve(window.confirm([title, text].filter(Boolean).join('\n')));
             return;
         }
         ensureStyle();
-        const mobile = mobileLayout();
         const reduce = reducedMotion();
         const opener = document.activeElement;
         const uid = 'sd-confirm-' + (++seq);
@@ -525,15 +548,15 @@
             type: 1,
             title: false,
             closeBtn: 0,
-            shade: mobile ? 0.46 : 0.32,
+            shade: 0.32,
             shadeClose: true,
             resize: false,
             move: false,
-            area: mobile ? ['100%', 'auto'] : [Math.min(440, window.innerWidth - 32) + 'px', 'auto'],
-            offset: mobile ? 'b' : 'auto',
-            anim: reduce ? -1 : (mobile ? 2 : 0),
+            area: [Math.min(440, window.innerWidth - 32) + 'px', 'auto'],
+            offset: 'auto',
+            anim: reduce ? -1 : 0,
             isOutAnim: !reduce,
-            skin: 'sd-confirm-layer sd-tone-' + tone + (mobile ? ' sd-sheet' : ''),
+            skin: 'sd-confirm-layer sd-tone-' + tone,
             content: html,
             success: (layero, layerIndex) => {
                 const root = layero && layero[0] ? layero[0] : document.getElementById('layui-layer' + layerIndex);
@@ -546,12 +569,12 @@
                 const box = root.querySelector('.layui-layer-content');
                 if (box) box.style.height = 'auto';
                 root.style.height = 'auto';
-                if (!mobile) root.style.top = Math.max(16, Math.round((window.innerHeight - root.offsetHeight) / 2)) + 'px';
+                root.style.top = Math.max(16, Math.round((window.innerHeight - root.offsetHeight) / 2)) + 'px';
                 const ok = root.querySelector('[data-sd-act="ok"]');
                 const cancel = root.querySelector('[data-sd-act="cancel"]');
                 ok.addEventListener('click', () => finish(true));
                 cancel.addEventListener('click', () => finish(false));
-                //捕获阶段处理 Esc 和 Tab：底下的弹窗（含手机底部面板）不会跟着关、焦点也不会被拉回去
+                //捕获阶段处理 Esc 和 Tab：底下的弹窗不会跟着关、焦点也不会被拉回去
                 const onKey = event => {
                     if (state.settled || !root.isConnected) return;
                     if (event.key === 'Escape') {
@@ -568,12 +591,6 @@
                 };
                 document.addEventListener('keydown', onKey, true);
                 state.off.push(() => document.removeEventListener('keydown', onKey, true));
-                //手机上按返回键：底下的面板会被关掉，确认框也跟着取消，不留一个没有归属的框
-                if (mobile) {
-                    const onPop = () => finish(false);
-                    window.addEventListener('popstate', onPop);
-                    state.off.push(() => window.removeEventListener('popstate', onPop));
-                }
                 //危险操作把焦点放在「取消」上，回车不会误触
                 window.setTimeout(() => {
                     if (!state.settled && root.isConnected) (danger ? cancel : ok).focus({preventScroll: true});
@@ -630,17 +647,14 @@
  --sd-danger:var(--md-error,#d32f2f);--sd-soft:color-mix(in srgb,var(--sd-text) 5%,var(--sd-surface));--sd-exclusive:#9a6200;
  --sd-ease:cubic-bezier(.2,.8,.2,1);--sd-tone:var(--sd-primary)}
 :root[data-theme="dark"] .layui-layer.sd,:root[data-theme="dark"] .layui-layer.sd-confirm-layer{--sd-soft:color-mix(in srgb,var(--sd-text) 7%,var(--sd-surface));--sd-exclusive:#f4c269}
-html[data-admin-layout="mobile"] .layui-layer.sd,html[data-admin-layout="mobile"] .layui-layer.sd-confirm-layer{
- --sd-surface:var(--admin-mobile-surface,#fff);--sd-text:var(--admin-mobile-text,#111315);--sd-muted:var(--admin-mobile-muted,#626970);
- --sd-line:var(--admin-mobile-line,rgba(17,19,21,.06));--sd-soft:var(--admin-mobile-surface-2,#e9eef1);--sd-primary:var(--admin-mobile-primary-ink,#006b45);
- --sd-danger:var(--admin-mobile-danger-ink,#a92035);--sd-warn:var(--admin-mobile-warning-ink,#7a4300)}
+
 .layui-layer.sd[data-sd-tone="success"],.layui-layer.sd-tone-success{--sd-tone:var(--sd-ok)}
 .layui-layer.sd[data-sd-tone="warning"],.layui-layer.sd-tone-warning{--sd-tone:var(--sd-warn)}
 .layui-layer.sd[data-sd-tone="danger"],.layui-layer.sd-tone-danger{--sd-tone:var(--sd-danger)}
 .layui-layer.sd *,.layui-layer.sd-confirm-layer *{box-sizing:border-box}
 .layui-layer.sd:focus,.layui-layer.sd-confirm-layer:focus{outline:none}
 
-/* 电脑：外框、标题区、按钮栏（手机底部面板沿用后台自己的样子） */
+/* 外框、标题区、按钮栏 */
 :root[data-theme] .layui-layer.component-popup.sd:not(.sd--mobile){border:0;border-radius:22px;background:var(--sd-surface)!important;
  box-shadow:0 32px 80px -28px rgba(15,23,42,.5),0 0 0 1px color-mix(in srgb,var(--sd-text) 6%,transparent)!important}
 :root[data-theme="dark"] .layui-layer.component-popup.sd:not(.sd--mobile){box-shadow:0 32px 80px -24px rgba(0,0,0,.8),0 0 0 1px var(--sd-line)!important}
@@ -682,8 +696,7 @@ html[data-admin-layout="mobile"] .layui-layer.sd,html[data-admin-layout="mobile"
 .sd-plugin__icon .material-icons-outlined{font-size:14px}
 .sd-plugin__name{min-width:0;overflow:hidden;color:var(--sd-text);white-space:nowrap;text-overflow:ellipsis;text-spacing-trim:trim-start}
 .sd-plugin__ver{flex:none;color:var(--sd-faint);font-variant-numeric:tabular-nums}
-.sd-context{padding:0 0 16px}
-.sd-context .sd-plugin{font-size:13px}
+
 
 /* 表单：分区标题、说明、错误 */
 .layui-layer.sd .layui-form-item{margin-bottom:18px}
@@ -742,20 +755,6 @@ html[data-admin-layout="mobile"] .layui-layer.sd,html[data-admin-layout="mobile"
 .sd-btn--danger{background:var(--sd-danger);color:#fff}
 .sd-btn:is(.sd-btn--primary,.sd-btn--success,.sd-btn--warning,.sd-btn--danger):hover{filter:brightness(1.07)}
 :root[data-theme="dark"] .sd-btn:is(.sd-btn--success,.sd-btn--warning,.sd-btn--danger){color:rgba(0,0,0,.87)}
-
-/* 手机：确认框从底部弹出，按钮跟后台底部面板一样（主按钮在前、较宽） */
-:root[data-theme] .layui-layer.sd-confirm-layer.sd-sheet{position:fixed!important;top:auto!important;right:0!important;bottom:0!important;left:0!important;width:100%!important;
- max-width:100vw;border-radius:28px 28px 0 0!important;padding-bottom:env(safe-area-inset-bottom);box-shadow:var(--admin-mobile-shadow,0 18px 52px -16px rgba(12,18,24,.28))!important}
-.sd-sheet .sd-confirm{grid-template-columns:minmax(0,1fr);justify-items:center;gap:0;padding:28px calc(20px + env(safe-area-inset-right)) 12px calc(20px + env(safe-area-inset-left));text-align:center}
-.sd-sheet .sd-confirm__icon{margin-bottom:14px}
-.sd-sheet .sd-confirm__main{justify-items:center}
-.sd-sheet .sd-confirm__title{font-size:18px}
-.sd-sheet .sd-confirm__acts{display:grid;grid-template-columns:1.6fr 1fr;width:100%;margin-top:22px}
-.sd-sheet .sd-confirm__acts [data-sd-act="ok"]{order:-1}
-.sd-sheet .sd-btn{height:48px;border-radius:14px;font-size:14px;font-weight:750}
-html[data-admin-layout="mobile"] .sd-sheet .sd-btn--primary{background:var(--admin-mobile-primary,#00d982);color:var(--admin-mobile-on-primary,#07140d)}
-html[data-admin-layout="mobile"] .sd-sheet .sd-btn--danger{background:var(--admin-mobile-danger,#df3f50);color:#fff}
-html[data-admin-layout="mobile"] .sd-sheet .sd-btn--warning{background:var(--admin-mobile-warning,#d98919);color:#241500}
 
 @media (prefers-reduced-motion:reduce){
  .layui-layer.sd .layui-layer-btn a,.sd-btn{transition:none}

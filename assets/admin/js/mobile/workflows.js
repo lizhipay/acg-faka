@@ -70,11 +70,21 @@
         'mapping-list': profile('mapping-record-list', {table: true, longTask: true})
     });
 
-    var ACTION_HINT = /(?:保存|提交|确认修改|发送测试|测试|上传|发布|设置|配置|同步|安装|卸载|更新|升级|导入|导出|下载|刷新|生成|绑定|解绑|停用|停止|禁用|删除|移除|驳回|拒绝|清理|清空|注销|退出|结算|迁移|采集|拉取|重试|开始|执行|审核|接入|克隆|save|submit|test|upload|publish|setting|configure|sync|install|uninstall|update|upgrade|import|export|download|refresh|generate|bind|unbind|clear|delete|remove|reject|disable|stop|logout|retry|start|run)/i;
-    var LONG_TASK_HINT = /(?:同步|安装|更新|升级|上传|发布|迁移|采集|拉取|克隆|结算|生成|处理中|正在|sync|install|update|upgrade|upload|publish|migrate|collect|clone|processing)/i;
-    var BUSY_HINT = /(?:处理中|正在|加载中|同步中|上传中|提交中|安装中|更新中|请稍候|processing|loading|syncing|uploading|installing|updating)/i;
-    var DANGER_HINT = /(?:删除|移除|清理|清空|卸载|解绑|驳回|拒绝|禁用|停用|停止|注销|退出|delete|remove|clear|uninstall|unbind|reject|disable|stop|logout)/i;
-    var CONTROL_SELECTOR = 'button, input[type="button"], input[type="submit"], a[href], [role="button"], label';
+    var ACTION = /保存|储存|儲存|提交|确认修改|發佈|发布|添加|新增|新建|创建|建立|测试|測試|上传|上傳|设置|設定|配置|同步|安装|安裝|卸载|解除安裝|更新|升级|升級|导入|匯入|导出|匯出|下载|下載|刷新|重新整理|生成|產生|绑定|綁定|解绑|解綁|启用|啟用|停用|停止|禁用|删除|刪除|移除|驳回|駁回|拒绝|拒絕|清理|清空|注销|註銷|退出|登出|结算|結算|迁移|遷移|采集|採集|拉取|重试|重試|重建|开始|開始|执行|執行|处理|處理|审核|審核|接入|克隆|扫描|掃描|追加|作成|同期|送信|実行|処理|削除|停止|更新|\b(?:save|submit|add|new|create|test|upload|publish|settings?|configure|sync|install|uninstall|update|upgrade|import|export|download|refresh|reload|generate|bind|unbind|enable|disable|clear|clean|delete|remove|reject|stop|log ?out|retry|rebuild|start|run|process|scan)\b/i;
+    var SAVE = /保存|储存|儲存|提交|发布|發佈|\b(?:save|submit|publish)\b/i;
+    var BUSY = /处理中|處理中|正在|加载中|載入中|同步中|上传中|上傳中|提交中|安装中|安裝中|更新中|请稍候|請稍候|処理中|\b(?:processing|loading|syncing|uploading|installing|updating)\b/i;
+    var DANGER = /删除|刪除|移除|清理|清空|卸载|解除安裝|解绑|解綁|驳回|駁回|拒绝|拒絕|禁用|停用|停止|注销|註銷|退出|登出|削除|クリア|無効|解除|\b(?:delete|remove|clear|clean|uninstall|unbind|reject|disable|stop|log ?out)\b/i;
+    var RUN = /立即|执行|執行|运行|運行|开始|開始|実行|\b(?:run|start)\b/i;
+    // Glyphs that say as much as their label. Other actions keep their word while it is short
+    var CLEAR_ICONS = ['plus', 'gear', 'upload', 'download', 'filter', 'search'];
+    var BUTTONS = 'button, input[type="button"], input[type="submit"], a[href][class*="btn"], [role="button"], label';
+    // Parts of a page whose buttons only make sense where they are
+    var LOCAL = /(?:^|[-_])(?:note|notice|alert|tips?|empty|pager|pagination|tabs?|tablist|seg(?:s|ment|mented)?|filters?|search|banner|chips?|menu|dropdown)(?:$|[-_])/i;
+    var MARKED_LOCAL = '[data-admin-mobile-action-placement="inline"], [data-admin-mobile-native-action-bar], [data-admin-mobile-local-actions]';
+    var LOCAL_PARTS = MARKED_LOCAL + ', table, li, .bootstrap-table, .row, .form-group, .input-group, .layui-form-item, [role="tablist"], .admin-mobile-shell, .admin-mobile-heading, .admin-mobile-view, .layui-layer, .modal';
+    var TAB_BARS = '.nav-tabs, .nav-pills, [role="tablist"], .layui-tab-title';
+    var TABS = '.nav-tabs .nav-link, .nav-tabs button, .nav-pills [role="tab"], [role="tablist"] [role="tab"], .layui-tab-title > li';
+    var SELECTED = /(?:^|\s)(?:active|on|current|selected|layui-this|is-(?:active|on|current|selected)|[\w-]+--(?:active|on|current|selected))(?:\s|$)/;
     var PAGE_HISTORY_GUARD_KEY = 'adminMobilePageGuard';
     var activeSession = null;
 
@@ -88,58 +98,37 @@
         return (template.content.textContent || '').replace(/\s+/g, ' ').trim();
     }
 
-    function cloneLabel(control) {
-        if (!control) return '';
-        if (control.matches('label') && control.querySelector('input[type="file"]')) {
-            var rowLabel = control.closest('.row, .form-group');
-            rowLabel = rowLabel && rowLabel.querySelector('.col-form-label, [data-field-label]');
-            if (rowLabel && plainText(rowLabel.textContent)) return i18n('上传 ') + plainText(rowLabel.textContent).replace(/[：:]$/, '');
-            var fileTitle = control.getAttribute('aria-label') || control.getAttribute('title');
-            return plainText(fileTitle) || i18n('上传文件');
+    function wide(text) {
+        return Array.from(text).reduce(function (total, character) { return total + (character.charCodeAt(0) > 255 ? 2 : 1); }, 0);
+    }
+
+    function labelOf(control) {
+        if (control.matches('label')) {
+            var row = control.closest('.row, .form-group');
+            var name = row && row.querySelector('.col-form-label, [data-field-label]');
+            name = name && plainText(name.textContent).replace(/[：:]$/, '');
+            return name || plainText(control.getAttribute('aria-label') || control.getAttribute('title')) || i18n('上传文件');
         }
-        var explicit = control.getAttribute('aria-label') || control.getAttribute('data-title') || control.getAttribute('title');
         var clone = control.cloneNode(true);
-        clone.querySelectorAll('i, svg, .material-icons, .material-icons-outlined, .fa-spin, [aria-hidden="true"]').forEach(function (node) { node.remove(); });
-        return plainText(clone.textContent || control.value || explicit || control.name || control.id || i18n('操作'));
+        clone.querySelectorAll('i, svg, .material-icons, .material-icons-outlined, [aria-hidden="true"], [hidden], [class*="badge"]').forEach(function (node) { node.remove(); });
+        return plainText(clone.textContent || control.value || control.getAttribute('aria-label') || control.getAttribute('data-title') || control.getAttribute('title'));
     }
 
     function visible(control) {
-        if (!control || !control.isConnected || control.hidden) return false;
-        if (control.closest('[hidden], .admin-mobile-shell, [data-admin-mobile-page-actions-generated], [data-admin-mobile-local-actions], [data-admin-mobile-overlay-host], .layui-layer, .modal, table, .bootstrap-table')) return false;
-        var style = window.getComputedStyle ? window.getComputedStyle(control) : null;
-        if (style && (style.display === 'none' || style.visibility === 'hidden')) return false;
-        if (control.getClientRects().length > 0) return true;
-        // Closed action menus are intentionally not laid out. Their items are
-        // still valid page operations, so keep them in the mobile action Sheet
-        // unless the item or an inner wrapper is explicitly permission-hidden.
-        var menu = control.closest('.dropdown-menu, .menu-sub-dropdown');
-        if (!menu) return false;
-        var node = control;
-        while (node && node !== menu) {
-            if (
-                node.hidden ||
-                node.getAttribute('aria-hidden') === 'true' ||
-                node.classList.contains('d-none') ||
-                node.classList.contains('hide') ||
-                node.classList.contains('hidden')
-            ) return false;
-            var inlineStyle = node.style;
-            if (inlineStyle && (inlineStyle.display === 'none' || inlineStyle.visibility === 'hidden')) return false;
-            node = node.parentElement;
-        }
-        return true;
+        if (!control.isConnected || control.closest('[hidden]')) return false;
+        return control.getClientRects().length > 0 && window.getComputedStyle(control).visibility !== 'hidden';
     }
 
     function isDisabled(control) {
-        return !!(control && (control.disabled || control.getAttribute('aria-disabled') === 'true' || control.classList.contains('disabled')));
+        return control.disabled === true || control.getAttribute('aria-disabled') === 'true' || control.classList.contains('disabled');
     }
 
     function isBusy(control) {
-        return !!(control && (control.getAttribute('aria-busy') === 'true' || control.querySelector('.fa-spin, .spinner-border, .spinner-grow') || BUSY_HINT.test(cloneLabel(control))));
+        return control.getAttribute('aria-busy') === 'true' || !!control.querySelector('.fa-spin, .spinner-border, .spinner-grow') || BUSY.test(labelOf(control));
     }
 
-    function isDanger(control, label, configured) {
-        return !!(configured && configured.danger) || DANGER_HINT.test([label, control && control.className].join(' '));
+    function isSelected(node) {
+        return SELECTED.test(node.className) || /^(?:page|true|location)$/.test(node.getAttribute('aria-current') || '') || ['aria-selected', 'aria-pressed', 'aria-checked'].some(function (name) { return node.getAttribute(name) === 'true'; });
     }
 
     function behaviorFor(recipe) {
@@ -187,57 +176,26 @@
         });
     }
 
-    function rememberTemporaryAttribute(node, name) {
-        return {
-            name: name,
-            had: node.hasAttribute(name),
-            value: node.getAttribute(name)
-        };
+    /** Takes a control or a bar off the page while its function shows elsewhere */
+    function conceal(records, node, marker, owner) {
+        if (records.some(function (record) { return record.node === node; })) return;
+        records.push({node: node, marker: marker, hidden: node.hasAttribute('hidden')});
+        node.setAttribute(marker, owner);
+        node.setAttribute('hidden', '');
     }
 
-    function restoreTemporaryAttribute(node, mark) {
-        if (!node || !mark) return;
-        if (mark.had) node.setAttribute(mark.name, mark.value);
-        else node.removeAttribute(mark.name);
-    }
-
-    function clearBridgedActionSources(session) {
-        (session.bridgedActionSources || []).splice(0).reverse().forEach(function (entry) {
-            if (!entry.node) return;
-            restoreTemporaryAttribute(entry.node, entry.hidden);
-            restoreTemporaryAttribute(entry.node, entry.marker);
+    function reveal(records, keep) {
+        records.splice(0).reverse().forEach(function (record) {
+            if (record.node === keep) {
+                records.push(record);
+                return;
+            }
+            record.node.removeAttribute(record.marker);
+            if (!record.hidden) record.node.removeAttribute('hidden');
         });
     }
 
-    function hideBridgedActionSource(session, control, owner) {
-        if (!control || session.bridgedActionSources.some(function (entry) { return entry.node === control; })) return;
-        session.bridgedActionSources.push({
-            node: control,
-            hidden: rememberTemporaryAttribute(control, 'hidden'),
-            marker: rememberTemporaryAttribute(control, 'data-admin-mobile-action-source-hidden')
-        });
-        control.setAttribute('data-admin-mobile-action-source-hidden', owner);
-        control.setAttribute('hidden', '');
-    }
-
-    function clearGeneratedActions(session) {
-        if (session.generatedActions) session.generatedActions.remove();
-        session.generatedActions = null;
-        clearBridgedActionSources(session);
-        (session.hiddenNativeActions || []).splice(0).forEach(function (control) {
-            if (control) control.removeAttribute('data-admin-mobile-action-in-sheet');
-        });
-        if (session.nativeActionObserver) session.nativeActionObserver.disconnect();
-        if (session.nativeActionFrame) window.cancelAnimationFrame(session.nativeActionFrame);
-        session.nativeActionObserver = null;
-        session.nativeActionFrame = 0;
-        document.documentElement.style.removeProperty('--admin-mobile-native-actions-height');
-        if (session.nativeActionBar) {
-            session.nativeActionBar.removeAttribute('data-admin-mobile-native-actions');
-            session.nativeActionBar.classList.remove('admin-mobile-page-action-source');
-        }
-        session.nativeActionBar = null;
-    }
+    /* Unsaved forms */
 
     function pageGuardForms(session) {
         if (!session || !session.root || !session.behavior || !session.behavior.forms) return [];
@@ -263,7 +221,7 @@
     }
 
     function clearFormFieldError(row) {
-        if (!row) return;
+        if (row.classList.contains('admin-mobile-field')) api.fields.clearError(row);
         row.classList.remove('admin-mobile-form-field-error');
         row.querySelectorAll('[aria-invalid="true"]').forEach(function (control) { control.removeAttribute('aria-invalid'); });
     }
@@ -305,20 +263,32 @@
         return matchedByMessage || (/(?:配置不完整|尚未配置|必填|不能为空)/.test(messageText) ? requiredFallback : null);
     }
 
+    /** The browser checks more than whether something was written */
+    function validityMessage(control) {
+        var state = control.validity || {};
+        if (state.rangeOverflow) return i18n('不能大于 {value}').replace('{value}', control.max);
+        if (state.rangeUnderflow) return i18n('不能小于 {value}').replace('{value}', control.min);
+        if (state.badInput || state.typeMismatch || state.patternMismatch || state.stepMismatch) return i18n('格式不正确');
+        return i18n('不能为空值');
+    }
+
+    /** The first value the form cannot be saved with comes into view, with the reason below it */
     function focusFormFieldError(form, serverMessage, announce) {
         if (!form) return true;
         form.querySelectorAll('.admin-mobile-form-field-error').forEach(clearFormFieldError);
         var invalid = invalidFormField(form, serverMessage);
         if (!invalid) return true;
+        if (api.settings && typeof api.settings.reveal === 'function') api.settings.reveal(invalid.row);
         invalid.row.classList.add('admin-mobile-form-field-error');
         invalid.control.setAttribute('aria-invalid', 'true');
-        invalid.row.scrollIntoView({block: 'center', behavior: window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth'});
+        if (invalid.row.classList.contains('admin-mobile-field')) api.fields.setError(invalid.row, plainText(serverMessage) || validityMessage(invalid.control));
+        else if (announce !== false && window.layer && typeof window.layer.msg === 'function') window.layer.msg(i18n('请检查「') + (invalid.label || i18n('必填项')) + i18n('」'));
+        invalid.row.scrollIntoView({block: 'center', behavior: api.motion.reduced() ? 'auto' : 'smooth'});
         window.setTimeout(function () {
             var select2 = invalid.control.nextElementSibling;
-            var focusTarget = select2 && select2.classList.contains('select2-container') ? select2.querySelector('.select2-selection') : invalid.control;
-            if (focusTarget && typeof focusTarget.focus === 'function') focusTarget.focus({preventScroll: true});
-        }, 180);
-        if (announce !== false && window.layer && typeof window.layer.msg === 'function') window.layer.msg(i18n('请检查「') + (invalid.label || i18n('必填项')) + i18n('」'));
+            var target = select2 && select2.classList.contains('select2-container') ? select2.querySelector('.select2-selection') : invalid.control;
+            if (target && typeof target.focus === 'function') target.focus({preventScroll: true});
+        }, 260);
         return false;
     }
 
@@ -347,15 +317,22 @@
         );
     }
 
+    /** The current history entry belongs to a panel, also while that panel is on its way out */
+    function panelHistoryIsCurrent() {
+        var state = window.history && window.history.state;
+        return !!(state && (state.adminMobileOverlay || state.adminMobilePopup));
+    }
+
+    /** Never above the entry of a panel: closing the panel would step over the guard. Its popstate comes back here */
     function armPageHistoryGuard(session) {
         if (
             !session || session !== activeSession || session.suspendHistoryGuard || session.leaveBypass ||
             session.historyGuardActive || session.historyGuardReleasing || !pageIsDirty(session) ||
-            !window.history || typeof window.history.pushState !== 'function'
+            !window.history || typeof window.history.pushState !== 'function' || panelHistoryIsCurrent()
         ) return;
         try {
             session.historyGuardUrl = window.location.href;
-            window.history.pushState(pageHistoryGuardState(session, window.history.state), '', session.historyGuardUrl);
+            api.trail.put(pageHistoryGuardState(session, window.history.state));
             session.historyGuardActive = true;
             session.historyGuardRetired = false;
         } catch (error) { console.error(error); }
@@ -433,6 +410,7 @@
             return;
         }
         if (!session.historyGuardActive) {
+            armPageHistoryGuard(session);
             return;
         }
         if (!pageIsDirty(session) || session.leaveBypass) {
@@ -451,22 +429,9 @@
     function syncPageDirtyUi(session) {
         var dirty = pageIsDirty(session);
         document.documentElement.toggleAttribute('data-admin-mobile-page-dirty', dirty);
-        if (document.body) document.body.toggleAttribute('data-admin-mobile-page-dirty', dirty);
-        var heading = document.querySelector('[data-admin-mobile-appbar] .admin-mobile-appbar__heading');
-        var badge = heading && heading.querySelector('[data-admin-mobile-page-unsaved]');
-        if (dirty && heading && !badge) {
-            badge = document.createElement('span');
-            badge.className = 'admin-mobile-unsaved-indicator';
-            badge.setAttribute('data-admin-mobile-page-unsaved', '');
-            badge.textContent = i18n('未保存');
-            heading.appendChild(badge);
-        } else if (!dirty && badge) {
-            badge.remove();
-        }
-        if (!session.suspendHistoryGuard) {
-            if (dirty) armPageHistoryGuard(session);
-            else releasePageHistoryGuard(session);
-        }
+        if (session.suspendHistoryGuard) return;
+        if (dirty) armPageHistoryGuard(session);
+        else releasePageHistoryGuard(session);
     }
 
     function setPageFormDirty(session, form, dirty, revision) {
@@ -562,8 +527,8 @@
         var result;
         if (window.Swal && typeof window.Swal.fire === 'function') {
             result = window.Swal.fire({
-                title: '放弃未保存的修改？',
-                text: '当前页面还有未保存的内容。',
+                title: i18n('放弃未保存的修改？'),
+                text: i18n('当前页面还有未保存的内容。'),
                 icon: 'warning',
                 showCancelButton: true,
                 confirmButtonText: i18n('放弃修改'),
@@ -597,92 +562,7 @@
         return session.leavePromise;
     }
 
-    function observeNativeActionBar(session, element) {
-        function update() {
-            if (session !== activeSession || !element || !element.isConnected) return;
-            var height = Math.ceil(element.getBoundingClientRect().height);
-            if (height > 0) document.documentElement.style.setProperty('--admin-mobile-native-actions-height', height + 'px');
-        }
-        session.nativeActionFrame = window.requestAnimationFrame(function () {
-            session.nativeActionFrame = 0;
-            update();
-        });
-        if (window.ResizeObserver) {
-            session.nativeActionObserver = new ResizeObserver(update);
-            session.nativeActionObserver.observe(element);
-        }
-    }
-
-    function clearContextNavigation(session) {
-        (session.contextNavigationSources || []).splice(0).reverse().forEach(function (entry) {
-            if (!entry.node) return;
-            restoreTemporaryAttribute(entry.node, entry.hidden);
-            restoreTemporaryAttribute(entry.node, entry.marker);
-        });
-        var target = document.querySelector('[data-admin-mobile-context-tabs]');
-        if (target && target.getAttribute('data-admin-mobile-workflow-navigation') === session.navigationOwner) {
-            if (target.getAttribute('data-admin-mobile-workflow-owned') === 'true') {
-                target.innerHTML = '';
-                target.hidden = true;
-                document.documentElement.removeAttribute('data-admin-mobile-has-tabs');
-            }
-            target.removeAttribute('data-admin-mobile-workflow-navigation');
-            target.removeAttribute('data-admin-mobile-workflow-owned');
-        }
-        session.navigationOwner = '';
-    }
-
-    function clearSettingsNavigation(session) {
-        if (!session) return;
-        if (session.settingsNavigationObserver) session.settingsNavigationObserver.disconnect();
-        session.settingsNavigationObserver = null;
-        (session.settingsNavigationCleanups || []).splice(0).reverse().forEach(function (cleanup) {
-            try { cleanup(); } catch (error) { console.error(error); }
-        });
-        session.settingsNavigation = null;
-        session.settingsNavigationEntries = [];
-        session.settingsNavigationTopOffset = 0;
-    }
-
-    function contextNavigationContainer(source) {
-        if (!source || !source.closest) return source;
-        return source.closest('.nav-tabs, .nav-pills, [role="tablist"], .layui-tab-title, #kt_toolbar .md-tabs, .sidebar-nav, .app-nav') || source;
-    }
-
-    function hideContextNavigationSources(session, sources, owner) {
-        sources.map(contextNavigationContainer).filter(function (node, index, list) {
-            return node && list.indexOf(node) === index;
-        }).forEach(function (node) {
-            session.contextNavigationSources.push({
-                node: node,
-                hidden: rememberTemporaryAttribute(node, 'hidden'),
-                marker: rememberTemporaryAttribute(node, 'data-admin-mobile-context-source-hidden')
-            });
-            node.setAttribute('data-admin-mobile-context-source-hidden', owner);
-            node.setAttribute('hidden', '');
-        });
-    }
-
-    function clearPage(session) {
-        if (session.pageObserver) session.pageObserver.disconnect();
-        if (session.chartObserver) session.chartObserver.disconnect();
-        if (session.chartFrame) window.cancelAnimationFrame(session.chartFrame);
-        session.chartFrame = 0;
-        session.chartTimers.splice(0).forEach(window.clearTimeout);
-        session.pageObserver = null;
-        session.chartObserver = null;
-        clearSettingsNavigation(session);
-        session.pageCleanups.splice(0).reverse().forEach(function (cleanup) {
-            try { cleanup(); } catch (error) { console.error(error); }
-        });
-        session.suspendHistoryGuard = true;
-        clearPageFormGuards(session);
-        session.suspendHistoryGuard = false;
-        clearGeneratedActions(session);
-        clearContextNavigation(session);
-        restoreMarks(session);
-        session.root = null;
-    }
+    /* Marks other styles and scripts go by */
 
     function markSemanticPage(session, recipe, behavior) {
         var root = session.root;
@@ -716,463 +596,268 @@
         }
     }
 
-    function tabSources(root, behavior) {
-        if (!behavior.navigation) return [];
-        var internalSelectors = [
-            '.nav-tabs .nav-link',
-            '.nav-tabs button',
-            '.nav-pills [role="tab"]',
-            '[role="tablist"] [role="tab"]',
-            '.layui-tab-title > li'
-        ];
-        var collect = function (selectors) {
-            var seen = [];
-            selectors.forEach(function (selector) {
-                root.querySelectorAll(selector).forEach(function (source) {
-                    if (seen.indexOf(source) < 0 && !source.closest('.admin-mobile-context-tabs, [data-admin-mobile-overlay-host], [data-admin-mobile-local-tabs]') && cloneLabel(source)) seen.push(source);
-                });
-            });
-            return seen;
-        };
-        var internal = collect(internalSelectors).filter(function (source) { return !source.closest('#kt_toolbar'); });
-        if (internal.length) return internal.slice(0, 24);
-        var toolbar = collect(['#kt_toolbar .md-tabs a[href]', '#kt_toolbar .md-tabs button']);
-        if (toolbar.length) return toolbar.slice(0, 24);
-        if (behavior.role !== 'document-navigation') return [];
-        var documentNavigation = collect(['.sidebar-nav a[href]', '.app-nav a[href]']);
-        return documentNavigation.slice(0, 24);
+    /* Tabs inside a page move below its title, unless the title already carries the sibling pages */
+
+    /** A row of tabs inside the content of another tab belongs there */
+    function isNested(bar, root) {
+        for (var node = bar.parentElement; node && node !== root; node = node.parentElement) {
+            if (node.matches('[role="tabpanel"], .tab-pane') || Array.from(node.classList).some(function (name) { return /(?:^|-|__)pane$/.test(name); })) return true;
+        }
+        return false;
+    }
+
+    /** Its own box may be put away by us, and with it a header that holds nothing else or belongs to a list card */
+    function isShown(bar) {
+        var header = bar.closest('.admin-mobile-table-card > .card-header');
+        if (!header && bar.matches('.card-header > [data-admin-mobile-context-source-hidden]:only-child')) header = bar.parentElement;
+        return (header || bar).parentElement.getClientRects().length > 0;
+    }
+
+    /** The first row of tabs the page itself is divided by */
+    function tabSources(session, behavior) {
+        if (!behavior.navigation || document.documentElement.hasAttribute('data-admin-mobile-tabs-off') || document.querySelector('#kt_toolbar .md-tabs a[href]')) return [];
+        var rows = [];
+        session.root.querySelectorAll(TABS).forEach(function (source) {
+            var bar = source.closest(TAB_BARS);
+            if (!labelOf(source) || source.closest('.admin-mobile-context-tabs, [data-admin-mobile-overlay-host], [data-admin-mobile-local-tabs]')) return;
+            var row = rows.find(function (item) { return item.bar === bar; });
+            if (!row) rows.push(row = {bar: bar, sources: []});
+            row.sources.push(source);
+        });
+        var first = rows.find(function (row) { return isShown(row.bar) && !isNested(row.bar, session.root); });
+        return first ? first.sources.slice(0, 24) : [];
     }
 
     function sourceIsActive(source) {
-        if (!source) return false;
-        if (source.classList.contains('active') || source.getAttribute('aria-selected') === 'true') return true;
-        return !!(source.parentElement && source.parentElement.classList.contains('active'));
+        var parent = source.parentElement;
+        return isSelected(source) || !!parent && parent.children.length === 1 && isSelected(parent);
     }
 
-    function coreConfigContextTab(source, recipe) {
-        if (!recipe || !/^admin-config-(?:website|sms|email|other)$/.test(recipe.id || '') || !source || !source.matches('a[href]')) return null;
-        var path = '';
-        try {
-            path = new URL(source.getAttribute('href'), window.location.href).pathname.replace(/\/+$/, '') || '/';
-        } catch (error) {
-            path = String(source.getAttribute('href') || '').split(/[?#]/)[0].replace(/\/+$/, '') || '/';
-        }
-        return {
-            '/admin/config/index': {label: '基本设置', icon: 'tune'},
-            '/admin/config/sms': {label: '短信设置', icon: 'sms'},
-            '/admin/config/email': {label: '邮箱设置', icon: 'mail'},
-            '/admin/config/other': {label: '其他设置', icon: 'settings'}
-        }[path] || null;
+    /** What the badge of a tab counts */
+    function badgeOf(source) {
+        var badge = Array.from(source.querySelectorAll('[class*="badge"]')).find(function (node) { return !node.hidden && !node.classList.contains('d-none') && node.style.display !== 'none'; });
+        return badge ? plainText(badge.textContent) : '';
     }
 
-    function syncSettingsNavigation(session) {
-        var navigation = session.root && session.root.querySelector('.admin-mobile-settings-nav');
-        if (!navigation) {
-            clearSettingsNavigation(session);
-            return;
-        }
-        var entries = Array.from(navigation.querySelectorAll('a[href^="#"]')).map(function (link) {
-            var id = String(link.getAttribute('href') || '').slice(1);
-            var section = id ? document.getElementById(id) : null;
-            return section && session.root.contains(section) ? {link: link, section: section} : null;
-        }).filter(Boolean);
-        if (!entries.length) {
-            clearSettingsNavigation(session);
-            return;
-        }
-        var rootStyle = window.getComputedStyle ? window.getComputedStyle(document.documentElement) : null;
-        var appBarHeight = rootStyle ? parseFloat(rootStyle.getPropertyValue('--admin-mobile-appbar-height')) || 0 : 0;
-        var tabHeight = rootStyle ? parseFloat(rootStyle.getPropertyValue('--admin-mobile-tabs-height')) || 0 : 0;
-        var navigationHeight = Math.ceil(navigation.getBoundingClientRect().height || 0);
-        var sectionStyle = window.getComputedStyle ? window.getComputedStyle(entries[0].section) : null;
-        var sectionScrollMargin = sectionStyle ? parseFloat(sectionStyle.scrollMarginTop) || 0 : 0;
-        var topOffset = Math.ceil(Math.max(
-            appBarHeight + tabHeight + navigationHeight + 8,
-            sectionScrollMargin + 2
-        ));
-        if (
-            session.settingsNavigation === navigation &&
-            session.settingsNavigationTopOffset === topOffset &&
-            session.settingsNavigationEntries &&
-            session.settingsNavigationEntries.length === entries.length &&
-            session.settingsNavigationEntries.every(function (entry, index) {
-                return entry.link === entries[index].link && entry.section === entries[index].section;
-            })
-        ) return;
-
-        clearSettingsNavigation(session);
-        session.settingsNavigation = navigation;
-        session.settingsNavigationTopOffset = topOffset;
-        session.settingsNavigationEntries = entries;
-
-        var setActive = function (activeEntry, center) {
-            if (!activeEntry) return;
-            entries.forEach(function (entry) {
-                var active = entry === activeEntry;
-                entry.link.classList.remove('active');
-                entry.link.classList.toggle('is-active', active);
-                if (active) entry.link.setAttribute('aria-current', 'location');
-                else entry.link.removeAttribute('aria-current');
-            });
-            if (center && activeEntry.link.isConnected) {
-                activeEntry.link.scrollIntoView({behavior: 'smooth', block: 'nearest', inline: 'center'});
-            }
-        };
-        var updateActive = function () {
-            var anchor = topOffset + 2;
-            var activeEntry = entries[0];
-            var pageBottom = Math.max(
-                document.documentElement ? document.documentElement.scrollHeight : 0,
-                document.body ? document.body.scrollHeight : 0
-            );
-            entries.forEach(function (entry) {
-                if (entry.section.getBoundingClientRect().top <= anchor) activeEntry = entry;
-            });
-            if (window.scrollY + window.innerHeight >= pageBottom - 2) {
-                activeEntry = entries[entries.length - 1];
-            }
-            setActive(activeEntry, false);
-        };
-
-        entries.forEach(function (entry) {
-            var click = function (event) {
-                event.preventDefault();
-                setActive(entry, true);
-                entry.section.scrollIntoView({
-                    behavior: window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth',
-                    block: 'start',
-                    inline: 'nearest'
-                });
-            };
-            entry.link.addEventListener('click', click);
-            session.settingsNavigationCleanups.push(function () { entry.link.removeEventListener('click', click); });
+    function contextTab(session, index, label, badge) {
+        var tab = api.ui.element('button', 'admin-mobile-context-tab', [label, badge ? api.ui.element('span', 'admin-mobile-num', badge) : null]);
+        tab.type = 'button';
+        tab.addEventListener('click', function () {
+            var source = session.tabs.sources[index];
+            if (!source || !source.isConnected) return;
+            var href = source.matches('a[href]') ? String(source.getAttribute('href') || '').trim() : '';
+            if (href && href.charAt(0) !== '#' && !/^javascript:/i.test(href)) api.navigate(href);
+            else source.click();
+            schedule(session);
+            scheduleChartResize(session, 60);
         });
-        if (window.IntersectionObserver) {
-            session.settingsNavigationObserver = new IntersectionObserver(updateActive, {
-                root: null,
-                rootMargin: '-' + topOffset + 'px 0px -20% 0px',
-                threshold: [0, 1]
-            });
-            entries.forEach(function (entry) { session.settingsNavigationObserver.observe(entry.section); });
-        }
-        var scrollFrame = 0;
-        var onScroll = function () {
-            if (scrollFrame) return;
-            scrollFrame = window.requestAnimationFrame(function () {
-                scrollFrame = 0;
-                if (navigation.isConnected) updateActive();
-            });
-        };
-        window.addEventListener('scroll', onScroll, {passive: true});
-        session.settingsNavigationCleanups.push(function () {
-            window.removeEventListener('scroll', onScroll);
-            if (scrollFrame) window.cancelAnimationFrame(scrollFrame);
-        });
-        updateActive();
+        return tab;
     }
 
-    function syncContextNavigation(session, recipe, behavior) {
-        clearContextNavigation(session);
+    function clearContextNavigation(session) {
+        reveal(session.tabs.hidden);
+        session.tabs.sources = [];
+        session.tabs.signature = '';
+        var target = session.tabs.target;
+        session.tabs.target = null;
+        if (!target || !target.hasAttribute('data-admin-mobile-workflow-navigation')) return;
+        target.removeAttribute('data-admin-mobile-workflow-navigation');
+        target.textContent = '';
+        target.hidden = true;
+        document.documentElement.removeAttribute('data-admin-mobile-has-tabs');
+    }
+
+    function syncContextNavigation(session, behavior) {
         var target = document.querySelector('[data-admin-mobile-context-tabs]');
-        if (!target || !behavior.navigation) return;
-        var sources = tabSources(session.root, behavior);
-        var owner = (recipe && recipe.id) || 'generic';
+        var sources = target ? tabSources(session, behavior) : [];
         if (!sources.length) {
-            if (target.getAttribute('data-admin-mobile-workflow-owned') === 'true') {
-                target.innerHTML = '';
-                target.hidden = true;
-                target.removeAttribute('data-admin-mobile-workflow-navigation');
-                target.removeAttribute('data-admin-mobile-workflow-owned');
-                document.documentElement.removeAttribute('data-admin-mobile-has-tabs');
-                if (api.shell && typeof api.shell.refresh === 'function') api.shell.refresh();
-            }
-            if (target.children.length) {
-                target.setAttribute('data-admin-mobile-workflow-navigation', owner);
-                target.setAttribute('data-admin-mobile-workflow-owned', 'false');
-                session.navigationOwner = owner;
-            }
+            if (session.tabs.target) clearContextNavigation(session);
             return;
         }
-        target.innerHTML = '';
-        sources.forEach(function (source) {
-            var tab = document.createElement('button');
-            var active = sourceIsActive(source);
-            var presentation = coreConfigContextTab(source, recipe);
-            tab.type = 'button';
-            tab.className = 'admin-mobile-context-tab' + (active ? ' is-active' : '');
-            tab.setAttribute('aria-current', active ? 'page' : 'false');
-            if (presentation) {
-                var icon = document.createElement('span');
-                icon.className = 'material-icons-outlined me-1';
-                icon.setAttribute('aria-hidden', 'true');
-                icon.textContent = presentation.icon;
-                tab.appendChild(icon);
-                tab.appendChild(document.createTextNode(presentation.label));
-            } else {
-                tab.textContent = cloneLabel(source);
-            }
-            tab.addEventListener('click', function () {
-                if (source.isConnected) {
-                    var href = source.matches('a[href]') ? String(source.getAttribute('href') || '').trim() : '';
-                    if (href && href.charAt(0) !== '#' && !/^javascript:/i.test(href) && typeof api.navigate === 'function') {
-                        api.navigate(href);
-                    } else {
-                        source.click();
-                    }
-                }
-                schedule(session, 'context-tab');
-                scheduleChartResize(session, 60);
-            });
-            target.appendChild(tab);
-        });
+        var labels = sources.map(function (source) { return [labelOf(source), badgeOf(source)]; });
+        var signature = JSON.stringify(labels);
+        session.tabs.sources = sources;
+        // Tabs that only change which one is lit stay: a finger may be on them
+        if (session.tabs.signature !== signature || target.children.length !== sources.length || !target.hasAttribute('data-admin-mobile-workflow-navigation')) {
+            target.textContent = '';
+            labels.forEach(function (label, index) { target.appendChild(contextTab(session, index, label[0], label[1])); });
+            session.tabs.signature = signature;
+        }
+        session.tabs.target = target;
+        target.setAttribute('data-admin-mobile-workflow-navigation', (session.recipe && session.recipe.id) || 'generic');
         target.hidden = false;
-        target.setAttribute('data-admin-mobile-workflow-navigation', owner);
-        target.setAttribute('data-admin-mobile-workflow-owned', 'true');
         document.documentElement.setAttribute('data-admin-mobile-has-tabs', '');
-        session.navigationOwner = owner;
-        hideContextNavigationSources(session, sources, owner);
-        var active = target.querySelector('.is-active');
-        if (active) window.requestAnimationFrame(function () {
-            if (active.isConnected) active.scrollIntoView({block: 'nearest', inline: 'center'});
+        sources.forEach(function (source, index) {
+            var active = sourceIsActive(source);
+            var tab = target.children[index];
+            if (active && !tab.classList.contains('is-active')) centerInBar(target, tab);
+            tab.classList.toggle('is-active', active);
+            tab.setAttribute('aria-current', active ? 'page' : 'false');
+        });
+        var shown = sources[0].closest(TAB_BARS);
+        reveal(session.tabs.hidden, shown);
+        conceal(session.tabs.hidden, shown, 'data-admin-mobile-context-source-hidden', 'tabs');
+    }
+
+    /** scrollIntoView would move the page along with the bar */
+    function centerInBar(bar, tab) {
+        window.requestAnimationFrame(function () {
+            if (!tab.isConnected) return;
+            var frame = bar.getBoundingClientRect();
+            var box = tab.getBoundingClientRect();
+            bar.scrollLeft += box.left + box.width / 2 - frame.left - frame.width / 2;
         });
     }
+
+    /* Actions of a page without a list: the row of buttons at its head goes to the app bar. Lists bring their own */
 
     function hasBusinessTable(root) {
         if (root.querySelector('[data-admin-mobile-table], .bootstrap-table')) return true;
-        return Array.from(root.querySelectorAll('table[id]')).some(function (table) {
-            return !!table.id && !table.closest('[data-admin-mobile-overlay-host], .layui-layer, .modal');
-        });
+        return Array.from(root.querySelectorAll('table[id]')).some(function (table) { return !!table.id && !table.closest('[data-admin-mobile-overlay-host], .layui-layer, .modal'); });
     }
 
-    function addControl(found, control, configured, group) {
-        if (!control || found.some(function (item) { return item.control === control; }) || !visible(control)) return;
-        var originalLabel = cloneLabel(control);
-        var label = plainText(isBusy(control) ? originalLabel : (configured && configured.label) || originalLabel);
-        if (!label) return;
-        found.push({
+    function isLocal(control) {
+        if (control.matches('label') && !control.querySelector('input[type="file"]')) return true;
+        if (control.closest(LOCAL_PARTS)) return true;
+        for (var node = control.parentElement, level = 0; node && level < 3 && node.id !== 'kt_content_container'; node = node.parentElement, level += 1) {
+            if (String(node.className).split(/\s+/).some(function (name) { return LOCAL.test(name); })) return true;
+        }
+        return false;
+    }
+
+    /** One of several with exactly one lit is a choice, not a command */
+    function isChoice(controls) {
+        return controls.length > 1 && controls.filter(isSelected).length === 1;
+    }
+
+    function describe(control, configured) {
+        var label = plainText(configured && configured.label) || labelOf(control);
+        return {
             control: control,
             label: label,
-            configured: configured || null,
-            group: group || 'discovered',
-            priority: group === 'primary' ? 0 : group === 'toolbar' ? 1 : group === 'more' ? 2 : /(?:保存|提交|发布|save|submit|publish)/i.test(label) ? 1 : 3,
-            danger: isDanger(control, label, configured),
-            busy: isBusy(control),
-            disabled: isDisabled(control)
-        });
+            icon: (configured && configured.icon) || '',
+            danger: !!(configured && configured.danger) || DANGER.test(label) || /(?:^|[-_\s])danger(?:$|[-_\s])/.test(control.className),
+            primary: /(?:^|[-_\s])primary(?:$|[-_\s])/.test(control.className) && !/light-primary/.test(control.className)
+        };
     }
 
-    function controlIsInlineAction(control, recipe) {
-        if (!control) return false;
-        if (control.closest('[data-admin-mobile-action-placement="inline"]')) return true;
-        return ((((recipe || {}).actions || {}).inline) || []).some(function (configured) {
-            if (!configured || !configured.selector) return false;
-            try { return control.matches(configured.selector); } catch (error) { return false; }
-        });
-    }
-
-    function discoverActions(root, recipe) {
+    function configuredActions(root, recipe) {
         var found = [];
         ['primary', 'toolbar', 'more'].forEach(function (group) {
             (((recipe || {}).actions || {})[group] || []).forEach(function (configured) {
                 if (!configured.selector) return;
-                try {
-                    root.querySelectorAll(configured.selector).forEach(function (control) {
-                        if (!controlIsInlineAction(control, recipe)) addControl(found, control, configured, group);
-                    });
-                } catch (error) {}
+                root.querySelectorAll(configured.selector).forEach(function (control) {
+                    if (visible(control) && !control.closest(MARKED_LOCAL) && !found.some(function (item) { return item.control === control; })) found.push(describe(control, configured));
+                });
             });
         });
-        root.querySelectorAll(CONTROL_SELECTOR).forEach(function (control) {
-            if (controlIsInlineAction(control, recipe)) return;
-            if (control.matches('label') && !control.querySelector('input[type="file"]')) return;
-            if (control.matches('label') && control.querySelector('input[type="file"]')) {
-                addControl(found, control, null, 'discovered');
-                return;
-            }
-            if (control.matches('input[type="button"], input[type="submit"]') || (control.matches('button') && control.type === 'submit')) {
-                addControl(found, control, null, 'discovered');
-                return;
-            }
-            var signature = [cloneLabel(control), control.className, control.id, control.getAttribute('data-action'), control.getAttribute('title')].join(' ');
-            if (ACTION_HINT.test(signature)) addControl(found, control, null, 'discovered');
-        });
-        var labelCounts = found.reduce(function (counts, action) {
-            counts[action.label] = (counts[action.label] || 0) + 1;
-            return counts;
-        }, Object.create(null));
-        found.forEach(function (action) {
-            if (labelCounts[action.label] < 2) return;
-            var row = action.control.closest('.row, .form-group');
-            var fieldLabel = row && row.querySelector('.col-form-label, [data-field-label]');
-            var context = fieldLabel && plainText(fieldLabel.textContent).replace(/[：:]$/, '');
-            if (context && action.label.indexOf(context) < 0) action.label = context + ' · ' + action.label;
-        });
-        return found.sort(function (a, b) { return a.priority - b.priority; });
+        return found;
     }
 
-    function actionIcon(action) {
-        var label = action.label;
-        var configuredIcon = plainText(action.configured && action.configured.icon);
-        if (/^[a-z0-9_]+$/i.test(configuredIcon)) return configuredIcon;
-        if (action.danger) return 'warning';
-        if (/(?:保存|提交|发布|save|submit|publish)/i.test(label)) return 'check_circle';
-        if (/(?:上传|导入|upload|import)/i.test(label)) return 'upload';
-        if (/(?:下载|导出|download|export)/i.test(label)) return 'download';
-        if (/(?:同步|更新|刷新|sync|update|refresh)/i.test(label)) return 'sync';
-        if (/(?:测试|test)/i.test(label)) return 'science';
-        return 'arrow_forward';
+    function buttonRows(root) {
+        var rows = [];
+        root.querySelectorAll(BUTTONS).forEach(function (control) {
+            if (!visible(control) || isLocal(control) || !labelOf(control)) return;
+            var row = rows.find(function (item) { return item.parent === control.parentElement; });
+            if (!row) rows.push(row = {parent: control.parentElement, controls: []});
+            row.controls.push(control);
+        });
+        return rows.filter(function (row) {
+            var name = row.parent.className;
+            // The same buttons under the same kind of parent belong to records
+            return !isChoice(row.controls) && !rows.some(function (other) { return other !== row && name && other.parent.className === name && labelOf(other.controls[0]) === labelOf(row.controls[0]); });
+        });
     }
 
-    function runOriginal(action) {
-        var control = action && action.control;
-        if (!control || !control.isConnected || isDisabled(control)) return false;
+    /** {save, main, rest}: a form is saved at the far right, the first command stands beside the menu with the others */
+    function collectActions(root, recipe) {
+        var configured = configuredActions(root, recipe);
+        var rows = buttonRows(root);
+        var saves = rows.reduce(function (list, row) { return list.concat(row.controls); }, []).filter(function (control) { return SAVE.test(labelOf(control)); });
+        var save = saves.length === 1 ? describe(saves[0]) : null;
+        // What only destroys keeps its place next to what it destroys
+        var head = rows.find(function (row) {
+            return row.controls.indexOf(save && save.control) < 0 && row.controls.some(function (control) { return ACTION.test(labelOf(control)) && !describe(control).danger; });
+        });
+        var companions = save ? rows.find(function (row) { return row.controls.indexOf(save.control) >= 0; }).controls : [];
+        var list = configured.length ? configured : companions.concat(head ? head.controls : []).map(function (control) { return describe(control); });
+        list = list.filter(function (action) { return !save || action.control !== save.control; });
+        var fits = function (action) { return !action.danger && (wide(action.label) <= 12 || !!iconOf(action)); };
+        var main = save ? null : list.find(function (action) { return action.primary && fits(action); }) || list.find(fits) || null;
+        return {save: save, main: main, rest: list.filter(function (action) { return action !== main; })};
+    }
+
+    function runOriginal(control) {
+        if (!control.isConnected || isDisabled(control)) return;
         var file = control.matches('label') && control.querySelector('input[type="file"]');
-        if (file) file.click(); else control.click();
-        return true;
+        (file || control).click();
     }
 
-    function nativeActionBar(actions) {
-        var groups = [];
-        actions.forEach(function (action) {
-            var footer = action.control.closest('.card-footer, [data-admin-mobile-native-action-bar]');
-            if (!footer) return;
-            var style = window.getComputedStyle ? window.getComputedStyle(footer) : null;
-            if (!footer.hasAttribute('data-admin-mobile-native-action-bar') && (!style || style.position !== 'sticky')) return;
-            var group = groups.find(function (item) { return item.element === footer; });
-            if (!group) {
-                group = {element: footer, actions: []};
-                groups.push(group);
-            }
-            group.actions.push(action);
-        });
-        groups.sort(function (a, b) { return b.actions.length - a.actions.length; });
-        if (!groups.length) return null;
-        groups[0].remaining = actions.filter(function (action) { return groups[0].actions.indexOf(action) < 0; });
-        return groups[0];
+    function iconOf(action) {
+        return api.iconName(action.icon, action.control.innerHTML + action.label) || (RUN.test(action.label) ? 'play' : '');
     }
 
-    function sheetActions(actions) {
-        return actions.map(function (action) {
+    function menuOf(actions) {
+        return actions.filter(function (action) { return action.control.isConnected; }).sort(function (left, right) { return Number(left.danger) - Number(right.danger); }).map(function (action) {
+            var busy = isBusy(action.control);
             return {
                 label: action.label,
-                icon: actionIcon(action),
+                icon: iconOf(action),
                 danger: action.danger,
-                disabled: action.disabled,
-                description: plainText(action.configured && action.configured.description) || (action.busy ? i18n('当前任务正在处理') : ''),
-                run: function () { return runOriginal(action); }
+                disabled: busy || isDisabled(action.control),
+                description: busy ? i18n('当前任务正在处理') : '',
+                run: function () { runOriginal(action.control); }
             };
         });
     }
 
-    function renderPageActions(session, recipe, behavior) {
-        clearGeneratedActions(session);
-        if (!behavior.pageActions) return;
-        var tablePage = hasBusinessTable(session.root);
-        var actions = discoverActions(session.root, recipe);
-        // The personal avatar picker must remain the original visible label.
-        // Moving it into an action Sheet delays input.click() until after the
-        // Sheet/history transition, which can lose Chrome's user activation.
-        if (recipe && recipe.id === 'admin-personal') {
-            actions = actions.filter(function (action) {
-                return !(action.control.matches('label') && action.control.querySelector('input[type="file"]'));
+    function barActions(session, actions) {
+        var bar = [];
+        var usable = function (action) { return !isDisabled(action.control) && !isBusy(action.control); };
+        if (actions.main) {
+            var icon = iconOf(actions.main);
+            var short = wide(actions.main.label) <= (actions.rest.length ? 8 : 12);
+            bar.push({
+                id: 'workflow-main',
+                label: actions.main.label,
+                icon: icon,
+                text: !icon || short && (!actions.rest.length || CLEAR_ICONS.indexOf(icon) < 0) ? actions.main.label : '',
+                disabled: !usable(actions.main),
+                run: function () { runOriginal(session.actions.main.control); }
             });
         }
-        if (!actions.length) return;
-        actions.forEach(function (action) {
-            rememberAttribute(session, action.control, 'data-admin-mobile-original-action', action.group);
-            if (behavior.longTask || LONG_TASK_HINT.test(action.label)) rememberAttribute(session, action.control, 'data-admin-mobile-operation-bridge', 'original');
-        });
-        var nativeBar = nativeActionBar(actions);
-        if (nativeBar) {
-            var totalNativeActions = nativeBar.actions.length + nativeBar.remaining.length;
-            if (!tablePage && totalNativeActions > 2) {
-                var overflowActions = nativeBar.actions.slice(1).concat(nativeBar.remaining).sort(function (a, b) {
-                    return Number(a.danger) - Number(b.danger) || a.priority - b.priority;
-                });
-                nativeBar.actions = nativeBar.actions.slice(0, 1);
-                nativeBar.remaining = overflowActions;
-                overflowActions.forEach(function (action) {
-                    action.control.setAttribute('data-admin-mobile-action-in-sheet', '');
-                    session.hiddenNativeActions.push(action.control);
-                });
-            }
-            nativeBar.element.setAttribute('data-admin-mobile-native-actions', (recipe && recipe.id) || 'generic');
-            nativeBar.element.classList.add('admin-mobile-page-action-source');
-            session.nativeActionBar = nativeBar.element;
-            if (nativeBar.remaining.length && !tablePage) {
-                nativeBar.remaining.forEach(function (action) {
-                    hideBridgedActionSource(session, action.control, (recipe && recipe.id) || 'generic');
-                });
-                var nativeMore = document.createElement('button');
-                nativeMore.type = 'button';
-                nativeMore.className = 'btn btn-light';
-                nativeMore.setAttribute('data-admin-mobile-page-actions-generated', (recipe && recipe.id) || 'generic');
-                nativeMore.innerHTML = '<span class="material-icons-outlined" aria-hidden="true">more_horiz</span><span>' + i18n('更多操作') + '</span>';
-                nativeMore.addEventListener('click', function () {
-                    api.openActions({
-                        id: 'page-actions-' + ((recipe && recipe.id) || 'generic'),
-                        title: (recipe && recipe.title) || i18n('页面操作'),
-                        actions: sheetActions(nativeBar.remaining)
-                    });
-                });
-                nativeBar.element.appendChild(nativeMore);
-                session.generatedActions = nativeMore;
-            }
-            observeNativeActionBar(session, nativeBar.element);
-            return;
-        }
-        if (tablePage) return;
+        if (actions.rest.length) bar.push({id: 'workflow-more', icon: 'more', label: i18n('更多操作'), menu: function () { return menuOf(session.actions.rest); }});
+        if (actions.save) bar.push({id: 'workflow-save', icon: 'check', label: actions.save.label, primary: true, disabled: !usable(actions.save), run: function () { runOriginal(session.actions.save.control); }});
+        return bar;
+    }
 
-        var toolbar = document.createElement('section');
-        toolbar.className = 'admin-mobile-list-toolbar admin-mobile-page-actions';
-        toolbar.setAttribute('data-admin-mobile-page-actions-generated', (recipe && recipe.id) || 'generic');
-        toolbar.setAttribute('role', 'toolbar');
-        toolbar.setAttribute('aria-label', i18n('页面操作'));
-        actions.forEach(function (action) {
-            hideBridgedActionSource(session, action.control, (recipe && recipe.id) || 'generic');
-        });
-        var direct = actions.length <= 2 ? actions : actions.slice(0, 1);
-        direct.forEach(function (action) {
-            var button = document.createElement('button');
-            button.type = 'button';
-            button.classList.toggle('is-primary', action.priority <= 1 && !action.danger);
-            button.classList.toggle('is-danger', action.danger);
-            button.disabled = action.disabled;
-            if (action.busy) button.setAttribute('aria-busy', 'true');
-            button.innerHTML = '<span class="material-icons-outlined" aria-hidden="true">' + actionIcon(action) + '</span><span></span>';
-            button.querySelector('span:last-child').textContent = action.label;
-            button.addEventListener('click', function () { runOriginal(action); });
-            toolbar.appendChild(button);
-        });
-        if (actions.length > direct.length) {
-            var more = document.createElement('button');
-            more.type = 'button';
-            more.innerHTML = '<span class="material-icons-outlined" aria-hidden="true">more_horiz</span><span>' + i18n('更多操作') + '</span>';
-            more.addEventListener('click', function () {
-                api.openActions({
-                    id: 'page-actions-' + ((recipe && recipe.id) || 'generic'),
-                    title: (recipe && recipe.title) || i18n('页面操作'),
-                    actions: sheetActions(actions.slice(direct.length))
-                });
+    /** A strip that held nothing but the buttons goes with them, a save bar even when it also showed a state */
+    function concealStrip(session, action) {
+        for (var node = action.control.parentElement, level = 0; node && node !== session.root && level < 4 && !/kt_/.test(node.id); node = node.parentElement, level += 1) {
+            var floating = action === session.actions.save && /^(?:sticky|fixed)$/.test(window.getComputedStyle(node).position);
+            var empty = Array.from(node.childNodes).every(function (child) {
+                return child.nodeType === 1 ? child.hidden || !child.getClientRects().length : !String(child.nodeValue || '').trim();
             });
-            toolbar.appendChild(more);
+            if (!floating && !empty) return;
+            conceal(session.actionSources, node, 'data-admin-mobile-action-source-hidden', 'strip');
         }
-        var container = session.root.querySelector('#kt_content_container') || session.root.querySelector('#kt_post') || session.root;
-        container.insertBefore(toolbar, container.firstElementChild);
-        session.generatedActions = toolbar;
     }
 
-    function markLongTaskSources(session, behavior) {
-        if (!behavior.longTask) return;
-        session.root.querySelectorAll(CONTROL_SELECTOR).forEach(function (control) {
-            if (control.matches('label') && !control.querySelector('input[type="file"]')) return;
-            if (!visible(control)) return;
-            var signature = [cloneLabel(control), control.className, control.id].join(' ');
-            if (!LONG_TASK_HINT.test(signature) && !isBusy(control)) return;
-            rememberAttribute(session, control, 'data-admin-mobile-operation-bridge', 'original');
-            rememberAttribute(session, control, 'data-admin-mobile-operation-state', isBusy(control) ? 'busy' : 'ready');
-        });
+    function syncPageActions(session, recipe, behavior) {
+        reveal(session.actionSources);
+        var own = api.settings && typeof api.settings.isActive === 'function' && api.settings.isActive();
+        var possible = behavior.pageActions && !own && !!document.querySelector('[data-admin-mobile-actions]') && !hasBusinessTable(session.root);
+        var actions = session.actions = possible ? collectActions(session.root, recipe) : {save: null, main: null, rest: []};
+        var bar = barActions(session, actions);
+        if (bar.length) api.shell.setActions('workflow', bar, {priority: 5});
+        else if (session.hasActions) api.shell.clearActions('workflow');
+        session.hasActions = bar.length > 0;
+        var moved = [actions.main, actions.save].concat(actions.rest).filter(Boolean);
+        moved.forEach(function (action) { conceal(session.actionSources, action.control, 'data-admin-mobile-action-source-hidden', 'bar'); });
+        moved.forEach(function (action) { concealStrip(session, action); });
     }
+
+    /* Charts drawn while hidden or in another width */
 
     function chartElements(root) {
         var selectors = '#statistics, [_echarts_instance_], [data-echarts], [data-chart], .echart, .echarts';
@@ -1213,19 +898,37 @@
         chartElements(session.root).forEach(function (element) { session.chartObserver.observe(element); });
     }
 
-    function observePage(session) {
+    /* Life of a page */
+
+    function clearPage(session) {
         if (session.pageObserver) session.pageObserver.disconnect();
-        session.pageObserver = new MutationObserver(function (mutations) {
-            var relevant = mutations.some(function (mutation) {
-                return !mutation.target.closest || !mutation.target.closest('[data-admin-mobile-page-actions-generated], [data-admin-mobile-context-tabs]');
-            });
-            if (relevant) schedule(session, 'mutation');
+        if (session.chartObserver) session.chartObserver.disconnect();
+        if (session.chartFrame) window.cancelAnimationFrame(session.chartFrame);
+        session.chartFrame = 0;
+        session.chartTimers.splice(0).forEach(window.clearTimeout);
+        session.pageObserver = null;
+        session.chartObserver = null;
+        session.pageCleanups.splice(0).reverse().forEach(function (cleanup) {
+            try { cleanup(); } catch (error) { console.error(error); }
         });
+        session.suspendHistoryGuard = true;
+        clearPageFormGuards(session);
+        session.suspendHistoryGuard = false;
+        reveal(session.actionSources);
+        if (session.hasActions) api.shell.clearActions('workflow');
+        session.hasActions = false;
+        clearContextNavigation(session);
+        restoreMarks(session);
+        session.root = null;
+    }
+
+    function observePage(session) {
+        if (!session.pageObserver) session.pageObserver = new MutationObserver(function () { schedule(session); });
         session.pageObserver.observe(session.root, {
             subtree: true,
             childList: true,
             attributes: true,
-            attributeFilter: ['class', 'style', 'hidden', 'disabled', 'aria-disabled', 'aria-busy', 'aria-selected', '_echarts_instance_']
+            attributeFilter: ['class', 'style', 'hidden', 'disabled', 'aria-disabled', 'aria-busy', 'aria-selected', 'aria-current', '_echarts_instance_']
         });
     }
 
@@ -1239,35 +942,27 @@
         if (session.root !== root) {
             clearPage(session);
             session.root = root;
-            bind(session, root, 'click', function (event) {
-                if (event.target.closest('.nav-tabs, [role="tablist"], .layui-tab-title, [data-admin-mobile-original-action]')) schedule(session, 'page-click');
-            }, true, true);
         }
         if (session.pageObserver) session.pageObserver.disconnect();
-        clearGeneratedActions(session);
         var recipe = api.matchRecipe(api.getContext()) || api.getActiveRecipe();
         var behavior = behaviorFor(recipe);
         session.recipe = recipe;
         session.behavior = behavior;
         markSemanticPage(session, recipe, behavior);
         syncPageFormGuards(session);
-        syncContextNavigation(session, recipe, behavior);
-        syncSettingsNavigation(session);
-        renderPageActions(session, recipe, behavior);
-        markLongTaskSources(session, behavior);
+        syncContextNavigation(session, behavior);
+        syncPageActions(session, recipe, behavior);
         syncChartObserver(session);
         observePage(session);
-        scheduleChartResize(session, 0);
-        scheduleChartResize(session, 120);
-        scheduleChartResize(session, 360);
+        [0, 120, 360].forEach(function (delay) { scheduleChartResize(session, delay); });
         api.emit('admin:mobile:workflowready', {recipe: recipe, behavior: behavior, root: session.root});
     }
 
-    function schedule(session, reason) {
+    function schedule(session) {
         if (!session || session !== activeSession || session.refreshFrame) return;
         session.refreshFrame = window.requestAnimationFrame(function () {
             session.refreshFrame = 0;
-            refreshPage(session, reason);
+            refreshPage(session);
         });
     }
 
@@ -1280,19 +975,10 @@
             marks: [],
             cleanups: [],
             pageCleanups: [],
-            generatedActions: null,
-            nativeActionBar: null,
-            nativeActionObserver: null,
-            nativeActionFrame: 0,
-            hiddenNativeActions: [],
-            bridgedActionSources: [],
-            navigationOwner: '',
-            contextNavigationSources: [],
-            settingsNavigation: null,
-            settingsNavigationEntries: [],
-            settingsNavigationObserver: null,
-            settingsNavigationCleanups: [],
-            settingsNavigationTopOffset: 0,
+            actions: {save: null, main: null, rest: []},
+            actionSources: [],
+            hasActions: false,
+            tabs: {sources: [], hidden: [], signature: '', target: null},
             pageObserver: null,
             chartObserver: null,
             refreshFrame: 0,
@@ -1312,8 +998,8 @@
             historyGuardReleaseAction: null,
             historyGuardReleaseTimer: 0
         };
-        var viewportHandler = function () { scheduleChartResize(session, 0); schedule(session, 'viewport'); };
-        var tabHandler = function () { schedule(session, 'tab'); scheduleChartResize(session, 60); scheduleChartResize(session, 240); };
+        var viewportHandler = function () { scheduleChartResize(session, 0); schedule(session); };
+        var tabHandler = function () { schedule(session); scheduleChartResize(session, 60); scheduleChartResize(session, 240); };
         bind(session, window, 'resize', viewportHandler, {passive: true});
         bind(session, window, 'orientationchange', viewportHandler, {passive: true});
         bind(session, document, 'admin:mobile:viewportchange', viewportHandler);
@@ -1338,7 +1024,7 @@
         if (window.jQuery) {
             window.jQuery(document)
                 .off('.adminMobilePageWorkflows')
-                .on('pjax:complete.adminMobilePageWorkflows pjax:end.adminMobilePageWorkflows', function () { schedule(session, 'pjax'); })
+                .on('pjax:complete.adminMobilePageWorkflows pjax:end.adminMobilePageWorkflows', function () { schedule(session); })
                 .on('pjax:click.adminMobilePageWorkflows', function (event, options) {
                     if (!pageIsDirty(session)) return;
                     event.preventDefault();
@@ -1349,11 +1035,11 @@
                 .on('shown.bs.tab.adminMobilePageWorkflows shown.bs.collapse.adminMobilePageWorkflows', tabHandler);
             addCleanup(session, function () { window.jQuery(document).off('.adminMobilePageWorkflows'); });
         } else {
-            bind(session, document, 'pjax:complete', function () { schedule(session, 'pjax'); });
-            bind(session, document, 'pjax:end', function () { schedule(session, 'pjax'); });
+            bind(session, document, 'pjax:complete', function () { schedule(session); });
+            bind(session, document, 'pjax:end', function () { schedule(session); });
         }
         refreshPage(session);
-        schedule(session, 'after-shell');
+        schedule(session);
     }
 
     function unmount() {
@@ -1376,14 +1062,14 @@
         match: function () { return true; },
         mount: mount,
         unmount: unmount,
-        onRoute: function () { if (activeSession) schedule(activeSession, 'route'); },
-        onTable: function () { if (activeSession) schedule(activeSession, 'table'); }
+        onRoute: function () { if (activeSession) schedule(activeSession); },
+        onTable: function () { if (activeSession) schedule(activeSession); }
     };
 
     api.pageWorkflows = {
         profiles: WORKFLOW_PROFILES,
         pageTypes: PAGE_TYPE_PROFILES,
-        refresh: function () { if (activeSession) schedule(activeSession, 'manual'); },
+        refresh: function () { if (activeSession) schedule(activeSession); },
         isDirty: function () { return pageIsDirty(activeSession); },
         requestLeave: function (action) { return confirmPageLeave(activeSession, action); },
         markDirty: function (form) { if (activeSession && form) setPageFormDirty(activeSession, form, true); },

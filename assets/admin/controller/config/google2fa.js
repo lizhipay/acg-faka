@@ -26,6 +26,12 @@
         });
     }
 
+    // The phone in hand is usually the one with the authenticator, and it cannot scan its own screen
+    function openInApp(uri) {
+        if (!window.AdminMobile?.isEnabled?.() || !/^otpauth:\/\//.test(uri)) return null;
+        return window.AdminMobile.ui.row({label: i18n('在验证器中打开'), link: true, run: () => { window.location.href = uri; }});
+    }
+
     function copySecret(secret) {
         const copied = () => { if (controllerActive) message.success('密钥已复制'); };
         if (navigator.clipboard && window.isSecureContext) {
@@ -111,7 +117,7 @@
                                 const secretRow = $('<div class="md-g2fa-setup__secret d-flex flex-wrap align-items-center justify-content-center gap-2 mt-3"><span>' + i18n('密钥') + '</span><code></code><button type="button" class="btn btn-sm btn-light" aria-label="' + i18n('复制验证器密钥') + '">' + i18n('复制') + '</button></div>');
                                 secretRow.find('code').text(secret);
                                 secretRow.find('button').on('click' + namespace, function () { copySecret(secret); });
-                                panel.append(qr, secretRow);
+                                panel.append(qr, openInApp(uri), secretRow);
                                 dom.empty().append(panel);
                                 try {
                                     qr.qrcode({text: uri, width: 176, height: 176});

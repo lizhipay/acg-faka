@@ -9,6 +9,7 @@
     let clearPending = false;
     let table = new Table('/admin/api/rechargeOrder/data', '#recharge-order-table');
     const fetchControllers = new Set();
+    const mobileAdminEnabled = () => Boolean(window.AdminMobile?.isEnabled?.());
 
     const escapeHtml = value => String(value == null ? '-' : value).replace(/[&<>"']/g, char => ({
         '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#039;'
@@ -134,14 +135,7 @@
                     const user = row.user && typeof row.user === 'object' ? row.user : {};
                     const userLabel = user.username || user.name || (user.id ? `ID ${user.id}` : row.user || '-');
                     const payName = row.pay && typeof row.pay === 'object' ? row.pay.name : row.pay;
-                    const prompt = '<div style="text-align:left;line-height:1.8">' +
-                        '<p style="margin:0 0 8px">' + i18n('补单会把充值订单标记为已支付，并立即增加会员余额。') + '</p>' +
-                        '<div><b>' + i18n('订单号：') + '</b>' + escapeHtml(row.trade_no) + '</div>' +
-                        '<div><b>' + i18n('会员：') + '</b>' + escapeHtml(userLabel) + '</div>' +
-                        '<div><b>' + i18n('充值金额：') + '</b>' + format.currencySymbol() + escapeHtml(row.amount) + '</div>' +
-                        '<div><b>' + i18n('支付方式：') + '</b>' + escapeHtml(payName) + '</div>' +
-                        '<p style="margin:8px 0 0;color:#d63b3b;font-weight:700">' + i18n('该操作会真实入账且无法在本页面撤销，请核对无误。') + '</p></div>';
-                    message.ask(prompt, () => {
+                    const supplement = () => {
                         if (supplementPending || !controllerActive) return;
                         supplementPending = true;
                         util.post({
@@ -162,7 +156,23 @@
                                 if (controllerActive) message.error('网络异常，补单未提交');
                             }
                         });
-                    }, i18n('确认充值补单'), i18n('确认补单'));
+                    };
+                    if (mobileAdminEnabled()) {
+                        AdminMobile.ask({
+                            title: i18n('为 {name} 补单 {amount}？').replace('{amount}', format.currencySymbol() + Number(row.amount).toFixed(2)).replace('{name}', () => userLabel),
+                            text: [`${payName || '-'} · ${row.trade_no}`, i18n('会员余额立即增加，不可撤销。')],
+                            action: i18n('补单')
+                        }, supplement);
+                        return;
+                    }
+                    const prompt = '<div style="text-align:left;line-height:1.8">' +
+                        '<p style="margin:0 0 8px">' + i18n('补单会把充值订单标记为已支付，并立即增加会员余额。') + '</p>' +
+                        '<div><b>' + i18n('订单号：') + '</b>' + escapeHtml(row.trade_no) + '</div>' +
+                        '<div><b>' + i18n('会员：') + '</b>' + escapeHtml(userLabel) + '</div>' +
+                        '<div><b>' + i18n('充值金额：') + '</b>' + format.currencySymbol() + escapeHtml(row.amount) + '</div>' +
+                        '<div><b>' + i18n('支付方式：') + '</b>' + escapeHtml(payName) + '</div>' +
+                        '<p style="margin:8px 0 0;color:#d63b3b;font-weight:700">' + i18n('该操作会真实入账且无法在本页面撤销，请核对无误。') + '</p></div>';
+                    message.ask(prompt, supplement, i18n('确认充值补单'), i18n('确认补单'));
                 }
             }]
         }
@@ -189,31 +199,36 @@
 
     $('.clear').off(namespace).on('click' + namespace, () => {
         if (clearPending || !controllerActive) return;
+        const clear = () => {
+            if (clearPending || !controllerActive) return;
+            clearPending = true;
+            util.post({
+                url: '/admin/api/rechargeOrder/clear',
+                data: {},
+                done: response => {
+                    clearPending = false;
+                    if (!controllerActive) return;
+                    const count = Math.max(0, Number(response?.data?.count || 0));
+                    message.success(`${i18n('已清理')} ${count} ${i18n('笔未支付充值订单')}`);
+                    table.refresh();
+                },
+                error: response => {
+                    clearPending = false;
+                    if (controllerActive) message.error(response?.msg || i18n('清理失败'));
+                },
+                fail: () => {
+                    clearPending = false;
+                    if (controllerActive) message.error('网络异常，清理未提交');
+                }
+            });
+        };
+        if (mobileAdminEnabled()) {
+            AdminMobile.ask({title: i18n('清理未支付充值订单？'), text: i18n('删除 30 分钟前仍未支付的订单，不可恢复。'), action: i18n('清理')}, clear);
+            return;
+        }
         message.ask(
             '只会物理删除 30 分钟前仍未支付的充值订单；已支付订单不会受影响。确认清理吗？',
-            () => {
-                if (clearPending || !controllerActive) return;
-                clearPending = true;
-                util.post({
-                    url: '/admin/api/rechargeOrder/clear',
-                    data: {},
-                    done: response => {
-                        clearPending = false;
-                        if (!controllerActive) return;
-                        const count = Math.max(0, Number(response?.data?.count || 0));
-                        message.success(`${i18n('已清理')} ${count} ${i18n('笔未支付充值订单')}`);
-                        table.refresh();
-                    },
-                    error: response => {
-                        clearPending = false;
-                        if (controllerActive) message.error(response?.msg || i18n('清理失败'));
-                    },
-                    fail: () => {
-                        clearPending = false;
-                        if (controllerActive) message.error('网络异常，清理未提交');
-                    }
-                });
-            },
+            clear,
             i18n('清理未支付充值订单？'),
             i18n('确认清理')
         );
@@ -222,18 +237,19 @@
     $('.btn-app-export').off(namespace).on('click' + namespace, () => {
         let previewPending = false;
         let downloadPending = false;
+        const phone = mobileAdminEnabled();
 
         component.popup({
             tab: [{
                 name: util.icon('fa-duotone fa-regular fa-file-export') + i18n(' 导出充值订单'),
                 form: [
-                    {
+                    ...(phone ? [] : [{
                         name: 'custom',
                         type: 'custom',
                         complete: (form, dom) => {
                             dom.html('<div class="alert alert-warning mb-4"><b>' + i18n('充值订单导出') + '</b><br>' + i18n('系统会先通过 POST 精确预览当前筛选范围，再生成文件。导出数量必须填写 1–5000；选择“永久删除”后还必须完成高危确认。') + '</div>');
                         }
-                    },
+                    }]),
                     {
                         title: '导出数量',
                         name: 'export_num',
@@ -241,7 +257,7 @@
                         required: true,
                         inputmode: 'numeric',
                         enterkeyhint: 'next',
-                        placeholder: '请输入 1–5000 的整数',
+                        placeholder: phone ? '1–5000' : '请输入 1–5000 的整数',
                         complete: form => {
                             $('.' + form.unique + ' input[name="export_num"]').attr({
                                 inputmode: 'numeric',
@@ -251,13 +267,13 @@
                         }
                     },
                     {
-                        title: '导出后执行',
+                        title: phone ? '导出后' : '导出后执行',
                         name: 'export_status',
                         type: 'radio',
                         default: 0,
                         dict: [
-                            {id: 0, name: '仅下载，不修改订单'},
-                            {id: 1, name: '下载并永久删除这些充值订单'}
+                            {id: 0, name: phone ? '保留订单' : '仅下载，不修改订单'},
+                            {id: 1, name: phone ? '删除订单' : '下载并永久删除这些充值订单'}
                         ]
                     }
                 ]
@@ -265,7 +281,7 @@
             height: 'auto',
             width: '580px',
             assign: {export_status: 0},
-            confirmText: i18n('预览导出范围'),
+            confirmText: phone ? i18n('下一步') : i18n('预览导出范围'),
             maxmin: false,
             autoPosition: true,
             submit: async (data, index) => {
@@ -328,10 +344,19 @@
                     if (exportStatus === 1) {
                         const phrase = `${i18n('确认永久删除')}${count}${i18n('笔充值订单')}`;
                         message.dangerPrompt(
-                            `${detail}<br><br><b style="color:#d32f2f">${i18n('服务器成功生成文件后会物理删除上述')} ${count} ${i18n('笔充值订单，无法恢复。')}</b><br>${i18n('删除失败时不会生成下载文件；服务端确认成功后即完成删除，即使浏览器未保存文件也无法撤销。')}`,
+                            phone ? i18n('导出后永久删除 {count} 笔订单，不可恢复。').replace('{count}', count) : `${detail}<br><br><b style="color:#d32f2f">${i18n('服务器成功生成文件后会物理删除上述')} ${count} ${i18n('笔充值订单，无法恢复。')}</b><br>${i18n('删除失败时不会生成下载文件；服务端确认成功后即完成删除，即使浏览器未保存文件也无法撤销。')}`,
                             phrase,
                             () => proceed(phrase)
                         );
+                    } else if (mobileAdminEnabled()) {
+                        AdminMobile.ask({
+                            title: i18n('导出 {count} 笔充值订单？').replace('{count}', count),
+                            text: [
+                                impact.has_filter ? '' : i18n('未设置筛选条件，从全部充值订单中导出。'),
+                                i18n('已支付 {paid} 笔，未支付 {unpaid} 笔。').replace('{paid}', Number(impact.paid_count || 0)).replace('{unpaid}', Number(impact.unpaid_count || 0))
+                            ],
+                            action: i18n('下载')
+                        }, () => proceed(''));
                     } else {
                         message.ask(
                             `${detail}<br><br>${i18n('本次只下载')} CSV，${i18n('不修改或删除充值订单。')}`,

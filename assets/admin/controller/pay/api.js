@@ -1,8 +1,9 @@
 !function () {
     const namespace = '.mdPayApiController';
-    let table, plugins = [], handles = [];
+    let table, plugins = [], handles = [], missing = {};
     let deletePreviewPending = false, deletePending = false;
     let controllerActive = true, pluginRequest = null;
+    const mobileAdminEnabled = () => Boolean(window.AdminMobile?.isEnabled?.());
     const htmlEntities = {'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'};
     const escapeHtml = value => String(value ?? '').replace(/[&<>"']/g, character => htmlEntities[character]);
     const safeImageUrl = (value, fallback = '/favicon.ico') => {
@@ -124,6 +125,18 @@
                         && Number(impact.built_in_count || 0) === 0
                         && Number(impact.commodity_enabled_count || 0) === 0
                         && Number(impact.recharge_enabled_count || 0) === 0;
+                    if (mobileAdminEnabled()) {
+                        const enabled = Number(impact.commodity_enabled_count || 0) + Number(impact.recharge_enabled_count || 0) > 0;
+                        AdminMobile.ask({
+                            title: count === 1 && Array.isArray(impact.names) ? i18n('「{name}」不能移除').replace('{name}', () => impact.names[0]) : i18n('不能移除'),
+                            text: archivedOnly ? i18n('已经归档，无需再次移除。') : [
+                                Number(impact.built_in_count || 0) > 0 ? i18n('系统内置的接口不能移除。') : '',
+                                enabled ? i18n('先停用商品下单和余额充值，再移除。') : '',
+                                Number(impact.missing_count || 0) > 0 ? i18n('部分接口已不存在，请刷新列表。') : ''
+                            ]
+                        });
+                        return;
+                    }
                     message.alert(
                         `<div style="text-align:left;line-height:1.8;">
                             <div><b>${i18n('所选接口：')}</b>${names}${more}</div>
@@ -139,6 +152,19 @@
 
                 const deleteCount = Number(impact.delete_count || 0);
                 const archiveCount = Number(impact.archive_count || 0);
+                if (mobileAdminEnabled()) {
+                    const name = count === 1 && Array.isArray(impact.names) ? impact.names[0] : '';
+                    const words = deleteCount > 0 ? i18n('删除后不可恢复。') : i18n('有历史订单，转为归档，可随时恢复。');
+                    AdminMobile.ask({
+                        title: name ? i18n('移除「{name}」？').replace('{name}', () => name) : i18n('移除 {count} 个支付接口？').replace('{count}', count),
+                        text: deleteCount > 0 && archiveCount > 0 ? [
+                            i18n('{count} 个没有历史订单，永久删除。').replace('{count}', deleteCount),
+                            i18n('{count} 个有历史订单，转为归档，可随时恢复。').replace('{count}', archiveCount)
+                        ] : words,
+                        action: i18n('移除')
+                    }, () => deletePayments(list));
+                    return;
+                }
                 const sections = [];
                 if (deleteCount > 0) {
                     sections.push(`<div><b class="text-danger">${i18n('将永久删除')} ${deleteCount} ${i18n('个（无历史引用）：')}</b>${nameLine(impact.delete_names, deleteCount)}</div>`);
@@ -176,7 +202,7 @@
 
     const loadPlugins = async () => {
         const layIndex = layer.load(1, {
-            shade: [0.3, 'var(--md-surface)']
+            shade: mobileAdminEnabled() ? false : [0.3, 'var(--md-surface)']
         });
 
         try {
@@ -193,6 +219,7 @@
             }
 
             const list = Array.isArray(res?.data?.list) ? res.data.list : [];
+            missing = res?.data?.missing || {};
             plugins = [];
             list.forEach(item => {
                 if (!item || item.id == null) return;
@@ -277,6 +304,10 @@
             return '-';
         }
 
+        if (Object.prototype.hasOwnProperty.call(missing, handle)) {
+            return `<span class="md-plugin__name">${escapeHtml(missing[handle])}</span> <span class="a-badge a-badge-danger">${i18n('未安装')}</span>`;
+        }
+
         if (!plugins[handle]) {
             return '-';
         }
@@ -289,6 +320,8 @@
 
     //把弹窗高度贴合内容，避免出现内部滚动条
     const fitLayerToContent = (layero, index) => {
+        // On the phone the window is a sheet that sizes itself
+        if (mobileAdminEnabled()) return;
         const $lay = $(layero);
         const $content = $lay.find('.layui-layer-content').first();
         const $panel = $content.find('.md-paytest').first();
@@ -315,6 +348,8 @@
         const top = Math.max(8, (window.innerHeight - ($lay.outerHeight() || 0)) / 2 + $(window).scrollTop());
         $lay.css('top', top + 'px');
     };
+
+    const waitingText = () => mobileAdminEnabled() ? i18n('等待支付') : i18n('等待支付中…付款后这里会实时变成已支付');
 
     //拨测结果：把插件返回的支付信息摊开给站长看。能扫码就出二维码，扫一下就知道网关认不认。
     const showTestResult = (row, data) => {
@@ -349,10 +384,10 @@
             ${safeUrl ? `<div class="md-paytest__qr"><div class="md-paytest__qrbox" id="md-paytest-qr"></div></div>` : ''}
             <div class="md-paytest__state" id="md-paytest-state" data-state="waiting">
                 <i class="fa-duotone fa-regular fa-spinner-third md-paytest__spin"></i>
-                <span class="md-paytest__state-text">${i18n('等待支付中…付款后这里会实时变成已支付')}</span>
+                <span class="md-paytest__state-text">${waitingText()}</span>
             </div>
-            ${data?.ip_whitelist ? `<div class="md-paytest__warn md-paytest__warn--danger"><i class="fa-duotone fa-regular fa-shield-halved"></i>${i18n('回调IP白名单已开启：网关的回调会先经过白名单校验，来源IP不在名单内会被 403 拒绝，表现就是这里一直等待支付中。')}</div>` : ''}
-            <div class="md-paytest__warn"><i class="fa-duotone fa-regular fa-triangle-exclamation"></i>${i18n('这是一笔拨测单，不会产生真实订单，付款不会到账也不会发货，请用最小金额。')}</div>
+            ${data?.ip_whitelist ? `<div class="md-paytest__warn md-paytest__warn--danger"><i class="fa-duotone fa-regular fa-shield-halved"></i>${mobileAdminEnabled() ? i18n('回调 IP 白名单已开启，名单外的回调会被拒绝，这里会一直等待。') : i18n('回调IP白名单已开启：网关的回调会先经过白名单校验，来源IP不在名单内会被 403 拒绝，表现就是这里一直等待支付中。')}</div>` : ''}
+            <div class="md-paytest__warn"><i class="fa-duotone fa-regular fa-triangle-exclamation"></i>${mobileAdminEnabled() ? i18n('拨测单不会到账，也不会发货。') : i18n('这是一笔拨测单，不会产生真实订单，付款不会到账也不会发货，请用最小金额。')}</div>
             ${safeUrl ? `<div class="md-paytest__act"><a href="${escapeHtml(safeUrl)}" target="_blank" rel="noopener noreferrer" class="btn btn-sm btn-light-primary"><i class="fa-duotone fa-regular fa-arrow-up-right-from-square"></i> ${i18n('在新标签打开')}</a></div>` : ''}
         </div>`;
 
@@ -393,7 +428,7 @@
         if (!$box.length) return false;
 
         const map = {
-            waiting: {icon: 'fa-spinner-third md-paytest__spin', text: i18n('等待支付中…付款后这里会实时变成已支付')},
+            waiting: {icon: 'fa-spinner-third md-paytest__spin', text: waitingText()},
             paid: {icon: 'fa-circle-check', text: i18n('已收到支付回调，验签通过')},
             failed: {icon: 'fa-circle-xmark', text: i18n('回调校验失败')},
             trade_failed: {icon: 'fa-circle-xmark', text: i18n('下单失败')},
@@ -460,7 +495,7 @@
                         required: true,
                         default: mockTradeNo(),
                         placeholder: "6-32 位字母、数字、下划线或短横线",
-                        tips: i18n('已按真实订单号的格式生成了一个，可以自己改')
+                        tips: mobileAdminEnabled() ? '' : i18n('已按真实订单号的格式生成了一个，可以自己改')
                     },
                     {
                         title: "金额",
@@ -469,7 +504,7 @@
                         required: true,
                         default: "0.01",
                         placeholder: "例如 0.01",
-                        tips: i18n('会在网关那边生成一笔真实的待支付订单，建议用最小金额，上限 100')
+                        tips: mobileAdminEnabled() ? '网关会生成一笔真实的待支付订单，上限 100' : i18n('会在网关那边生成一笔真实的待支付订单，建议用最小金额，上限 100')
                     }
                 ]
             }],
@@ -537,12 +572,24 @@
             return list;
         };
 
+        const phoneWords = {
+            name: {tips: ''},
+            handle: {tips: assign?.id ? '不能更换，换插件请新增接口' : ''},
+            pay_config_id: {tips: ''},
+            code: {tips: ''},
+            code_custom: {placeholder: 'alipay_h5', tips: '发给支付网关的通道代码，最长 32 位'},
+            cost: {tips: ''},
+            cost_type: {tips: '按百分比时，0.01 即 1%', dict: [{id: 0, name: '固定金额'}, {id: 1, name: '百分比'}]},
+            max_amount: {tips: '按含手续费的实付金额判断，超出时前台置灰'}
+        };
+        const words = fields => mobileAdminEnabled() ? fields.map(field => ({...field, ...phoneWords[field.name]})) : fields;
+
         component.popup({
             submit: '/admin/api/pay/save',
             tab: [
                 {
                     name: title,
-                    form: [
+                    form: words([
                         {
                             title: "图标",
                             name: "icon",
@@ -613,8 +660,9 @@
                             required: true,
                             default: customCode ? CUSTOM_CODE : (assign?.code ?? ''),
                             tips: assign?.id ? i18n('可切换当前插件支持的其他支付方式。') : '',
-                            change: (form, value) => {
-                                if (String(value) === CUSTOM_CODE) {
+                            change: form => {
+                                // The custom choice takes the typed code as its value, so it is known by its place: the last one
+                                if ($('.' + form.getUnique()).find('input[name="code"]').last().prop('checked')) {
                                     form.show("code_custom");
                                 } else {
                                     form.hide("code_custom");
@@ -672,7 +720,7 @@
                         {title: "商品下单", name: "commodity", type: "switch", text: "启用"},
                         {title: "会员充值", name: "recharge", type: "switch", text: "启用"},
                         {title: "显示排序", name: "sort", type: "input", placeholder: "越小显示靠前"},
-                    ]
+                    ])
                 }
             ],
             assign: assign,
@@ -840,6 +888,10 @@
                     title: '恢复',
                     show: item => Number(item.archived) === 1,
                     click: (event, value, row, index) => {
+                        if (mobileAdminEnabled()) {
+                            AdminMobile.ask({title: i18n('恢复「{name}」？').replace('{name}', () => row.name ?? ''), text: i18n('恢复后为停用状态，需手动启用。'), action: i18n('恢复')}, () => restorePayments([row.id]));
+                            return;
+                        }
                         message.ask(
                             `${i18n('恢复后，接口')} <b>${escapeHtml(row.name ?? '')}</b> ${i18n('将回到接口列表并处于停用状态，需手动重新启用。确认恢复吗？')}`,
                             () => restorePayments([row.id]),

@@ -19,7 +19,7 @@
         const ctx = {dialog: null, profile: state.profile, nick: null, cropper: null, crop: null, view: 'main', busy: 0, uploading: false, closed: false};
         current = ctx;
 
-        const done = SA.dialog.button(i18n('完成'), {variant: 'tonal', onClick: () => ctx.dialog.close()});
+        const done = SA.dialog.button(i18n('完成'), {variant: 'tonal', dismiss: true, onClick: () => ctx.dialog.close()});
         ctx.dialog = SA.dialog.open({
             title: i18n('编辑个人资料'),
             size: 'md',
@@ -40,6 +40,7 @@
             ctx.profile = profile;
             if (ctx.view === 'main') {
                 paintAvatar(ctx);
+                paintNickname(ctx);
                 paintGithub(ctx);
             }
             if (ctx.nick && ctx.nick.profile !== profile && !ctx.nick.reviewing) ctx.nick.update(profile);
@@ -47,9 +48,11 @@
         load(ctx);
     };
 
-    const loadingView = () => h('div', {class: 'sa-pe sa-pe--loading', 'aria-busy': 'true'},
-        h('div', {class: 'sa-pe__row'}, h('span', {class: 'sa-skel__av sa-skel__av--lg'}), h('span', {class: 'sa-skel__lines'}, h('span'), h('span'))),
-        h('div', {class: 'sa-skel__block'}));
+    const loadingView = () => SA.phone()
+        ? h('div', {class: 'admin-mobile-load-state', 'aria-busy': 'true'}, h('span', {class: 'admin-mobile-spinner'}))
+        : h('div', {class: 'sa-pe sa-pe--loading', 'aria-busy': 'true'},
+            h('div', {class: 'sa-pe__row'}, h('span', {class: 'sa-skel__av sa-skel__av--lg'}), h('span', {class: 'sa-skel__lines'}, h('span'), h('span'))),
+            h('div', {class: 'sa-skel__block'}));
 
     const load = ctx => {
         SA.request('profile').then(data => {
@@ -61,10 +64,19 @@
             }
             showMain(ctx);
         }, error => {
-            const retry = SA.dialog.button(i18n('重试'), {variant: 'tonal', icon: 'refresh', onClick: () => {
+            const again = () => {
                 ctx.dialog.setView({title: i18n('编辑个人资料'), body: loadingView(), footer: []});
                 load(ctx);
-            }});
+            };
+            if (SA.phone()) {
+                const kit = SA.phone().ui;
+                ctx.dialog.setView({title: i18n('编辑个人资料'), body: kit.group({rows: kit.empty({
+                    icon: 'cloud-off', title: i18n('个人资料暂时无法加载'), detail: SA.errorText(error, i18n('应用商店暂时连不上，请稍后再试')),
+                    action: {label: i18n('重试'), run: again}
+                })})});
+                return;
+            }
+            const retry = SA.dialog.button(i18n('重试'), {variant: 'tonal', icon: 'refresh', onClick: again});
             ctx.dialog.setView({
                 title: i18n('编辑个人资料'),
                 body: h('div', {class: 'sa-pe'},
@@ -79,6 +91,10 @@
 
     const showMain = ctx => {
         ctx.view = 'main';
+        if (SA.phone()) {
+            showMainPhone(ctx);
+            return;
+        }
         const p = ctx.profile;
         ctx.avatarBox = h('div', {class: 'sa-pe__avatar'});
         ctx.avatarActions = h('div', {class: 'sa-pe__avatar-actions'});
@@ -112,6 +128,74 @@
         paintGithub(ctx);
     };
 
+    /* ---------- main view on the phone: the picture on top, then a card each for the nickname and GitHub ---------- */
+
+    const showMainPhone = ctx => {
+        ctx.nick = null;
+        ctx.avatarBox = h('div', {class: 'admin-mobile-store-account__face'});
+        ctx.avatarActions = h('div', {class: 'admin-mobile-store-account__acts'});
+        ctx.avatarMeta = h('div', {class: 'sa-field__meta'});
+        ctx.nickBox = h('div', {class: 'admin-mobile-section'});
+        ctx.githubBox = ctx.profile.github && SA.github ? h('div', {class: 'admin-mobile-section'}) : null;
+        ctx.dialog.setView({
+            title: i18n('编辑个人资料'),
+            body: [
+                h('div', {class: 'admin-mobile-store-account__hero'}, ctx.avatarBox, ctx.avatarActions, ctx.avatarMeta,
+                    h('p', null, h('span', {text: i18n('显示在插件评论和通知里')}), h('span', {text: i18n('上传后会自动审核，通常几秒钟')}))),
+                ctx.nickBox,
+                ctx.githubBox
+            ].filter(Boolean)
+        });
+        paintAvatar(ctx);
+        paintNickname(ctx);
+        paintGithub(ctx);
+    };
+
+    const paintNickname = ctx => {
+        if (!ctx.nickBox || !ctx.nickBox.isConnected || !SA.phone()) return;
+        const kit = SA.phone().ui;
+        const p = ctx.profile;
+        ctx.nickBox.replaceChildren(kit.group({
+            rows: kit.row({label: i18n('昵称'), value: (p.nicknameState === 'active' && p.nickname) || p.alias, next: true, run: () => showNickname(ctx)}),
+            note: SA.NicknameForm.summary(p)
+        }));
+    };
+
+    const showNickname = ctx => {
+        ctx.view = 'nickname';
+        const form = ctx.nick = new SA.NicknameForm(ctx.profile, {
+            onAnnounce: text => ctx.dialog.announce(text),
+            onApproved: profile => {
+                if (ctx.closed || ctx.nick !== form) return;
+                showMain(ctx);
+                SA.notify('success', fill(i18n('昵称「{name}」已生效'), {name: profile.nickname}));
+            }
+        });
+        ctx.dialog.setView({
+            title: i18n('昵称'),
+            back: () => showMain(ctx),
+            body: form.element,
+            footer: [form.submit],
+            dirty: () => form.isDirty()
+        });
+    };
+
+    const phoneGithub = (ctx, kit) => {
+        const gh = ctx.profile.github;
+        const detail = gh.bound
+            ? [h('bdi', {text: '@' + gh.login}), gh.boundAt ? h('span', {text: fill(i18n('绑定于 {date}'), {date: dateOnly(gh.boundAt)})}) : null]
+            : i18n('绑定后可以用 GitHub 一键登录');
+        const action = !gh.bound
+            ? kit.row({label: i18n('绑定 GitHub'), link: true, center: true, run: (event, node) => bindGithub(ctx, node)})
+            : ctx.profile.passwordSet
+                ? kit.row({label: i18n('解除绑定'), danger: true, center: true, run: () => unbindGithub(ctx)})
+                : kit.row({label: i18n('设置密码'), next: true, run: (event, node) => SA.passwordDialog.openSet(node)});
+        return kit.group({
+            rows: [kit.row({lead: githubAvatar(gh), label: i18n('GitHub 账号'), detail: detail, wrap: true}), action],
+            note: gh.bound && !ctx.profile.passwordSet ? i18n('先设置密码才能解除绑定') : ''
+        });
+    };
+
     /* ---------- GitHub binding ---------- */
 
     const dateOnly = value => {
@@ -140,6 +224,10 @@
     const paintGithub = ctx => {
         const box = ctx.githubBox;
         if (!box || !box.isConnected || !ctx.profile || !ctx.profile.github) return;
+        if (SA.phone()) {
+            box.replaceChildren(phoneGithub(ctx, SA.phone().ui));
+            return;
+        }
         const gh = ctx.profile.github;
         const headingId = ctx.dialog.titleId + '-gh';
         const keep = box.contains(document.activeElement) ? document.activeElement.getAttribute('data-gh') : null;
@@ -220,7 +308,7 @@
         const p = ctx.profile;
         const account = state.account || {};
         const name = p.nickname || p.alias || account.username;
-        ctx.avatarBox.replaceChildren(avatar({name: name, avatar: p.avatar, hue: account.hue}, 72));
+        ctx.avatarBox.replaceChildren(avatar({name: name, avatar: p.avatar, hue: account.hue}, SA.phone() ? 100 : 72));
         const locked = p.avatarLocked;
         const spent = p.avatarAttemptsLeft === 0;
         const keep = ctx.avatarActions.contains(document.activeElement) ? document.activeElement.getAttribute('data-av') : null;
@@ -281,12 +369,12 @@
         if (typeof window.AvatarCropper !== 'function') return;
         ctx.view = 'crop';
         const status = h('div', {class: 'sa-pe__crop-status', hidden: true});
-        const cancel = SA.dialog.button(i18n('取消'), {variant: 'text', onClick: () => {
+        const cancel = SA.dialog.button(i18n('取消'), {variant: 'text', dismiss: true, onClick: () => {
             // Mid-review the picture is already with the store: closing just stops waiting here.
             if (ctx.uploading) ctx.dialog.close(true);
             else backToMain(ctx);
         }});
-        const save = SA.dialog.button(i18n('保存头像'), {variant: 'primary', icon: 'check', className: 'sa-pe__save', onClick: () => upload(ctx)});
+        const save = SA.dialog.button(i18n('保存头像'), {variant: 'primary', icon: 'check', className: 'sa-pe__save', head: true, onClick: () => upload(ctx)});
         save.disabled = true;
         ctx.crop = {status, cancel, save, rejected: ''};
         if (ctx.cropper) ctx.cropper.destroy();
@@ -306,10 +394,18 @@
         });
         ctx.dialog.setView({
             title: i18n('更换头像'),
-            back: () => backToMain(ctx),
+            back: () => leaveCropper(ctx),
             body: h('div', {class: 'sa-pe sa-pe--crop'}, ctx.cropper.element, status),
-            footer: [cancel, save]
+            footer: [cancel, save],
+            dirty: () => !ctx.uploading && unsavedCrop(ctx)
         });
+        if (SA.phone()) {
+            // no picture chosen: nothing to crop, so back to the profile
+            const cropper = ctx.cropper;
+            cropper.input.addEventListener('cancel', () => {
+                if (ctx.cropper === cropper && !cropper.hasImage()) backToMain(ctx);
+            });
+        }
         if (pickNow) ctx.cropper.pick();
         else ctx.cropper.drop.focus({preventScroll: true});
         window.requestAnimationFrame(() => {
@@ -350,19 +446,27 @@
         if (!on) syncSave(ctx);
     };
 
+    // On the phone the sheet can be put away mid-review: that only stops waiting here, the answer arrives as a notification.
+    const leaveCropper = ctx => {
+        if (SA.phone()) ctx.uploading = false;
+        backToMain(ctx);
+    };
+
     const backToMain = ctx => {
         if (ctx.uploading) return;
-        if (ctx.cropper) ctx.cropper.destroy();
+        const cropper = ctx.cropper;
         ctx.cropper = null;
         ctx.crop = null;
+        // the phone's sheet slides away with the picture still in it
+        if (cropper) SA.phone() ? window.setTimeout(() => cropper.destroy(), 600) : cropper.destroy();
         showMain(ctx);
         const target = ctx.avatarActions && ctx.avatarActions.querySelector('button:not([disabled])');
         (target || ctx.dialog.panel).focus({preventScroll: true});
     };
 
-    // A dialog reopened while the answer was pending shows "under review"; let it catch up.
+    // A profile on screen while the answer was pending shows "under review"; let it catch up.
     const repaintOtherEditor = ctx => {
-        if (current && current !== ctx && current.view === 'main') paintAvatar(current);
+        if (current && (current !== ctx || SA.phone()) && current.view === 'main') paintAvatar(current);
     };
 
     const upload = ctx => {
@@ -373,8 +477,8 @@
         ctx.dialog.panel.focus({preventScroll: true});
         ctx.dialog.announce(i18n('正在审核头像，通常几秒钟'));
         ctx.cropper.export().then(result => {
-            // closed before anything was sent: treat it as a cancel
-            if (ctx.closed) throw {silent: true};
+            // left before anything was sent: treat it as a cancel
+            if (!inCropView(ctx)) throw {silent: true};
             reviewPending = true;
             return SA.request('profileAvatar', {image: result.dataUrl});
         }, () => {
@@ -460,10 +564,12 @@
 
     /* ---------- leaving with unsaved work ---------- */
 
+    const unsavedCrop = ctx => ctx.view === 'crop' && ctx.cropper && ctx.cropper.hasImage() && !(ctx.crop && ctx.crop.rejected && ctx.cropper.signature() === ctx.crop.rejected);
+
     const canClose = ctx => {
         // a picture under review is already with the store; its answer arrives as a notification
         if (ctx.uploading) return true;
-        const croppedUnsaved = ctx.view === 'crop' && ctx.cropper && ctx.cropper.hasImage() && !(ctx.crop && ctx.crop.rejected && ctx.cropper.signature() === ctx.crop.rejected);
+        const croppedUnsaved = unsavedCrop(ctx);
         const nickDirty = ctx.nick && ctx.nick.isDirty();
         if (!croppedUnsaved && !nickDirty) return true;
         return SA.dialog.confirm({

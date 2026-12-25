@@ -119,7 +119,12 @@ class Save
         }
 
         foreach ($map as $key => $value) {
-            $key = strtolower(trim((string)$key));
+            //键名必须与数据库列名的写法完全一致，其余忽略
+            $rawKey = (string)$key;
+            $key = strtolower(trim($rawKey));
+            if ($key !== $rawKey) {
+                continue;
+            }
             //空字符串默认跳过（"留空=不修改"，如密码）；但列入 allowEmpty 的字段允许被清空写入
             if (($value === '' && !in_array($key, $this->allowEmpty, true)) || $key == "id" || (!in_array($key, $bypass) && !empty($bypass))) {
                 continue;

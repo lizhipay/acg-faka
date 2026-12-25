@@ -1,18 +1,4 @@
 #{include file="../Header.html"}
-<style>
-    @media (max-width: 991.98px) {
-        html[data-admin-layout="mobile"] .md-plugin-log-layer .log-textarea {
-            box-sizing: border-box;
-            min-height: 100%;
-            border-radius: 16px;
-            padding: 14px !important;
-            background: var(--admin-mobile-surface-2);
-            color: var(--admin-mobile-text) !important;
-            font: 12px/1.65 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-            resize: none;
-        }
-    }
-</style>
 <!--begin::Content-->
 <div class="content d-flex flex-column flex-column-fluid" id="kt_content">
     <!--begin::Toolbar-->
@@ -68,6 +54,6 @@
 </div>
 <!--end::Content-->
 
-#{ready("/assets/admin/controller/config/plugin.js")}
-#{ready("/assets/admin/controller/config/plugin-profile.js")}
+#{ready("/assets/admin/controller/config/plugin.js?rev=ios27-9")}
+#{ready("/assets/admin/controller/config/plugin-profile.js?rev=ios27-7")}
 #{include file="../Footer.html"}

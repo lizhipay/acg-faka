@@ -1,0 +1,16 @@
+#{* 只给手机版用。样式直接写在这里：浏览器里还是旧样式包时，电脑版也不会露出来 *}
+<style>html:not([data-admin-layout="mobile"]) .admin-mobile-heading, html:not([data-admin-layout="mobile"]) .admin-mobile-view { display: none !important; }</style>
+<div class="admin-mobile-heading" data-admin-mobile-heading>
+    <h1 data-admin-mobile-title>#{$title}</h1>
+    <nav class="admin-mobile-context-tabs" data-admin-mobile-context-tabs aria-label="#{t('当前功能导航')}" hidden></nav>
+</div>
+<section class="admin-mobile-view" data-admin-mobile-view-panel="all" aria-label="#{t('全部')}"
+         data-name="#{if $user.nickname}#{$user.nickname|escape}#{else}#{$user.email|escape}#{/if}" data-avatar="#{$user.avatar|escape}"
+         data-role="#{if $user.type == 0}#{t('站长')}#{elseif $user.type == 1}#{t('超级管理员')}#{elseif $user.type == 2}#{t('白班')}#{else}#{t('夜班')}#{/if}">
+    <h1>#{t('全部')}</h1>
+    <div data-admin-mobile-view-content></div>
+</section>
+<section class="admin-mobile-view" data-admin-mobile-view-panel="search" aria-label="#{t('搜索')}">
+    <h1>#{t('搜索')}</h1>
+    <div data-admin-mobile-view-content></div>
+</section>

@@ -1,0 +1,227 @@
+/* Page frame of the mobile admin.
+   The hide rules below have a twin at the end of material.css: on a wide screen ready.js keeps every mobile sheet out of
+   style calculation, so change both together. */
+.admin-mobile-shell,
+.admin-mobile-heading,
+.admin-mobile-view,
+.admin-mobile-appbar,
+.admin-mobile-context-tabs,
+.admin-mobile-bottom-nav,
+.admin-mobile-restore,
+.admin-mobile-card-list { display: none; }
+
+.admin-mobile-only-section,
+.admin-mobile-settings-section-title,
+.admin-mobile-settings-help,
+.admin-mobile-settings-details { display: none; }
+.admin-mobile-operation-only { display: none !important; }
+
+@media (max-width: 991.98px) {
+    html[data-admin-layout="desktop"] .admin-mobile-shell { display: contents; }
+    html[data-admin-layout="desktop"] .admin-mobile-restore {
+        position: fixed;
+        z-index: 12000;
+        right: calc(16px + env(safe-area-inset-right));
+        bottom: calc(16px + env(safe-area-inset-bottom));
+        display: inline-flex;
+        height: 44px;
+        align-items: center;
+        border: 0;
+        border-radius: 22px;
+        padding: 0 20px;
+        background: var(--admin-mobile-primary-fill);
+        color: #fff;
+        font-size: 15px;
+        font-weight: 600;
+        box-shadow: var(--admin-mobile-glass-shadow);
+    }
+
+    html[data-admin-layout="mobile"] .admin-mobile-operation-only { display: inline-flex !important; }
+    html[data-admin-layout="mobile"] .admin-mobile-shell { display: block; }
+
+    html[data-admin-layout="mobile"][data-theme],
+    html[data-admin-layout="mobile"][data-theme] body {
+        min-height: 100%;
+        background: var(--admin-mobile-bg) !important;
+        color: var(--admin-mobile-text);
+        color-scheme: light;
+        overflow-x: clip;
+        scrollbar-width: none;
+    }
+
+    html[data-admin-layout="mobile"][data-theme] { min-height: 100dvh; }
+
+    html[data-admin-layout="mobile"][data-theme]::-webkit-scrollbar,
+    html[data-admin-layout="mobile"][data-theme] body::-webkit-scrollbar {
+        display: none;
+        width: 0;
+        height: 0;
+    }
+
+    html[data-admin-layout="mobile"][data-theme][data-theme="dark"],
+    html[data-admin-layout="mobile"][data-theme][data-theme="dark"] body { color-scheme: dark; }
+
+    html[data-admin-layout="mobile"][data-theme] body {
+        height: auto !important;
+        min-height: 100%;
+        padding-top: calc(var(--admin-mobile-appbar-height) + var(--admin-mobile-safe-top)) !important;
+        padding-bottom: calc(var(--admin-mobile-nav-height) + var(--admin-mobile-safe-bottom)) !important;
+        font-family: -apple-system, BlinkMacSystemFont, Roboto, var(--md-font, system-ui, sans-serif);
+        letter-spacing: -.01em;
+        -webkit-font-smoothing: antialiased;
+        -webkit-text-size-adjust: 100%;
+        text-size-adjust: 100%;
+    }
+
+    html[data-admin-layout="mobile"][data-theme] :where(button, a[href], [role="button"], label, summary) {
+        -webkit-tap-highlight-color: transparent;
+        touch-action: manipulation;
+    }
+
+    /* iOS zooms into every field set smaller than 16px */
+    html[data-admin-layout="mobile"][data-theme] :where(input:not([type="hidden"], [type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="file"], [type="button"], [type="submit"], [type="reset"]), select, textarea) { font-size: max(16px, 1em); }
+
+    html[data-admin-layout="mobile"][data-theme] :where(button, [role="button"], [role="tab"], .admin-mobile-shell, .admin-mobile-heading) {
+        -webkit-touch-callout: none;
+        -webkit-user-select: none;
+        user-select: none;
+    }
+
+    html[data-admin-layout="mobile"][data-theme] :where(button, a[href], [role="button"], [role="tab"], [role="radio"], [role="switch"], summary, [tabindex="0"]):focus-visible {
+        outline: 3px solid color-mix(in srgb, var(--admin-mobile-primary) 55%, transparent);
+        outline-offset: 2px;
+    }
+    /* A script moved the focus and no keyboard is in use: the ring would only look like a selection */
+    html[data-admin-layout="mobile"][data-theme]:not([data-admin-mobile-keys]) :where(button, a[href], [role="button"], [role="tab"], [role="radio"], [role="switch"], summary, [tabindex="0"]):focus-visible { outline: 0; }
+
+    html[data-admin-layout="mobile"][data-theme] [data-admin-mobile-panned] { --admin-mobile-press: transparent; }
+
+    /* Safari fills the status bar and toolbar areas with the page colour, so that colour dims together with the backdrop.
+       The page itself keeps its own colour through the fixed layer below it. */
+    html[data-admin-layout="mobile"][data-theme]:has(> body > .layui-layer-shade, > body > .swal2-backdrop-show, > body > .admin-mobile-shell > .admin-mobile-backdrop.is-open:not(.is-clear, .is-page)) {
+        background: var(--admin-mobile-bg-dimmed) !important;
+    }
+    html[data-admin-layout="mobile"][data-theme]:has(> body > .layui-layer-shade, > body > .swal2-backdrop-show, > body > .admin-mobile-shell > .admin-mobile-backdrop.is-open:not(.is-clear, .is-page)) #kt_body { background: transparent !important; transition: none; }
+    html[data-admin-layout="mobile"][data-theme]:has(> body > .layui-layer-shade, > body > .swal2-backdrop-show, > body > .admin-mobile-shell > .admin-mobile-backdrop.is-open:not(.is-clear, .is-page)) body::before {
+        position: fixed;
+        z-index: -1;
+        inset: 0;
+        background: var(--admin-mobile-bg);
+        content: "";
+    }
+
+    html[data-admin-layout="mobile"][data-theme]:has(> body.admin-mobile-overlay-open) {
+        overflow: hidden !important;
+        overscroll-behavior: none;
+    }
+
+    /* The desktop shell stays in the document: menus, version and account data are read from it */
+    html[data-admin-layout="mobile"][data-theme] :is(#kt_aside, #kt_header, #kt_toolbar, #kt_scrolltop) { display: none !important; }
+
+    html[data-admin-layout="mobile"][data-theme] :is(.wrapper, .content, #kt_content, .post, #kt_post, #pjax-container, .container, .container-fluid) {
+        width: 100% !important;
+        max-width: none !important;
+        margin: 0 !important;
+        padding-top: 0 !important;
+        padding-right: 0 !important;
+        padding-left: 0 !important;
+    }
+
+    html[data-admin-layout="mobile"][data-theme] body:is(.header-fixed, .toolbar-fixed) .wrapper,
+    html[data-admin-layout="mobile"][data-theme] #kt_wrapper { padding-top: 0 !important; }
+
+    html[data-admin-layout="mobile"][data-theme] #pjax-container { overflow-x: visible; }
+    /* iOS lays the keyboard over the page: the last field of a short page still has to come up from behind it */
+    html[data-admin-layout="mobile"][data-theme][data-admin-mobile-keyboard-open] #pjax-container { margin-bottom: var(--admin-mobile-keyboard); }
+
+    /* The server sends the wide layout: it stays out of sight until the mobile scripts have rebuilt it (body gets the attribute, the list its table) */
+    html[data-admin-layout="mobile"][data-theme] body:not([data-admin-layout]) :is(#pjax-container, .admin-mobile-tabbar__pick),
+    html[data-admin-layout="mobile"][data-theme] #kt_content_container:has(.card-body > table[id]:empty) { animation: admin-mobile-wait 4s step-end !important; }
+    html[data-admin-layout="mobile"][data-theme] .admin-mobile-table-card { transition: none; }
+
+    html[data-admin-layout="mobile"][data-theme] #kt_content_container {
+        padding:
+            0
+            calc(var(--admin-mobile-gutter) + var(--admin-mobile-safe-right))
+            24px
+            calc(var(--admin-mobile-gutter) + var(--admin-mobile-safe-left)) !important;
+    }
+
+    html[data-admin-layout="mobile"][data-theme] .row { --bs-gutter-x: 12px; --bs-gutter-y: 12px; }
+    html[data-admin-layout="mobile"][data-theme] :is(.g-4, .gy-4) { --bs-gutter-y: 12px; }
+
+    /* Generic cards: core pages and plugin pages both build on these */
+    html[data-admin-layout="mobile"][data-theme] .card {
+        border: 0;
+        border-radius: var(--admin-mobile-radius);
+        background: var(--admin-mobile-surface);
+        color: var(--admin-mobile-text);
+        box-shadow: none;
+        -webkit-backdrop-filter: none !important;
+        backdrop-filter: none !important;
+        overflow: hidden;
+    }
+
+    /* Selects, date pickers and editors open outside their field box, so a card holding a form must not clip */
+    html[data-admin-layout="mobile"][data-theme] .card:is(:has(form), :has(.layui-form-select), :has(.ev2-editor), :has(.dropzone)),
+    html[data-admin-layout="mobile"][data-theme] .admin-mobile-page-card[data-admin-mobile-card-role="form"] { overflow: visible; }
+
+    html[data-admin-layout="mobile"][data-theme] .card-header {
+        min-height: 52px;
+        border: 0 !important;
+        padding-right: 18px;
+        padding-left: 18px;
+        box-shadow: none !important;
+    }
+
+    html[data-admin-layout="mobile"][data-theme] .card-title,
+    html[data-admin-layout="mobile"][data-theme] .card-header :is(h2, h3) {
+        margin: 0;
+        color: var(--admin-mobile-text);
+        font-size: 17px;
+        font-weight: 600;
+        line-height: 1.3;
+    }
+
+    html[data-admin-layout="mobile"][data-theme] .card-body { padding: 16px 18px; }
+    html[data-admin-layout="mobile"][data-theme] .card-body.p-9 { padding: 16px 18px !important; }
+    html[data-admin-layout="mobile"][data-theme] .card-toolbar { gap: 8px; }
+}
+
+@keyframes admin-mobile-wait { from { opacity: 0; } }
+
+@media (max-width: 991.98px) and (min-width: 700px) {
+    html[data-admin-layout="mobile"][data-theme] :is(#kt_content_container, #kt_content .md-settings.md-settings, .admin-mobile-heading, .admin-mobile-view) {
+        width: 100% !important;
+        max-width: 780px !important;
+        margin-right: auto !important;
+        margin-left: auto !important;
+    }
+}
+
+@media (max-width: 991.98px) and (max-width: 350px) {
+    :root { --admin-mobile-gutter: 12px; }
+}
+
+@media (max-width: 991.98px) and (prefers-reduced-motion: reduce) {
+    html[data-admin-layout="mobile"][data-theme] *,
+    html[data-admin-layout="mobile"][data-theme] *::before,
+    html[data-admin-layout="mobile"][data-theme] *::after {
+        animation-delay: 0ms !important;
+        animation-duration: 1ms !important;
+        animation-iteration-count: 1 !important;
+        scroll-behavior: auto !important;
+        transition-delay: 0ms !important;
+        transition-duration: 1ms !important;
+    }
+
+    /* The request shield still waits before showing anything, so quick requests never flash (component.css) */
+    html[data-admin-layout="mobile"][data-theme] .chahuo-ring-overlay[mask-hidden="false"],
+    html[data-admin-layout="mobile"][data-theme] .chahuo-ring-overlay[mask-hidden="false"]::before,
+    html[data-admin-layout="mobile"][data-theme] .chahuo-ring-overlay[mask-hidden="false"] .chahuo-ring {
+        animation-delay: var(--chahuo-ring-delay, 250ms) !important;
+    }
+}
+
+/* Page changes: the old and new content cross-fade (material.css). Taps go through while it runs */
+html[data-admin-layout="mobile"]::view-transition { pointer-events: none; }

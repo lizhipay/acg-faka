@@ -1,5 +1,6 @@
 !function () {
     const namespace = '.mdConfigOtherController';
+    const mobileAdminEnabled = () => window.AdminMobile?.isEnabled?.() === true;
     const escapeHtml = value => String(value ?? '')
         .replace(/&/g, '&amp;')
         .replace(/</g, '&lt;')
@@ -118,7 +119,8 @@
                 displayPending.delete(key);
                 if (!controllerActive) return;
                 setSubstationDisplayList(res?.data);
-                layer.msg(res?.msg || i18n('显示状态已更新'));
+                if (mobileAdminEnabled()) message.success(res?.msg || i18n('显示状态已更新'));
+                else layer.msg(res?.msg || i18n('显示状态已更新'));
                 table.refresh();
             },
             error: res => {
@@ -361,21 +363,22 @@
                 if (!controllerActive) return;
                 saveInFlight = false;
                 setSaveBusy(false);
-                layer.msg(res.msg || i18n('保存成功'));
+                if (mobileAdminEnabled()) message.success(res.msg || i18n('保存成功'));
+                else layer.msg(res.msg || i18n('保存成功'));
                 emitFormState('admin:mobile:form-saved', revision);
             },
             error: res => {
                 if (!controllerActive) return;
                 saveInFlight = false;
                 setSaveBusy(false);
-                if (window.AdminMobile?.isEnabled?.()) window.AdminMobile?.pageWorkflows?.focusFormError?.(document.getElementById('data-form'), res?.msg);
+                if (mobileAdminEnabled()) window.AdminMobile?.settings?.focusError?.(document.getElementById('data-form'), res?.msg);
                 message.error(res?.msg || i18n('其他设置保存失败'));
             },
-            fail: () => {
+            fail: xhr => {
                 if (!controllerActive) return;
                 saveInFlight = false;
                 setSaveBusy(false);
-                message.error('网络异常，其他设置未保存');
+                message.error(mobileAdminEnabled() && xhr?.status ? '保存失败，请稍后重试' : '网络异常，其他设置未保存');
             }
         });
     }

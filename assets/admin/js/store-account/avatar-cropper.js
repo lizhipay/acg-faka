@@ -43,7 +43,9 @@
         });
         return node;
     };
-    const icon = name => h('span', {class: 'material-icons-outlined', 'aria-hidden': 'true', text: name});
+    // The admin's phone interface draws its own icons.
+    const phone = () => window.AdminMobile && typeof window.AdminMobile.isEnabled === 'function' && window.AdminMobile.isEnabled() ? window.AdminMobile : null;
+    const icon = (name, phoneName) => phone() ? phone().iconNode(phoneName || name) : h('span', {class: 'material-icons-outlined', 'aria-hidden': 'true', text: name});
     const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
     const reducedMotion = () => typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     let seq = 0;
@@ -161,7 +163,7 @@
 
             this.error = h('div', {class: 'ac__error', role: 'alert', hidden: true});
             const tool = (name, label, handler) => {
-                const node = h('button', {type: 'button', class: 'ac__tool', 'aria-label': label, title: label, disabled: true}, icon(name));
+                const node = h('button', {type: 'button', class: 'ac__tool', 'aria-label': label, title: label, disabled: true}, icon(name, name === 'restart_alt' ? 'undo' : ''));
                 node.addEventListener('click', handler);
                 return node;
             };
@@ -180,7 +182,7 @@
                 h('span', {class: 'ac__previews-label', text: i18n('预览')}),
                 h('div', {class: 'ac__previews-row'}, this.previewCanvases.map(canvas => h('span', {class: 'ac__preview-wrap'}, canvas))));
             this.hint = h('p', {class: 'ac__hint', id: hintId},
-                h('span', {class: 'ac__hint-pointer', text: i18n('拖动调整位置，滚轮或双指缩放。')}),
+                h('span', {class: 'ac__hint-pointer', text: phone() ? i18n('拖动调整位置，双指缩放。') : i18n('拖动调整位置，滚轮或双指缩放。')}),
                 h('span', {class: 'ac__hint-keys', text: i18n('键盘：方向键移动，+ / − 缩放，R 旋转，0 还原。')}),
                 o.notice ? h('span', {class: 'ac__hint-note', text: o.notice}) : null);
             this.statusText = h('span', {class: 'ac__status-text'});
@@ -481,7 +483,10 @@
             this.zoom = next;
             this.clampOffsets();
             if (!fromSlider) this.syncSlider();
-            else this.slider.setAttribute('aria-valuetext', Math.round(this.zoom * 100) + '%');
+            else {
+                this.slider.setAttribute('aria-valuetext', Math.round(this.zoom * 100) + '%');
+                if (phone()) this.slider.style.setProperty('--ac-fill', Number(this.slider.value) / 10 + '%');
+            }
             this.schedule();
         }
 

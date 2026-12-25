@@ -4,6 +4,8 @@
     const esc = (v) => String(v == null ? '' : v).replace(/[&<>"']/g, c => ({
         '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
     })[c]);
+    //放进 [data-sku="…"] 选择器的文字
+    const inSelector = (v) => String(v).replace(/["\\]/g, '\\$&');
     let _price = 0, _available = false;
     //抢购结束后付款区被收起，切换SKU重新查库存时不能把它又打开
     let _seckillEnded = false;
@@ -24,7 +26,7 @@
         //获取SKU
         if (!util.isEmptyOrNotJson(_item?.config?.sku)) {
             for (const name in _item?.config?.sku) {
-                const $sku = $(`.switch-sku[data-sku="${name}"].is-primary`);
+                const $sku = $(`.switch-sku[data-sku="${inSelector(name)}"].is-primary`);
                 post["sku"] = post["sku"] || {};
                 post["sku"][name] = $sku.data("value");
             }
@@ -124,7 +126,7 @@
     function _SwitchSku() {
         if (!util.isEmptyOrNotJson(_item?.config?.sku)) {
             for (const name in _item?.config?.sku) {
-                const $sku = $(`.switch-sku[data-sku="${name}"]`);
+                const $sku = $(`.switch-sku[data-sku="${inSelector(name)}"]`);
                 $sku.click(function () {
                     $sku.removeClass("is-primary");
                     $(this).addClass("is-primary");
@@ -410,6 +412,10 @@
         util.post({
             url: `/user/api/index/pay?itemId=${_item.id}`,
             done: res => {
+                if (!res.data?.length) {
+                    $payList.html(`<p style="margin:0;opacity:.72;">${i18n('暂无可用的支付方式')}</p>`);
+                    return;
+                }
                 res.data.forEach(item => {
                     const limit = _PayLimit(item), name = esc(i18n(item.name)), long = _PayLong(i18n(item.name)) ? ' acg-pay-long' : '';
                     limit && (_payLimits[String(item.id)] = limit);

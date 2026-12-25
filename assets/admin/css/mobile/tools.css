@@ -1,0 +1,25 @@
+/* Site languages, plugin logs and the other one-off panels */
+@media (max-width: 991.98px) {
+    /* Site languages */
+    html[data-admin-layout="mobile"][data-theme] .lang-sites { display: none; }
+    html[data-admin-layout="mobile"][data-theme] .admin-mobile-langs { margin: 10px 0 26px; }
+    html[data-admin-layout="mobile"][data-theme] .admin-mobile-lang { padding-block: 11px; }
+    html[data-admin-layout="mobile"][data-theme] .admin-mobile-lang .admin-mobile-row__text strong { display: flex; align-items: baseline; gap: 8px; }
+    html[data-admin-layout="mobile"][data-theme] .admin-mobile-lang__name { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+    html[data-admin-layout="mobile"][data-theme] .admin-mobile-lang__code { flex: none; color: var(--admin-mobile-muted); font-size: 13px; line-height: 18px; }
+    html[data-admin-layout="mobile"][data-theme] .admin-mobile-lang :is(small, .admin-mobile-row__value) { font-variant-numeric: tabular-nums; }
+    html[data-admin-layout="mobile"][data-theme] .admin-mobile-lang .admin-mobile-row__text small { white-space: normal; }
+    html[data-admin-layout="mobile"][data-theme] .admin-mobile-lang__count { display: inline-block; }
+    html[data-admin-layout="mobile"][data-theme] .admin-mobile-lang .admin-mobile-row__value { display: flex; align-items: center; gap: 7px; }
+    html[data-admin-layout="mobile"][data-theme] .admin-mobile-lang__ring {
+        width: 18px;
+        height: 18px;
+        flex: none;
+        border-radius: 50%;
+        background: conic-gradient(var(--admin-mobile-primary) var(--value), var(--admin-mobile-fill) 0);
+        -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 3.5px), #000 calc(100% - 3px));
+        mask: radial-gradient(farthest-side, transparent calc(100% - 3.5px), #000 calc(100% - 3px));
+    }
+    html[data-admin-layout="mobile"][data-theme] .admin-mobile-lang.is-off .admin-mobile-lang__name { color: var(--admin-mobile-muted); }
+    html[data-admin-layout="mobile"][data-theme] .admin-mobile-lang.is-off .admin-mobile-lang__ring { background: conic-gradient(var(--admin-mobile-faint) var(--value), var(--admin-mobile-fill) 0); }
+}

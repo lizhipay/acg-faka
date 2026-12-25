@@ -1,6 +1,7 @@
 (function (window, document) {
     'use strict';
 
+    // The stack of open sheets and form dialogs: history entries, focus, unsaved-change questions and closing order
     var api = window.AdminMobile;
     if (!api) return;
     var host = null;
@@ -11,77 +12,12 @@
     var token = 0;
     var mounted = false;
     var ignoredPopstates = [];
+    var waitingPushes = [];
+    var leaving = null;
     var inertRecords = new Map();
     var lastEditableFocus = null;
     var navigationPending = false;
     var PAGE_HISTORY_GUARD_KEY = 'adminMobilePageGuard';
-
-    function escapeHtml(value) {
-        return String(value == null ? '' : value).replace(/[&<>"']/g, function (character) {
-            return {'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#039;'}[character];
-        });
-    }
-
-    function plainText(value) {
-        var template = document.createElement('template');
-        template.innerHTML = String(value == null ? '' : value);
-        return (template.content.textContent || '').replace(/\s+/g, ' ').trim();
-    }
-
-    function actionMaterialIcon(value, label, fallbackIcon) {
-        var icon = plainText(value);
-        if (icon && !/\s/.test(icon) && !/^fa-/i.test(icon)) return icon;
-        var signature = (icon + ' ' + label).toLowerCase();
-        if (/(?:circle-check|补单|确认|完成)/.test(signature)) return 'check_circle';
-        if (/(?:truck|发货)/.test(signature)) return 'local_shipping';
-        if (/(?:copy|clone|复制)/.test(signature)) return 'content_copy';
-        if (/(?:eye|查看|详情)/.test(signature)) return 'visibility';
-        if (/(?:trash|delete|删除|清理)/.test(signature)) return 'delete_forever';
-        return fallbackIcon;
-    }
-
-    function allowedInlineIcon(value) {
-        if (typeof value !== 'string' || value.indexOf('md-message-send-icon') < 0) return null;
-        var template = document.createElement('template');
-        template.innerHTML = value;
-        var source = template.content.querySelector('svg.md-message-send-icon');
-        if (!source) return null;
-        var svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-        svg.setAttribute('class', 'md-message-send-icon');
-        svg.setAttribute('viewBox', '0 0 24 24');
-        svg.setAttribute('aria-hidden', 'true');
-        svg.setAttribute('focusable', 'false');
-        Array.from(source.querySelectorAll('path')).slice(0, 4).forEach(function (sourcePath) {
-            var d = sourcePath.getAttribute('d') || '';
-            if (!d || !/^[MmLlHhVvCcSsQqTtAaZz0-9eE+.,\-\s]+$/.test(d)) return;
-            var path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
-            path.setAttribute('d', d);
-            svg.appendChild(path);
-        });
-        return svg.childNodes.length ? svg : null;
-    }
-
-    /* 弹窗页脚按钮图标：桌面 confirmText 常内嵌 fa 图标，进手机弹窗会被 plainText 剥掉。
-     * 这里按 fa 类名与按钮文案映射成手机壳体系的 material 图标，取消键固定用 close。 */
-    function footIcon(name) {
-        var icon = document.createElement('span');
-        icon.className = 'material-icons-outlined admin-mobile-btn-icon';
-        icon.setAttribute('aria-hidden', 'true');
-        icon.textContent = name;
-        return icon;
-    }
-
-    function confirmButtonIcon(confirmText) {
-        var signature = String(confirmText == null ? i18n('保存') : confirmText).toLowerCase();
-        var name =
-            /(?:trash|delete|删除|清空|清理)/.test(signature) ? 'delete_forever' :
-                /(?:paper-plane|send|发送|提交)/.test(signature) ? 'send' :
-                    /(?:arrows-rotate|rotate|refresh|sync|update|更新|升级)/.test(signature) ? 'sync' :
-                        /(?:plus|add|新增|添加|创建)/.test(signature) ? 'add_circle' :
-                            /(?:floppy|save|保存|修改)/.test(signature) ? 'save' :
-                                'check_circle';
-        return footIcon(name);
-    }
 
     function ensure() {
         rootElement = api.shell && api.shell.ensure();
@@ -89,20 +25,6 @@
         host = rootElement.querySelector('[data-admin-mobile-overlay-host]');
         backdrop = rootElement.querySelector('[data-admin-mobile-backdrop]');
         return !!host;
-    }
-
-    function resolveLayerElement(value, layerIndex) {
-        var element = value;
-        var depth = 0;
-        while (element && element.nodeType !== 1 && depth++ < 4) {
-            if (element.jquery && typeof element.get === 'function') element = element.get(0);
-            else if (element[0]) element = element[0];
-            else break;
-        }
-        if (!element || element.nodeType !== 1) {
-            element = document.getElementById('layui-layer' + layerIndex);
-        }
-        return element && element.nodeType === 1 ? element : null;
     }
 
     function allEntries(includeClosing) {
@@ -169,9 +91,8 @@
         var desired = new Set();
         syncSheetLayering();
         if (entries.length) {
-            ['#pjax-container', '#kt_aside', '#kt_header', '[data-admin-mobile-appbar]', '[data-admin-mobile-bottom-nav]', '[data-admin-mobile-context-tabs]'].forEach(function (selector) {
-                var element = document.querySelector(selector);
-                if (element) desired.add(element);
+            ['#pjax-container', '#kt_aside', '#kt_header', '[data-admin-mobile-heading]', '[data-admin-mobile-view-panel]', '[data-admin-mobile-appbar]', '[data-admin-mobile-bottom-nav]'].forEach(function (selector) {
+                document.querySelectorAll(selector).forEach(function (element) { desired.add(element); });
             });
             entries.forEach(function (entry) {
                 if (entry.element && (entry !== active || entry.closing || entry.confirming)) desired.add(entry.element);
@@ -182,10 +103,18 @@
         });
         desired.forEach(function (element) { setManagedInert(element, true); });
 
-        var hasSheet = stack.some(function (entry) { return !entry.closing; });
+        var sheets = stack.filter(function (entry) { return !entry.closing; });
+        var panels = sheets.filter(function (entry) { return !entry.menu; });
+        sheets.forEach(function (entry) {
+            entry.element.classList.toggle('is-behind', !entry.menu && panels.indexOf(entry) < panels.length - 1);
+        });
         if (backdrop) {
-            backdrop.hidden = !hasSheet;
-            backdrop.classList.toggle('is-open', hasSheet);
+            backdrop.classList.toggle('is-open', sheets.length > 0);
+            // A menu leaves the page as bright as it was
+            if (sheets.length) {
+                backdrop.classList.toggle('is-clear', panels.length === 0);
+                backdrop.classList.toggle('is-page', panels.length > 0 && panels.every(function (entry) { return entry.element.classList.contains('admin-mobile-overlay--page'); }));
+            }
         }
         if (document.body) document.body.classList.toggle('admin-mobile-overlay-open', entries.length > 0);
     }
@@ -198,9 +127,10 @@
         });
     }
 
+    /** Focus goes to the window itself unless a control asks for it: focusing a field would raise the keyboard */
     function focusEntry(entry, preferred) {
         if (!entry || !entry.element || entry.closing) return;
-        var target = preferred || entry.element.querySelector('[autofocus]') || focusables(entry.element)[0] || entry.element;
+        var target = preferred || entry.element.querySelector('[autofocus]') || (entry.menu ? focusables(entry.element)[0] : null) || entry.element;
         if (!target.hasAttribute('tabindex') && target === entry.element) target.setAttribute('tabindex', '-1');
         window.setTimeout(function () {
             if (document.contains(target) && typeof target.focus === 'function') target.focus({preventScroll: true});
@@ -234,8 +164,24 @@
         return !!(entry && window.history.state && window.history.state[historyKey(entry)] === entry.token);
     }
 
+    /** A panel on its way out whose history entry is still the current one: the next panel takes that entry over */
+    function leavingEntry() {
+        return stack.concat(popupStack, leaving || []).find(function (entry) {
+            var going = entry.closing || entry.element && entry.element.classList.contains('layer-anim-close');
+            return going && !entry.silentHistory && !(entry.closeOptions && entry.closeOptions.silentHistory) && historyMatches(entry);
+        });
+    }
+
     function pushHistory(entry, replace) {
+        // A step back still on its way would take the new entry with it
+        if (!replace && ignoredPopstates.length) {
+            waitingPushes.push(entry);
+            return;
+        }
         var state = Object.assign({}, window.history.state || {});
+        var previous = replace ? null : leavingEntry();
+        if (previous) delete state[historyKey(previous)];
+        replace = replace || !!previous;
         // A page-level unsaved-form sentinel must identify only its own
         // history entry. Inheriting it into a Sheet/Popup entry makes the page
         // guard mistake the overlay for its sentinel and rewind just one of
@@ -243,7 +189,7 @@
         delete state[PAGE_HISTORY_GUARD_KEY];
         state[historyKey(entry)] = entry.token;
         if (replace) window.history.replaceState(state, '', window.location.href);
-        else window.history.pushState(state, '', window.location.href);
+        else api.trail.put(state);
         entry.historyPushed = true;
     }
 
@@ -261,6 +207,7 @@
         marker.timer = window.setTimeout(function () {
             var index = ignoredPopstates.indexOf(marker);
             if (index >= 0) ignoredPopstates.splice(index, 1);
+            pushWaiting();
         }, 1200);
         ignoredPopstates.push(marker);
         return marker;
@@ -270,7 +217,23 @@
         var marker = ignoredPopstates.shift();
         if (!marker) return false;
         window.clearTimeout(marker.timer);
+        pushWaiting();
         return true;
+    }
+
+    function pushWaiting() {
+        if (ignoredPopstates.length) return;
+        waitingPushes.splice(0).forEach(function (entry) {
+            if (!entry.closing && !entry.closed) pushHistory(entry, false);
+        });
+    }
+
+    /** A closing panel takes a step back in the history. A page load started before that step is over would be stopped by it */
+    function settled(action) {
+        window.setTimeout(function () {
+            if (ignoredPopstates.length) settled(action);
+            else action();
+        }, 40);
     }
 
     function rewindHistory(steps, action) {
@@ -299,37 +262,6 @@
         });
     }
 
-    function reducedMotion() {
-        return !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
-    }
-
-    function cssTime(value) {
-        value = String(value || '').trim();
-        if (!value) return 0;
-        if (value.slice(-2) === 'ms') return parseFloat(value) || 0;
-        if (value.slice(-1) === 's') return (parseFloat(value) || 0) * 1000;
-        return parseFloat(value) || 0;
-    }
-
-    function transitionTime(element) {
-        if (!element || reducedMotion()) return 0;
-        var style = window.getComputedStyle(element);
-        var durations = String(style.transitionDuration || '0s').split(',');
-        var delays = String(style.transitionDelay || '0s').split(',');
-        var count = Math.max(durations.length, delays.length);
-        var maximum = 0;
-        for (var index = 0; index < count; index++) {
-            maximum = Math.max(maximum, cssTime(durations[index % durations.length]) + cssTime(delays[index % delays.length]));
-        }
-        return maximum;
-    }
-
-    function transitionFallbackDelay(element) {
-        if (reducedMotion()) return 0;
-        var duration = transitionTime(element);
-        return duration > 0 ? Math.min(1200, duration + 80) : 32;
-    }
-
     function finishSheetClose(entry) {
         if (!entry || entry.closed) return;
         entry.closed = true;
@@ -340,7 +272,9 @@
         cleanupEntry(entry);
         if (entry.element) entry.element.remove();
         if (typeof entry.onClose === 'function') {
+            leaving = entry;
             try { entry.onClose(); } catch (error) { console.error(error); }
+            leaving = null;
         }
         syncModalState();
         restoreFocus(entry, entry.closeWasTop);
@@ -400,11 +334,15 @@
             window.clearTimeout(timer);
             element.removeEventListener('transitionend', handleTransitionEnd);
         };
+        if (options.instant) {
+            complete();
+            return true;
+        }
         element.addEventListener('transitionend', handleTransitionEnd);
-        element.classList.remove('is-dragging', 'is-settling', 'is-open');
+        element.classList.remove('is-dragging', 'is-settling', 'is-open', 'is-behind');
         element.classList.add('is-closing');
         syncModalState();
-        timer = window.setTimeout(complete, transitionFallbackDelay(element));
+        timer = window.setTimeout(complete, api.motion.fallbackDelay(element));
         return true;
     }
 
@@ -483,6 +421,8 @@
 
     function entryIsDirty(entry) {
         if (!entry || !entry.guardUnsaved || entry.discarded || entry.forceClose) return false;
+        // Until somebody touches the form, whatever changes in it is the page still filling it in
+        if (!entry.touched && !entry.handled) return false;
         if (entry.baseline !== null) {
             var current = formFingerprint(entry);
             if (current !== null) return current !== entry.baseline;
@@ -507,12 +447,14 @@
 
     function setupDirtyTracking(entry) {
         if (!entry.guardUnsaved || !entry.element) return;
+        // Searching a list inside the panel is looking, not editing
+        var looking = function (event) { return !!(event.target.closest && event.target.closest('.admin-mobile-list-head, [data-admin-mobile-lookup]')); };
         var userChange = function (event) {
-            if (event.isTrusted === false) return;
+            if (event.isTrusted === false || looking(event)) return;
             markTouched(entry);
         };
         var editorKey = function (event) {
-            if (event.isTrusted === false || event.metaKey || event.ctrlKey || event.altKey) return;
+            if (event.isTrusted === false || event.metaKey || event.ctrlKey || event.altKey || looking(event)) return;
             if (event.target && event.target.closest && event.target.closest('.photo-album, .external-input')) return;
             if (event.key.length === 1 || ['Backspace', 'Delete', 'Enter'].indexOf(event.key) >= 0) markTouched(entry);
         };
@@ -521,6 +463,18 @@
             var selector = '.layui-form-checkbox, .layui-form-radio, .layui-form-switch, xm-select .xm-option, .widget-add-control, .widget-remove-control, .attribute-add-control, .image-render input[type="file"], .file-render input[type="file"]';
             if (event.target.closest(selector)) markTouched(entry);
         };
+        var captureBaseline = function () {
+            if (entry.closing || entry.touched || entry.handled) return;
+            var fingerprint = formFingerprint(entry);
+            if (fingerprint !== null) entry.baseline = fingerprint;
+        };
+        var firstTouch = function (event) {
+            if (event.isTrusted === false || entry.handled || !event.target.closest('.layui-layer-content, .admin-mobile-overlay__body')) return;
+            captureBaseline();
+            entry.handled = true;
+        };
+        entry.element.addEventListener('pointerdown', firstTouch, true);
+        entry.element.addEventListener('keydown', firstTouch, true);
         entry.element.addEventListener('input', userChange, true);
         entry.element.addEventListener('change', userChange, true);
         entry.element.addEventListener('cut', userChange, true);
@@ -536,17 +490,30 @@
             entry.element.removeEventListener('drop', userChange, true);
             entry.element.removeEventListener('keydown', editorKey, true);
             entry.element.removeEventListener('click', controlClick, true);
+            entry.element.removeEventListener('pointerdown', firstTouch, true);
+            entry.element.removeEventListener('keydown', firstTouch, true);
         });
-
-        var captureBaseline = function () {
-            if (entry.closing || entry.touched) return;
-            var fingerprint = formFingerprint(entry);
-            if (fingerprint !== null) entry.baseline = fingerprint;
-        };
         captureBaseline();
         [250, 1000].forEach(function (delay) {
             var timer = window.setTimeout(captureBaseline, delay);
             entry.cleanups.push(function () { window.clearTimeout(timer); });
+        });
+    }
+
+    /** The second half of a double tap was meant for what was there before the window came */
+    function settleTaps(entry) {
+        var opened = Date.now();
+        var swallow = function (event) {
+            // A press of the keyboard has no detail
+            if (!event.detail || Date.now() - opened > 350) return;
+            event.preventDefault();
+            event.stopImmediatePropagation();
+        };
+        [entry.element, entry.kind === 'sheet' ? backdrop : document.getElementById('layui-layer-shade' + entry.index)].filter(Boolean).forEach(function (part) {
+            ['mousedown', 'click'].forEach(function (type) {
+                part.addEventListener(type, swallow, true);
+                entry.cleanups.push(function () { part.removeEventListener(type, swallow, true); });
+            });
         });
     }
 
@@ -559,8 +526,8 @@
         var result;
         if (window.Swal && typeof window.Swal.fire === 'function') {
             result = window.Swal.fire({
-                title: '放弃未保存的修改？',
-                text: '当前表单还有未保存的内容。',
+                title: i18n('放弃未保存的修改？'),
+                text: i18n('当前表单还有未保存的内容。'),
                 icon: 'warning',
                 showCancelButton: true,
                 confirmButtonText: i18n('放弃修改'),
@@ -696,136 +663,87 @@
         });
     }
 
-    function setupSheetDrag(entry) {
-        if (!entry || entry.fullScreen || !entry.element || !window.PointerEvent) return;
-        var element = entry.element;
-        var body = element.querySelector('.admin-mobile-overlay__body');
-        var gesture = null;
-        var settleTimer = 0;
-        var settleListener = null;
-        var dragVariable = '--admin-mobile-overlay-drag-y';
-
-        function releaseCapture(pointerId) {
-            try {
-                if (element.hasPointerCapture && element.hasPointerCapture(pointerId)) element.releasePointerCapture(pointerId);
-            } catch (error) {}
-        }
-
-        function clearSettle(removeOffset) {
-            window.clearTimeout(settleTimer);
-            settleTimer = 0;
-            if (settleListener) element.removeEventListener('transitionend', settleListener);
-            settleListener = null;
-            element.classList.remove('is-settling');
-            if (removeOffset) element.style.removeProperty(dragVariable);
-        }
-
-        function settle() {
-            clearSettle(false);
-            element.classList.remove('is-dragging');
-            element.classList.add('is-settling');
-            element.style.setProperty(dragVariable, '0px');
-            var complete = function (event) {
-                if (event && (event.target !== element || (event.propertyName && event.propertyName !== 'transform'))) return;
-                clearSettle(true);
-            };
-            settleListener = complete;
-            element.addEventListener('transitionend', settleListener);
-            settleTimer = window.setTimeout(complete, transitionFallbackDelay(element));
-        }
-
-        function stopDragging(preserveOffset) {
-            if (gesture) releaseCapture(gesture.pointerId);
-            gesture = null;
-            clearSettle(!preserveOffset);
-            element.classList.remove('is-dragging');
-            if (!preserveOffset) element.style.removeProperty(dragVariable);
-        }
-
-        function pointerDown(event) {
-            if (entry.closing || gesture || event.isPrimary === false || (event.pointerType === 'mouse' && event.button !== 0)) return;
-            if (topEntry() !== entry || element.classList.contains('is-settling')) return;
-            var target = event.target;
-            if (!target || !target.closest('.admin-mobile-overlay__handle, .admin-mobile-overlay__head')) return;
-            if (target.closest('button, a, input, select, textarea, [contenteditable="true"], [role="button"]')) return;
-            if (closeTransientInput()) return;
-            if (body && body.scrollTop > 1) return;
-            clearSettle(true);
-            var now = window.performance && typeof window.performance.now === 'function' ? window.performance.now() : Date.now();
-            gesture = {
-                pointerId: event.pointerId,
-                startY: event.clientY,
-                lastY: event.clientY,
-                startTime: now,
-                lastTime: now,
-                offset: 0,
-                velocity: 0
-            };
-            element.classList.add('is-dragging');
-            element.style.setProperty(dragVariable, '0px');
-            try { element.setPointerCapture(event.pointerId); } catch (error) {}
-            if (event.cancelable) event.preventDefault();
-        }
-
-        function pointerMove(event) {
-            if (!gesture || event.pointerId !== gesture.pointerId || entry.closing) return;
-            var now = window.performance && typeof window.performance.now === 'function' ? window.performance.now() : Date.now();
-            var offset = Math.max(0, event.clientY - gesture.startY);
-            var elapsed = Math.max(1, now - gesture.lastTime);
-            var sample = (event.clientY - gesture.lastY) / elapsed;
-            gesture.velocity = Math.max(-3, Math.min(3, gesture.velocity * .55 + sample * .45));
-            gesture.lastY = event.clientY;
-            gesture.lastTime = now;
-            gesture.offset = offset;
-            element.style.setProperty(dragVariable, Math.round(offset * 100) / 100 + 'px');
-            if (event.cancelable) event.preventDefault();
-        }
-
-        function pointerEnd(event, cancelled) {
-            if (!gesture || event.pointerId !== gesture.pointerId) return;
-            var current = gesture;
-            var now = window.performance && typeof window.performance.now === 'function' ? window.performance.now() : Date.now();
-            var clientY = typeof event.clientY === 'number' ? event.clientY : current.lastY;
-            var finalOffset = Math.max(0, clientY - current.startY);
-            var averageVelocity = finalOffset / Math.max(1, now - current.startTime);
-            var idleTime = Math.max(0, now - current.lastTime);
-            var recentVelocity = current.velocity * Math.max(0, Math.min(1, 1 - Math.max(0, idleTime - 80) / 160));
-            if (clientY < current.lastY - 3) recentVelocity = Math.min(0, recentVelocity);
-            var velocity = Math.max(recentVelocity, averageVelocity);
-            var height = element.getBoundingClientRect().height || window.innerHeight;
-            var distanceThreshold = Math.min(180, Math.max(88, height * .22));
-            var shouldClose = !cancelled && (finalOffset >= distanceThreshold || (finalOffset >= 18 && velocity >= .65));
-            releaseCapture(current.pointerId);
-            gesture = null;
-            if (event.cancelable) event.preventDefault();
-            if (shouldClose) {
-                element.style.setProperty(dragVariable, Math.round(finalOffset * 100) / 100 + 'px');
-                element.classList.remove('is-dragging');
-                if (entryIsDirty(entry)) settle();
-                requestSheetClose(entry);
-            } else if (finalOffset < 1) {
-                stopDragging(false);
-            } else {
-                settle();
-            }
-        }
-
-        entry.stopDragging = stopDragging;
-        element.addEventListener('pointerdown', pointerDown);
-        element.addEventListener('pointermove', pointerMove);
-        element.addEventListener('pointerup', pointerEnd);
-        var pointerCancel = function (event) { pointerEnd(event, true); };
-        element.addEventListener('pointercancel', pointerCancel);
-        entry.cleanups.push(function () {
-            stopDragging(false);
-            element.removeEventListener('pointerdown', pointerDown);
-            element.removeEventListener('pointermove', pointerMove);
-            element.removeEventListener('pointerup', pointerEnd);
-            element.removeEventListener('pointercancel', pointerCancel);
-            entry.stopDragging = null;
-        });
+    function sheetButton(className, icon, label) {
+        var button = api.ui.element('button', 'admin-mobile-round admin-mobile-glass' + (className ? ' ' + className : ''));
+        button.type = 'button';
+        button.setAttribute('aria-label', label);
+        button.appendChild(icon ? api.iconNode(icon) : document.createTextNode(label));
+        return button;
     }
 
+    /** Other buttons at the top right share one capsule: [{icon, label, run(sheet, event), menu, danger, disabled}] */
+    function actionPill(actions, handle) {
+        var pill = api.ui.element('span', 'admin-mobile-pill admin-mobile-glass');
+        actions.forEach(function (action) {
+            var button = api.ui.element('button', '', api.iconNode(action.icon || 'more', '', action.label));
+            button.type = 'button';
+            button.setAttribute('aria-label', action.label || i18n('更多操作'));
+            button.disabled = !!action.disabled;
+            if (action.menu) button.setAttribute('aria-haspopup', 'menu');
+            button.addEventListener('click', function (event) {
+                var menu = typeof action.menu === 'function' ? action.menu(handle) : action.menu;
+                if (Array.isArray(menu)) api.openActions({id: 'sheet-menu', actions: menu, anchor: button});
+                else if (typeof action.run === 'function') action.run(handle, event);
+            });
+            pill.appendChild(button);
+        });
+        return pill;
+    }
+
+    /** The tinted button at the top right: a tick for "done", or a short word */
+    function primaryButton(primary, handle) {
+        var button = sheetButton('is-primary' + (primary.danger ? ' is-danger' : '') + (primary.icon === false ? ' is-text' : ''), primary.icon === false ? '' : primary.icon || 'check', primary.label || i18n('完成'));
+        button.disabled = !!primary.disabled;
+        button.addEventListener('click', function (event) {
+            if (button.getAttribute('aria-busy') !== 'true') primary.run(handle, event);
+        });
+        return button;
+    }
+
+    function sheetMarkup(options, id, titleId) {
+        var overlay = document.createElement('section');
+        overlay.className = ['admin-mobile-overlay', options.page ? 'admin-mobile-overlay--page' : (options.fullScreen ? 'admin-mobile-overlay--task' : ''), options.hero ? 'has-hero' : '', options.className || ''].filter(Boolean).join(' ');
+        overlay.setAttribute('data-admin-mobile-overlay', id);
+        overlay.setAttribute('role', 'dialog');
+        overlay.setAttribute('aria-modal', 'true');
+        overlay.setAttribute('aria-labelledby', titleId);
+        overlay.setAttribute('tabindex', '-1');
+
+        var title = api.ui.element('strong', '', options.title ? api.ui.known(String(options.title)) : i18n('操作'));
+        title.id = titleId;
+        var heading = api.ui.element('div', '', [title, options.subtitle ? api.ui.element('small', '', api.ui.known(String(options.subtitle))) : null]);
+        if (options.headerContent) {
+            heading.textContent = '';
+            renderContent(heading, options.headerContent);
+            var customTitle = heading.querySelector('[data-admin-mobile-overlay-title], strong');
+            if (customTitle) customTitle.id = titleId;
+        }
+        var close = options.page ? sheetButton('', 'back', i18n('返回')) : sheetButton('', 'close', i18n('关闭'));
+        close.setAttribute('data-admin-mobile-overlay-close', '');
+        if (!options.page) overlay.appendChild(api.ui.element('div', 'admin-mobile-overlay__handle'));
+        overlay.appendChild(api.ui.element('header', 'admin-mobile-overlay__head', [close, heading]));
+        var body = api.ui.element('div', 'admin-mobile-overlay__body');
+        renderContent(body, options.content);
+        overlay.appendChild(body);
+        var footer = api.ui.element('footer', 'admin-mobile-overlay__foot');
+        footer.hidden = !options.footer;
+        if (options.footer) renderContent(footer, options.footer);
+        overlay.appendChild(footer);
+        return overlay;
+    }
+
+    /** The header grows with a taller custom heading, and the content starts below it */
+    function fitHeader(overlay) {
+        var heading = overlay.querySelector('.admin-mobile-overlay__head > div');
+        if (heading && heading.offsetHeight > 48 && !overlay.classList.contains('admin-mobile-overlay--page')) overlay.style.setProperty('--head', heading.offsetHeight + 28 + 'px');
+    }
+
+    /**
+     * {id, title, subtitle, content, footer, headerContent, fullScreen, className, shadeClose, guardUnsaved, onClose,
+     *  primary: {label, icon, run(sheet), danger, disabled}, actions: [{icon, label, run(sheet) | menu}], menu, present(overlay)}
+     * page: true pushes a full page in from the right with a back button. hero: true: the content opens with its own large
+     * heading, so the title in the bar waits until that has scrolled away
+     */
     function openSheet(options) {
         if (!api.isEnabled() || !ensure()) return false;
         if (typeof options === 'string') options = {id: options};
@@ -834,38 +752,16 @@
         var replaceHistory = !!(existing && historyMatches(existing));
         if (existing) finalize(existing, {silentHistory: true});
         var id = options.id || ('sheet-' + (++token));
-        var overlay = document.createElement('section');
         var overlayToken = 'admin-mobile-' + Date.now() + '-' + (++token);
-        overlay.className = 'admin-mobile-overlay ' + (options.fullScreen ? 'admin-mobile-overlay--task ' : '') + (options.className || '');
-        overlay.setAttribute('data-admin-mobile-overlay', id);
-        overlay.setAttribute('role', 'dialog');
-        overlay.setAttribute('aria-modal', 'true');
-        overlay.setAttribute('aria-labelledby', overlayToken + '-title');
-        overlay.setAttribute('tabindex', '-1');
-        overlay.innerHTML = '<div class="admin-mobile-overlay__handle" aria-hidden="true"></div>' +
-            '<header class="admin-mobile-overlay__head"><div><strong id="' + overlayToken + '-title">' + escapeHtml(options.title || i18n('操作')) + '</strong>' +
-            (options.subtitle ? '<small>' + escapeHtml(options.subtitle) + '</small>' : '') + '</div>' +
-            '<button type="button" data-admin-mobile-overlay-close aria-label="' + i18n('关闭') + '"><span class="material-icons-outlined" aria-hidden="true">close</span></button></header>' +
-            '<div class="admin-mobile-overlay__body"></div><footer class="admin-mobile-overlay__foot" hidden></footer>';
-        if (options.headerContent) {
-            var headerContent = overlay.querySelector('.admin-mobile-overlay__head > div');
-            headerContent.textContent = '';
-            renderContent(headerContent, options.headerContent);
-            var customTitle = headerContent.querySelector('[data-admin-mobile-overlay-title], strong');
-            if (customTitle) customTitle.id = overlayToken + '-title';
-        }
-        renderContent(overlay.querySelector('.admin-mobile-overlay__body'), options.content);
-        if (options.footer) {
-            var footer = overlay.querySelector('.admin-mobile-overlay__foot');
-            footer.hidden = false;
-            renderContent(footer, options.footer);
-        }
+        var overlay = sheetMarkup(options, id, overlayToken + '-title');
         var previousFocus = document.activeElement;
         host.appendChild(overlay);
         overlay.focus({preventScroll: true});
         var entry = {
             id: id,
             kind: 'sheet',
+            menu: !!options.menu,
+            page: !!options.page,
             token: overlayToken,
             order: ++token,
             element: overlay,
@@ -878,10 +774,38 @@
             touched: false,
             cleanups: []
         };
+        var handle = {
+            handled: true,
+            id: id,
+            element: overlay,
+            close: function () { return requestSheetClose(entry); },
+            commit: function () { entry.discarded = true; return finalize(entry); }
+        };
+        var trail = [];
+        if (options.actions && options.actions.length) trail.push(actionPill(options.actions, handle));
+        if (options.primary && typeof options.primary.run === 'function') {
+            handle.primary = primaryButton(options.primary, handle);
+            trail.push(handle.primary);
+        }
+        if (trail.length) overlay.querySelector('.admin-mobile-overlay__head').appendChild(api.ui.element('div', 'admin-mobile-overlay__trail', trail));
+        fitHeader(overlay);
         stack.push(entry);
-        setupSheetDrag(entry);
+        entry.cleanups.push(api.motion.watchScroll(overlay, overlay.querySelector('.admin-mobile-overlay__body'), options.hero ? 96 : 0));
+        if (!entry.menu && !options.page) {
+            entry.stopDragging = api.motion.dragToDismiss(overlay, {
+                header: '.admin-mobile-overlay__handle, .admin-mobile-overlay__head',
+                body: '.admin-mobile-overlay__body',
+                enabled: function () { return !entry.closing && topEntry() === entry; },
+                before: closeTransientInput,
+                dirty: function () { return entryIsDirty(entry); },
+                close: function () { requestSheetClose(entry); }
+            });
+            entry.cleanups.push(function () { entry.stopDragging.unbind(); entry.stopDragging = null; });
+        }
+        settleTaps(entry);
         setupDirtyTracking(entry);
         syncModalState();
+        if (typeof options.present === 'function') options.present(overlay);
         entry.frame = window.requestAnimationFrame(function () {
             if (document.contains(overlay)) overlay.classList.add('is-open');
         });
@@ -889,384 +813,52 @@
         pushHistory(entry, replaceHistory);
         focusEntry(entry);
         api.emit('admin:mobile:overlayopen', {id: id, element: overlay});
-        return {
-            handled: true,
-            id: id,
-            element: overlay,
-            close: function () { return requestSheetClose(entry); },
-            commit: function () { entry.discarded = true; return finalize(entry); }
-        };
+        return handle;
     }
 
-    function openActions(options) {
-        options = options || {};
-        var list = document.createElement('div');
-        list.className = 'admin-mobile-action-list';
-        (options.actions || []).forEach(function (action) {
-            var control = document.createElement(action.href && action.disabled !== true ? 'a' : 'button');
-            var actionLabel = plainText(action.label || action.title || i18n('操作'));
-            var fallbackIcon = action.danger
-                ? (/(?:永久删除|删除|卸载|清空|清理)/.test(actionLabel) ? 'delete_forever' : 'warning')
-                : 'arrow_forward';
-            var actionIcon = actionMaterialIcon(action.icon, actionLabel, fallbackIcon);
-            if (action.href && action.disabled !== true) control.href = action.href; else control.type = 'button';
-            control.className = action.danger ? 'is-danger' : '';
-            control.disabled = action.disabled === true;
-            control.innerHTML = '<span class="material-icons-outlined" aria-hidden="true">' + escapeHtml(actionIcon) + '</span><span><strong>' + escapeHtml(actionLabel) + '</strong>' + (action.description ? '<small>' + escapeHtml(plainText(action.description)) + '</small>' : '') + '</span>';
-            if (typeof action.run === 'function' || typeof action.onClick === 'function') control.addEventListener('click', function (event) {
-                event.preventDefault();
-                runAfterSheetClose(action.run || action.onClick, event);
-            });
-            list.appendChild(control);
-        });
-        return openSheet({id: options.id || 'actions', title: options.title || i18n('选择操作'), subtitle: options.subtitle, content: list, className: 'admin-mobile-overlay--actions'});
-    }
+    /* Form dialogs live in layer windows; popup.js builds them and reports here */
 
-    function activatePopupTab(wrapper, index, focusTab) {
-        var targetIndex = String(index);
-        var panels = wrapper.querySelectorAll('.admin-mobile-popup-tab');
-        var buttons = wrapper.querySelectorAll('[data-admin-mobile-popup-tab]');
-        panels.forEach(function (panel) {
-            panel.hidden = panel.getAttribute('data-admin-mobile-popup-panel') !== targetIndex;
-        });
-        buttons.forEach(function (button) {
-            var selected = button.getAttribute('data-admin-mobile-popup-tab') === targetIndex;
-            button.classList.toggle('is-active', selected);
-            button.setAttribute('aria-selected', selected ? 'true' : 'false');
-            button.setAttribute('tabindex', selected ? '0' : '-1');
-        });
-        if (focusTab) {
-            var target = wrapper.querySelector('[data-admin-mobile-popup-tab="' + targetIndex + '"]');
-            if (target) target.focus({preventScroll: true});
-        }
-    }
-
-    function visiblePopupTabs(context) {
-        var renderedTabs = Array.isArray(context && context.tab) ? context.tab : [];
-        var optionTabs = context && context.options && Array.isArray(context.options.tab) ? context.options.tab : [];
-        return renderedTabs.map(function (tab, originalIndex) {
-            return {
-                definition: optionTabs[originalIndex] || {},
-                originalIndex: originalIndex,
-                rendered: tab || {}
-            };
-        }).filter(function (entry) {
-            return entry.definition.hide !== true;
-        });
-    }
-
-    function enhancePopupFields(panel, fields) {
-        var inputModes = ['none', 'text', 'tel', 'url', 'email', 'numeric', 'decimal', 'search'];
-        var enterKeyHints = ['enter', 'done', 'go', 'next', 'previous', 'search', 'send'];
-        (fields || []).forEach(function (field) {
-            if (!field || !field.name) return;
-            var name = typeof util !== 'undefined' && typeof util.replaceDotWithHyphen === 'function'
-                ? util.replaceDotWithHyphen(field.name)
-                : field.name;
-            var controls = Array.from(panel.querySelectorAll('[name]')).filter(function (control) {
-                return control.getAttribute('name') === String(name);
-            });
-            controls.forEach(function (control) {
-                var inputMode = String(field.inputmode || field.inputMode || '').toLowerCase();
-                var enterKeyHint = String(field.enterkeyhint || field.enterKeyHint || '').toLowerCase();
-                if (inputModes.indexOf(inputMode) >= 0) control.setAttribute('inputmode', inputMode);
-                if (enterKeyHints.indexOf(enterKeyHint) >= 0) control.setAttribute('enterkeyhint', enterKeyHint);
-            });
-        });
-    }
-
-    function popupContent(tabs) {
-        var wrapper = document.createElement('div');
-        var popupToken = ++token;
-        wrapper.className = 'admin-mobile-popup-form';
-        if (tabs.length > 1) {
-            var nav = document.createElement('nav');
-            nav.className = 'admin-mobile-popup-tabs';
-            nav.setAttribute('role', 'tablist');
-            nav.setAttribute('aria-orientation', 'horizontal');
-            tabs.forEach(function (entry, visibleIndex) {
-                var originalIndex = entry.originalIndex;
-                var tab = entry.rendered;
-                var button = document.createElement('button');
-                var tabId = 'admin-mobile-popup-tab-' + popupToken + '-' + originalIndex;
-                var panelId = 'admin-mobile-popup-panel-' + popupToken + '-' + originalIndex;
-                button.type = 'button';
-                button.textContent = plainText(tab.title || (i18n('第 ') + (visibleIndex + 1) + i18n(' 项')));
-                button.id = tabId;
-                button.setAttribute('role', 'tab');
-                button.setAttribute('data-admin-mobile-popup-tab', String(originalIndex));
-                button.setAttribute('aria-controls', panelId);
-                button.setAttribute('aria-selected', visibleIndex === 0 ? 'true' : 'false');
-                button.setAttribute('tabindex', visibleIndex === 0 ? '0' : '-1');
-                button.classList.toggle('is-active', visibleIndex === 0);
-                button.addEventListener('click', function () { activatePopupTab(wrapper, originalIndex, false); });
-                button.addEventListener('keydown', function (event) {
-                    var next = visibleIndex;
-                    if (event.key === 'ArrowRight') next = (visibleIndex + 1) % tabs.length;
-                    else if (event.key === 'ArrowLeft') next = (visibleIndex - 1 + tabs.length) % tabs.length;
-                    else if (event.key === 'Home') next = 0;
-                    else if (event.key === 'End') next = tabs.length - 1;
-                    else return;
-                    event.preventDefault();
-                    activatePopupTab(wrapper, tabs[next].originalIndex, true);
-                });
-                nav.appendChild(button);
-            });
-            wrapper.appendChild(nav);
-        }
-        tabs.forEach(function (entry, visibleIndex) {
-            var originalIndex = entry.originalIndex;
-            var tab = entry.rendered;
-            var panel = document.createElement('div');
-            panel.className = 'admin-mobile-popup-tab';
-            panel.id = 'admin-mobile-popup-panel-' + popupToken + '-' + originalIndex;
-            panel.setAttribute('role', 'tabpanel');
-            panel.setAttribute('data-admin-mobile-popup-panel', String(originalIndex));
-            if (tabs.length > 1) panel.setAttribute('aria-labelledby', 'admin-mobile-popup-tab-' + popupToken + '-' + originalIndex);
-            panel.hidden = visibleIndex !== 0;
-            panel.innerHTML = tab.content || '';
-            enhancePopupFields(panel, entry.definition.form || []);
-            wrapper.appendChild(panel);
-        });
-        return wrapper;
-    }
-
-    function fieldValue(data, name) {
-        try {
-            if (typeof util !== 'undefined' && typeof util.parseStringObject === 'function') return util.parseStringObject(data, name);
-        } catch (error) {}
-        return data ? data[name] : undefined;
-    }
-
-    function firstInvalidField(entry) {
-        var data;
-        try { data = entry.form.getData(); } catch (error) { return null; }
-        var tabs = (entry.options && entry.options.tab) || [];
-        for (var tabIndex = 0; tabIndex < tabs.length; tabIndex++) {
-            if (tabs[tabIndex].hide === true) continue;
-            var fields = tabs[tabIndex].form || [];
-            for (var fieldIndex = 0; fieldIndex < fields.length; fieldIndex++) {
-                var field = fields[fieldIndex];
-                var name = typeof util !== 'undefined' && typeof util.replaceDotWithHyphen === 'function' ? util.replaceDotWithHyphen(field.name) : field.name;
-                var value = fieldValue(data, name);
-                if (field.required === true && value === '') return {field: field, name: name, tabIndex: tabIndex};
-                if (field.regex && value) {
-                    try {
-                        if (!(new RegExp(field.regex.value)).test(value)) return {field: field, name: name, tabIndex: tabIndex};
-                    } catch (error) {}
-                }
-            }
-        }
-        return null;
-    }
-
-    function focusInvalid(entry) {
-        if (!entry || !entry.element) return;
-        var invalid = firstInvalidField(entry);
-        var wrapper = entry.element.querySelector('.admin-mobile-popup-form');
-        if (invalid && wrapper) activatePopupTab(wrapper, invalid.tabIndex, false);
-        var panel = invalid && wrapper ? wrapper.querySelector('[data-admin-mobile-popup-panel="' + invalid.tabIndex + '"]') : wrapper;
-        var named = null;
-        if (invalid && panel) {
-            named = Array.from(panel.querySelectorAll('[name]')).find(function (element) { return element.getAttribute('name') === invalid.name; }) || null;
-        }
-        var block = named && named.closest('.layui-form-item');
-        if (!block && invalid && panel) {
-            block = Array.from(panel.querySelectorAll('.layui-form-item')).find(function (item) {
-                return !!Array.from(item.querySelectorAll('[name]')).find(function (element) { return element.getAttribute('name') === invalid.name; });
-            }) || null;
-        }
-        if (!block) block = entry.element.querySelector('[aria-invalid="true"], .layui-form-danger, :invalid');
-        if (!block) return;
-        if (!block.classList.contains('layui-form-item')) block = block.closest('.layui-form-item') || block;
-        block.classList.add('admin-mobile-field-invalid');
-        block.setAttribute('aria-invalid', 'true');
-        if (invalid && wrapper) {
-            var tabButton = wrapper.querySelector('[data-admin-mobile-popup-tab="' + invalid.tabIndex + '"]');
-            if (tabButton) tabButton.classList.add('has-error');
-        }
-        var control = named && named.type !== 'hidden' && !named.disabled ? named : block.querySelector('.CodeMirror textarea, .ace_text-input, [contenteditable="true"], input:not([type="hidden"]):not([disabled]), textarea:not([disabled]), select:not([disabled]), button:not([disabled]), [tabindex]:not([tabindex="-1"])');
-        var clear = function () {
-            block.classList.remove('admin-mobile-field-invalid');
-            block.removeAttribute('aria-invalid');
-            if (invalid && wrapper) {
-                var tabButton = wrapper.querySelector('[data-admin-mobile-popup-tab="' + invalid.tabIndex + '"]');
-                if (tabButton) tabButton.classList.remove('has-error');
-            }
-            block.removeEventListener('input', clear, true);
-            block.removeEventListener('change', clear, true);
-        };
-        block.addEventListener('input', clear, true);
-        block.addEventListener('change', clear, true);
-        var reduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-        block.scrollIntoView({behavior: reduced ? 'auto' : 'smooth', block: 'center', inline: 'nearest'});
-        window.setTimeout(function () {
-            if (control && document.contains(control) && typeof control.focus === 'function') control.focus({preventScroll: true});
-        }, reduced ? 0 : 180);
-    }
-
-    function enhancePopupInlineActions(entry) {
-        var element = entry && entry.element;
-        if (!element) return;
-        element.querySelectorAll('.admin-mobile-popup-form .photo-album, .admin-mobile-popup-form .external-input').forEach(function (button) {
-            if (!button.hasAttribute('aria-label')) {
-                button.setAttribute('aria-label', button.classList.contains('photo-album') ? i18n('打开相册') : i18n('设置外部图片链接'));
-            }
-            if (button.matches('button, a[href]') || button.dataset.adminMobileInlineAction === 'true') return;
-            button.dataset.adminMobileInlineAction = 'true';
-            button.setAttribute('role', 'button');
-            button.setAttribute('tabindex', '0');
-            var activate = function (event) {
-                if (event.repeat) return;
-                if (event.key !== 'Enter' && event.key !== ' ') return;
-                event.preventDefault();
-                button.click();
-            };
-            button.addEventListener('keydown', activate);
-            entry.cleanups.push(function () { button.removeEventListener('keydown', activate); });
-        });
-    }
-
-    function presentPopup(context) {
-        if (!api.isEnabled() || !context || !context.form) return false;
-        var workflow = (api.workflows || []).find(function (item) { return typeof item.presentPopup === 'function' && item.presentPopup(context, api.getContext()) === true; });
-        if (workflow) return true;
-        if (!window.layer || typeof window.layer.open !== 'function') return false;
-        var options = context.options || {};
-        var visibleTabs = visiblePopupTabs(context);
-        var count = visibleTabs.reduce(function (total, entry) { return total + ((entry.definition.form || []).length); }, 0);
-        var complex = visibleTabs.some(function (entry) { return (entry.definition.form || []).some(function (field) { return ['editor', 'editorv2', 'html', 'image', 'file', 'treeCheckbox', 'treeSelect'].indexOf(field.type) >= 0; }); });
-        var content = popupContent(visibleTabs);
-        // Layer's object-content mode expects an element that is already in the
-        // document. A detached node creates only the shade while its wrapper
-        // stays detached, which leaves the page dimmed with no visible form.
-        content.style.display = 'none';
-        document.body.appendChild(content);
-        var previousFocus = document.activeElement;
-        var historyToken = 'admin-mobile-popup-' + Date.now() + '-' + (++token);
-        var unique = typeof context.form.getUnique === 'function' ? context.form.getUnique() : '';
-        var popupEntry = {
+    function popupEntry(properties) {
+        return Object.assign({
             index: null,
             kind: 'popup',
-            token: historyToken,
+            token: 'admin-mobile-popup-' + Date.now() + '-' + (++token),
             order: ++token,
             element: null,
-            focus: previousFocus,
-            form: context.form,
-            options: options,
-            guardUnsaved: !!options.submit,
+            focus: document.activeElement,
+            guardUnsaved: false,
             baseline: null,
             touched: false,
             closedByHistory: false,
             silentHistory: false,
             cleanups: []
-        };
-        var index;
-        try {
-            index = window.layer.open({
-            type: 1,
-            title: plainText(options.mobileTitle || (visibleTabs[0] && visibleTabs[0].rendered.title) || i18n('操作')),
-            content: window.jQuery ? window.jQuery(content) : content,
-            area: complex || count > 5 ? ['100%', '100%'] : ['100%', 'auto'],
-            offset: complex || count > 5 ? 'auto' : 'b',
-            skin: 'component-popup admin-mobile-layer-popup ' + (complex || count > 5 ? 'admin-mobile-layer-popup--task ' : 'admin-mobile-layer-popup--sheet ') + (options.danger ? 'admin-mobile-layer-popup--danger-submit ' : '') + unique,
-            shade: options.shade == null ? 0.46 : options.shade,
-            shadeClose: options.submit ? false : options.shadeClose === true,
-            closeBtn: options.closeBtn == null ? 1 : options.closeBtn,
-            maxmin: false,
-            resize: false,
-            move: false,
-            anim: window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches ? -1 : 2,
-            btn: options.submit ? [plainText(options.confirmText || i18n('保存')), i18n('取消')] : false,
-            yes: function (layerIndex) {
-                var submitted = context.submit(layerIndex);
-                if (submitted === false) focusInvalid(popupEntry);
-                return false;
-            },
-            btn2: function () {
-                requestPopupClose(popupEntry);
-                return false;
-            },
-            cancel: function () {
-                requestPopupClose(popupEntry);
-                return false;
-            },
-            success: function (layerElement, layerIndex) {
-                var element = resolveLayerElement(layerElement, layerIndex);
-                popupEntry.index = layerIndex;
-                popupEntry.element = element;
-                if (element) {
-                    element.setAttribute('role', 'dialog');
-                    element.setAttribute('aria-modal', 'true');
-                    element.setAttribute('tabindex', '-1');
-                    var title = element.querySelector('.layui-layer-title');
-                    if (title) {
-                        var titleIcon = allowedInlineIcon(visibleTabs[0] && visibleTabs[0].definition.name);
-                        if (titleIcon) {
-                            var titleLabel = document.createElement('span');
-                            titleLabel.textContent = title.textContent.trim();
-                            titleLabel.prepend(titleIcon);
-                            title.textContent = '';
-                            title.appendChild(titleLabel);
-                        }
-                        title.id = historyToken + '-title';
-                        element.setAttribute('aria-labelledby', title.id);
-                    }
-                    var close = element.querySelector('.layui-layer-close');
-                    if (close) close.setAttribute('aria-label', i18n('关闭'));
-                    element.querySelectorAll('.layui-layer-btn a').forEach(function (button) {
-                        button.setAttribute('role', 'button');
-                        button.setAttribute('tabindex', '0');
-                        button.addEventListener('keydown', function (event) {
-                            if (event.key !== 'Enter' && event.key !== ' ') return;
-                            event.preventDefault();
-                            button.click();
-                        });
-                    });
-                    var primaryButton = element.querySelector('.layui-layer-btn .layui-layer-btn0');
-                    if (primaryButton) {
-                        primaryButton.prepend(allowedInlineIcon(options.confirmText) || confirmButtonIcon(options.confirmText));
-                    }
-                    var cancelButton = element.querySelector('.layui-layer-btn .layui-layer-btn1');
-                    if (cancelButton) cancelButton.prepend(footIcon('close'));
-                    element.focus({preventScroll: true});
-                }
-                popupStack.push(popupEntry);
-                syncModalState();
-                pushHistory(popupEntry, false);
-                try { context.register(layerIndex); } catch (error) { console.error(error); }
-                enhancePopupInlineActions(popupEntry);
-                setupDirtyTracking(popupEntry);
-                var preferred = element && element.querySelector('.layui-layer-content input:not([type="hidden"]):not([disabled]), .layui-layer-content textarea:not([disabled]), .layui-layer-content select:not([disabled]), .layui-layer-content [contenteditable="true"]');
-                focusEntry(popupEntry, preferred);
-            },
-            end: function () {
-                var wasTop = topEntry() === popupEntry;
-                popupEntry.closing = true;
-                var popupIndex = popupStack.indexOf(popupEntry);
-                if (popupIndex >= 0) popupStack.splice(popupIndex, 1);
-                cleanupEntry(popupEntry);
-                if (!popupEntry.closedByHistory && !popupEntry.silentHistory && historyMatches(popupEntry)) {
-                    ignoreNextPopstate();
-                    window.history.back();
-                }
-                try {
-                    if (typeof context.form.destroy === 'function') context.form.destroy();
-                } catch (error) { console.error(error); }
-                try {
-                    if (typeof options.end === 'function') options.end();
-                } catch (error) { console.error(error); }
-                if (content && content.parentNode) content.remove();
-                syncModalState();
-                restoreFocus(popupEntry, wasTop);
-            }
-            });
-        } catch (error) {
-            if (content && content.parentNode) content.remove();
-            throw error;
+        }, properties);
+    }
+
+    function popupOpened(entry, element, index) {
+        entry.element = element;
+        entry.index = index;
+        popupStack.push(entry);
+        syncModalState();
+        pushHistory(entry, false);
+        settleTaps(entry);
+        setupDirtyTracking(entry);
+        focusEntry(entry);
+    }
+
+    function popupClosed(entry, afterHistory) {
+        var wasTop = topEntry() === entry;
+        entry.closing = true;
+        var index = popupStack.indexOf(entry);
+        if (index >= 0) popupStack.splice(index, 1);
+        cleanupEntry(entry);
+        if (!entry.closedByHistory && !entry.silentHistory && historyMatches(entry)) {
+            ignoreNextPopstate();
+            window.history.back();
         }
-        popupEntry.index = index;
-        return {handled: true, index: index, close: function () { return requestPopupClose(popupEntry); }};
+        if (typeof afterHistory === 'function') afterHistory();
+        syncModalState();
+        restoreFocus(entry, wasTop);
     }
 
     function handleClick(event) {
@@ -1331,7 +923,7 @@
         }
     }
 
-    function handlePopstate() {
+    function handlePopstate(event) {
         if (consumeIgnoredPopstate()) return;
         var entry = topEntry();
         if (!entry) return;
@@ -1354,7 +946,8 @@
             restorePoppedHistory(entry);
             requestSheetClose(entry);
         } else {
-            finalize(entry, {silentHistory: true});
+            // The browser already slid the page away under the finger
+            finalize(entry, {silentHistory: true, instant: !!(event && event.hasUAVisualTransition)});
         }
     }
 
@@ -1366,7 +959,6 @@
     }
 
     api.openSheet = openSheet;
-    api.openActions = openActions;
     api.dismissAllThen = dismissAllThen;
     api.closeTop = closeTop;
     api.closeAll = function (options) {
@@ -1418,10 +1010,13 @@
         }
         return completion;
     };
-    api.presentPopup = presentPopup;
     api.overlay = {
         hasOpenEntries: function () { return allEntries(false).length > 0; },
         historyDepth: historyDepth,
+        settled: settled,
+        closeTransientInput: closeTransientInput,
+        runAfterClose: runAfterSheetClose,
+        popup: {entry: popupEntry, opened: popupOpened, closed: popupClosed, requestClose: requestPopupClose},
         mount: function () {
             if (!ensure() || mounted) return;
             mounted = true;

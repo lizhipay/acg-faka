@@ -6,22 +6,6 @@
         min-height: 196px;
         place-items: center;
     }
-
-    @media (max-width: 991.98px) {
-        html[data-admin-layout="mobile"] .md-cash-payment-detail .md-detail__row {
-            grid-template-columns: minmax(82px, 32%) minmax(0, 1fr);
-        }
-
-        html[data-admin-layout="mobile"] .md-cash-payment-detail .md-detail__value {
-            overflow-wrap: anywhere;
-        }
-
-        html[data-admin-layout="mobile"] .md-cash-payment-layer .layui-layer-btn a {
-            min-width: 0;
-            padding-inline: 8px;
-            text-align: center;
-        }
-    }
 </style>
 
 <!--begin::Content-->
@@ -57,5 +41,5 @@
 </div>
 <!--end::Content-->
 
-#{ready("/assets/admin/controller/user/cash.js?rev=rd-1")}
+#{ready("/assets/admin/controller/user/cash.js?rev=ios27-7")}
 #{include file="../Footer.html"}

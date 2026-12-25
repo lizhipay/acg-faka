@@ -160,6 +160,7 @@
        login dialog aside meanwhile (two stacked cards read as clutter); it comes back when this one closes. */
     const UNDERLAY = '.layui-layer, .layui-layer-shade';
     const setAside = dlg => {
+        if (SA.phone()) return () => {};
         let top = 0;
         const hidden = [];
         document.querySelectorAll(UNDERLAY).forEach(node => {
@@ -242,8 +243,8 @@
         });
         const restore = setAside(dlg);
 
-        const cancelButton = () => SA.dialog.button(i18n('取消'), {variant: 'text', onClick: () => dlg.close(true)});
-        const closeButton = () => SA.dialog.button(i18n('关闭'), {variant: 'text', onClick: () => dlg.close(true)});
+        const cancelButton = () => SA.dialog.button(i18n('取消'), {variant: 'text', dismiss: true, onClick: () => dlg.close(true)});
+        const closeButton = () => SA.dialog.button(i18n('关闭'), {variant: 'text', dismiss: true, onClick: () => dlg.close(true)});
         const restartButton = () => {
             const node = SA.dialog.button(i18n('重新开始'), {variant: 'primary', icon: 'refresh', onClick: () => {
                 s.popup = openWindow();
@@ -256,7 +257,7 @@
         };
         const openLink = (text, variant, icon) => {
             const link = h('a', {
-                class: 'sa-btn sa-btn--' + variant + ' sa-gh__open',
+                class: (SA.phone() ? 'admin-mobile-button' + (variant === 'primary' ? ' admin-mobile-button--primary' : '') : 'sa-btn sa-btn--' + variant) + ' sa-gh__open',
                 href: s.ticket.url,
                 target: '_blank',
                 rel: 'noopener noreferrer'

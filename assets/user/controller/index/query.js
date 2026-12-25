@@ -153,7 +153,7 @@
     <!-- ${i18n('商品信息')} -->
     <div class="goods-section">
       <div class="goods-thumb">
-        <img src="${order?.commodity?.cover}" alt="${i18n('商品图片')}" class="goods-image">
+        <img src="${esc(order?.commodity?.cover)}" alt="${i18n('商品图片')}" class="goods-image">
       </div>
       <div class="goods-details">
         <h6 class="goods-name">${order?.commodity?.name}</h6>

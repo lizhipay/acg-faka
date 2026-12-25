@@ -187,7 +187,7 @@
             return;
         }
         const updateContent = escapeHtml(plugin?.update_content || i18n('该更新没有提供说明')).replace(/\n/g, '<br>');
-        message.ask(updateContent, () => {
+        const upgrade = () => {
             if (!controllerActive) return;
             util.post('/admin/api/app/upgrade', {
                 plugin_key: row.id,
@@ -198,10 +198,22 @@
                 message.info(res.msg);
                 if (res.code == 200) window.location.reload();
             });
-        }, `<b class="text-primary"><i class="fa-duotone fa-regular fa-sparkles"></i> ${escapeHtml(pluginDisplayText(row.NAME) || row.id)}</b> <span class="text-primary" style="font-size:14px;">${escapeHtml(row.VERSION)}</span> <i class="fa-duotone fa-regular fa-right-long text-danger"></i> <span class="text-success" style="font-size:14px;">${escapeHtml(plugin.version)}</span>`, i18n("立即更新"));
+        };
+        if (mobileAdminEnabled()) {
+            AdminMobile.ask({
+                title: i18n('更新「{name}」？').replace('{name}', () => pluginDisplayText(row.NAME) || row.id),
+                text: [`${row.VERSION} → ${plugin.version}`].concat(String(plugin.update_content || '').split(/\r?\n/)),
+                action: i18n('更新')
+            }, upgrade);
+            return;
+        }
+        message.ask(updateContent, upgrade, `<b class="text-primary"><i class="fa-duotone fa-regular fa-sparkles"></i> ${escapeHtml(pluginDisplayText(row.NAME) || row.id)}</b> <span class="text-primary" style="font-size:14px;">${escapeHtml(row.VERSION)}</span> <i class="fa-duotone fa-regular fa-right-long text-danger"></i> <span class="text-success" style="font-size:14px;">${escapeHtml(plugin.version)}</span>`, i18n("立即更新"));
     };
 
     const modal = (title, assign = {}) => {
+        const values = Object.assign({}, assign.PLUGIN_CONFIG);
+        const secrets = assign.PLUGIN_SECRETS ?? {};
+        assign = Object.assign({}, assign, {PLUGIN_CONFIG: component.markSecrets(values, secrets)});
         let submit = [];
         if (typeof assign.PLUGIN_SUBMIT === "object") {
             submit = [
@@ -217,8 +229,15 @@
 
         component.popup({
             submit: '/admin/api/plugin/setConfig?id=' + assign.id,
+            mobileTitle: pluginDisplayText(assign.NAME) || assign.id,
             tab: submit,
-            assign: assign?.PLUGIN_CONFIG ?? [],
+            assign: values,
+            secrets: {
+                names: secrets,
+                url: '/admin/api/plugin/getPluginSecrets',
+                data: {id: assign.id},
+                reveal: shown => Object.assign(assign.PLUGIN_CONFIG, shown)
+            },
             autoPosition: true,
             adaptiveHeight: true, // grow with the form (capped to the viewport) instead of freezing at the empty-box height layer measured on open
             height: "auto",
@@ -249,7 +268,8 @@
                 //表单脚本拿到的 assign 仍是整行（id、NAME、VERSION、PLUGIN_SUBMIT、PLUGIN_CONFIG……），和以前一样
                 modal(title, Object.assign({}, row, {
                     PLUGIN_SUBMIT: res?.data?.PLUGIN_SUBMIT ?? [],
-                    PLUGIN_CONFIG: res?.data?.PLUGIN_CONFIG ?? {}
+                    PLUGIN_CONFIG: res?.data?.PLUGIN_CONFIG ?? {},
+                    PLUGIN_SECRETS: res?.data?.PLUGIN_SECRETS ?? {}
                 }));
             },
             error: res => {
@@ -300,7 +320,7 @@
                             });
                         };
                         if (mobileAdminEnabled()) {
-                            message.ask(`${i18n('停用后，插件')} <b class="text-danger">${escapeHtml(pluginDisplayText(row.NAME) || row.id)}</b> ${i18n('的相关功能将立即停止。确认继续吗？')}`, stopPlugin, i18n('确认停用插件？'), i18n('确认停用'));
+                            AdminMobile.ask({title: i18n('停用「{name}」？').replace('{name}', () => pluginDisplayText(row.NAME) || row.id), text: i18n('相关功能立即停止。'), action: i18n('停用')}, stopPlugin);
                         } else {
                             stopPlugin();
                         }
@@ -350,14 +370,16 @@
                                 resize: !mobile,
                                 move: !mobile,
                                 yes: (index, layero) => {
-                                    message.ask('清空后，当前插件的全部日志将被永久删除，且无法恢复。确认继续吗？', () => {
+                                    const clearLog = () => {
                                         if (!controllerActive || _LogPid !== logPid) return;
                                         util.post('/admin/api/plugin/ClearPluginLog', {handle: mapItem.id}, res => {
                                             if (!controllerActive || _LogPid !== logPid || !$logText) return;
                                             $logText.val('');
                                             layer.msg(i18n("日志已清空"));
                                         });
-                                    }, i18n('确认清空日志？'), i18n('确认清空'));
+                                    };
+                                    if (mobile) AdminMobile.ask({title: i18n('清空日志？'), text: i18n('清空后不可恢复。'), action: i18n('清空')}, clearLog);
+                                    else message.ask('清空后，当前插件的全部日志将被永久删除，且无法恢复。确认继续吗？', clearLog, i18n('确认清空日志？'), i18n('确认清空'));
                                     return false;
                                 },
                                 success: (layero, index) => {
@@ -475,7 +497,7 @@
                 {
                     icon: 'fa-duotone fa-regular fa-trash-can text-danger',
                     click: (event, value, row, index) => {
-                        message.ask(`${i18n('你想要卸载')} <b class="text-danger">${escapeHtml(pluginDisplayText(row.NAME) || row.id)}</b> ${i18n('吗，该操作会清空插件所有数据，且无法恢复，请慎重操作！')}`, () => {
+                        const uninstall = () => {
                             if (!controllerActive) return;
                             util.post('/admin/api/app/uninstall', {
                                 plugin_key: row.id,
@@ -485,7 +507,16 @@
                                 message.success("卸载成功");
                                 table.refresh();
                             });
-                        });
+                        };
+                        if (mobileAdminEnabled()) {
+                            AdminMobile.ask({
+                                title: i18n('卸载「{name}」？').replace('{name}', () => pluginDisplayText(row.NAME) || row.id),
+                                text: i18n('插件数据一并清空，不可恢复。'),
+                                action: i18n('卸载')
+                            }, uninstall);
+                            return;
+                        }
+                        message.ask(`${i18n('你想要卸载')} <b class="text-danger">${escapeHtml(pluginDisplayText(row.NAME) || row.id)}</b> ${i18n('吗，该操作会清空插件所有数据，且无法恢复，请慎重操作！')}`, uninstall);
                     }
                 }
             ]
@@ -634,7 +665,7 @@
             }, 300, true);
         };
         if (mobileAdminEnabled()) {
-            message.ask(`${i18n('将重启已选中的')} ${plugins.length} ${i18n('个插件，重启期间相关功能会短暂不可用。确认继续吗？')}`, restartPlugins, i18n('确认批量重启？'), i18n('确认重启'));
+            AdminMobile.ask({title: i18n('重启 {count} 个插件？').replace('{count}', plugins.length), text: i18n('重启期间相关功能短暂不可用。'), action: i18n('重启')}, restartPlugins);
         } else {
             restartPlugins();
         }
@@ -689,7 +720,7 @@
             }, 300, true);
         };
         if (mobileAdminEnabled()) {
-            message.ask(`${i18n('将停止已选中的')} ${plugins.length} ${i18n('个插件，相关功能会立即不可用。确认继续吗？')}`, stopPlugins, i18n('确认批量停用？'), i18n('确认停用'));
+            AdminMobile.ask({title: i18n('停用 {count} 个插件？').replace('{count}', plugins.length), text: i18n('相关功能立即停止。'), action: i18n('停用')}, stopPlugins);
         } else {
             stopPlugins();
         }
@@ -699,7 +730,7 @@
     $('.plugin-update-all').click(() => {
         const $updateIns = $('.plugin-update-all span');
 
-        message.ask("是否将全部插件更新至最新版？", () => {
+        const updateAll = () => {
             if (!controllerActive) return;
 
             util.get("/admin/api/plugin/getPlugins", res => {
@@ -759,6 +790,15 @@
                     });
                 }, 300, true);
             });
-        });
+        };
+        if (mobileAdminEnabled()) {
+            AdminMobile.ask({
+                title: i18n('更新全部插件？'),
+                text: pluginUpdate.updateNum > 0 ? i18n('{count} 个插件有新版本。').replace('{count}', pluginUpdate.updateNum) : '',
+                action: i18n('更新')
+            }, updateAll);
+            return;
+        }
+        message.ask("是否将全部插件更新至最新版？", updateAll);
     });
 }();

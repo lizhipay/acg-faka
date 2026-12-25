@@ -997,6 +997,12 @@ class Store extends Manage
         if (!is_scalar($newAppKey)) {
             throw new JSONException('商户密钥格式不正确');
         }
+        // A new domain or protocol needs the merchant key entered again.
+        if ($existing
+            && (string)$newAppKey === ''
+            && ((string)$existing->domain !== $domain || (int)$existing->type !== $type)) {
+            throw new JSONException('更换店铺地址或协议时，请重新填写商户密钥');
+        }
         // An empty secret on edit is an explicit keep-existing operation. The
         // current secret is only read on the server and is never sent to JS.
         $appKey = (string)$newAppKey === '' && $existing

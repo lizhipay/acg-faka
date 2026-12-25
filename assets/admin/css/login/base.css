@@ -25,6 +25,7 @@
   --lk-row: 46px;
   --lk-radius: 16px;
   --lk-go: 28px;
+  --lk-safe-top: env(safe-area-inset-top, 0px);
 
   /* ink: text painted straight onto the wallpaper */
   --lk-ink: #fff;
@@ -62,6 +63,15 @@
   --lk-shade:
     radial-gradient(120% 62% at 50% -8%, rgba(12, 8, 40, .26) 0%, rgba(12, 8, 40, 0) 66%),
     linear-gradient(0deg, rgba(12, 8, 40, .28) 0%, rgba(12, 8, 40, 0) 34%);
+}
+
+/* opened from the Home Screen, iOS 27 blurs about 30px below the status bar and nothing can turn it off */
+@supports (-webkit-touch-callout: none) {
+  @media (display-mode: standalone) {
+    .lk {
+      --lk-safe-top: calc(env(safe-area-inset-top, 0px) + min(env(safe-area-inset-top, 0px), 20px));
+    }
+  }
 }
 
 .lk:lang(zh) {
@@ -356,10 +366,10 @@ html[data-theme="dark"] .lk--builtin .lk-wall {
   .lk *,
   .lk *::before,
   .lk *::after {
-    animation-duration: .01ms !important;
+    animation-duration: 1ms !important;
     animation-iteration-count: 1 !important;
     animation-delay: 0s !important;
-    transition-duration: .01ms !important;
+    transition-duration: 1ms !important;
     transition-delay: 0s !important;
   }
 

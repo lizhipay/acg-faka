@@ -14,7 +14,7 @@
     }
 
     const STYLE_ID = 'store-purchase-style';
-    const STYLE_REV = 'store-purchase-2';
+    const STYLE_REV = 'store-purchase-3';
     const TYPE_LABELS = {0: '通用扩展', 1: '支付扩展', 2: '网站模版'};
     const PAY_METHODS = [
         {pay: 0, icon: '/assets/common/images/alipay.png', name: () => i18n('支付宝')},
@@ -325,6 +325,131 @@
         };
     };
 
+    /* ---------- the phone: one sheet, a method to pick, one button (looks in css/mobile/store.css) ---------- */
+
+    const phoneProduct = (plugin, price) => {
+        const ui = AdminMobile.ui;
+        const user = plugin.user || {};
+        const type = TYPE_LABELS[Number(plugin.type)];
+        const by = [Number(user.official) === 1 ? i18n('官方') : String(user.username || ''), type ? i18n(type) : '', plugin.version ? 'v' + String(plugin.version) : ''];
+        const description = String(plugin.description ?? '').trim();
+        return [
+            h('header', {class: 'admin-mobile-buy__head'},
+                AdminMobile.market.icon(httpUrl(plugin.icon), 'admin-mobile-buy__icon'),
+                h('h3', {html: inlineHtml(plugin.plugin_name || '')}),
+                h('p', {text: by.filter(Boolean).join(' · ')}),
+                price === null ? h('strong', {class: 'is-wait', text: i18n('价格加载中')}) : h('strong', {text: '¥' + money(price)}),
+                h('p', {text: i18n('终身可用')})),
+            description ? ui.group({title: i18n('简介'), rows: h('p', {class: 'admin-mobile-buy__text', html: richHtml(ui.known(description))})}) : null
+        ];
+    };
+
+    const phoneEnterprise = (price, ctx) => {
+        const ui = AdminMobile.ui;
+        const facts = ctx.facts && ctx.facts.total > 0 ? ctx.facts : null;
+        const deducted = facts && price !== null && facts.discount > 0 && Math.abs(facts.origin - facts.discount - price) < 0.005 ? facts.discount : 0;
+        const value = facts ? facts.value : 0;
+        const rate = price === null ? '' : discountRate(price, value);
+        const icons = (Array.isArray(ctx.icons) ? ctx.icons : []).map(httpUrl).filter(Boolean).slice(0, 6);
+        const perk = (icon, label, detail) => ui.row({icon: icon, label: label, detail: detail, wrap: true});
+        const covers = facts && facts.category
+            ? [fill(i18n('含官方 {official} 款、第三方 {third} 款付费应用'), {official: facts.official, third: facts.thirdParty}),
+                facts.free > 0 ? fill(i18n('另有 {count} 款免费应用'), {count: facts.free}) : ''].filter(Boolean).join('\n')
+            : '';
+        return [
+            h('header', {class: 'admin-mobile-buy__head'},
+                facts && icons.length >= 3 ? h('div', {class: 'admin-mobile-plan__icons', 'aria-hidden': 'true'},
+                    icons.map(src => AdminMobile.market.icon(src, '')),
+                    facts.total > icons.length ? h('span', {class: 'is-more', text: '+' + (facts.total - icons.length)}) : null) : null,
+                h('h3', {text: !facts ? i18n('企业版应用，一次全部带走') : fill(facts.category ? i18n('{count} 款企业版应用，一次全部带走') : i18n('{count} 款官方付费插件，一次全部带走'), {count: facts.total})}),
+                price === null ? h('strong', {class: 'is-wait', text: i18n('价格加载中')}) : h('strong', {text: '¥' + money(price)}),
+                price !== null && value > price ? h('p', null, h('s', {text: fill(i18n('单买合计 ¥{value}'), {value: money(value)})})) : null,
+                rate ? h('p', {text: fill(i18n('立省 ¥{amount}・约 {rate} 折'), {amount: money(value - price), rate: rate}).replace('・', ' · ')}) : null,
+                deducted > 0 ? h('p', {text: fill(i18n('企业版定价 ¥{origin}，已抵扣你现有授权 ¥{amount}'), {origin: money(facts.origin), amount: money(deducted)})}) : null),
+            ui.group({title: i18n('企业版特权'), rows: [
+                perk('code', [i18n('自带开发者权限'), h('small', {text: i18n('免申请')})], i18n('开通后即可在开发者中心创建、发布、出售自己的插件，支持 AI 接入')),
+                facts ? perk('all', fill(facts.category ? i18n('{count} 款企业版应用免费用') : i18n('{count} 款官方付费插件免费用'), {count: facts.total}), covers) : null,
+                perk('gift', i18n('之后新上架的官方插件也免费')),
+                perk('check-circle', i18n('一次付费，永久有效')),
+                perk('wallet', i18n('已有专业版或官方插件，自动抵扣'), deducted > 0 ? fill(i18n('已抵扣你现有授权 ¥{amount}'), {amount: money(deducted)}) : ''),
+                perk('refresh', i18n('换服务器、重装程序，授权不丢'), i18n('登录同一个应用商店账户即可转移授权'))
+            ]}),
+            ui.group({title: i18n('专属服务'), rows: [
+                perk('chat', i18n('技术支持')), perk('shield', i18n('企业版专属售后通道')), perk('flask', i18n('内测版、预览版抢先体验')), perk('bubble', i18n('企业版专属功能建议通道'))
+            ]})
+        ];
+    };
+
+    /**
+     * {plugin or null, price, upsell, enterprise: whether the plan is on sale here, context: {facts, icons, enterprisePrice},
+     *  onPay(kind 'plugin' | 'enterprise', payType)}; returns {update(context)}
+     */
+    const phoneSheet = options => {
+        const ui = AdminMobile.ui;
+        const plugin = options.plugin;
+        let context = options.context;
+        let kind = plugin ? 'plugin' : 'enterprise';
+        let method = null;
+        const top = h('div', {class: 'admin-mobile-buy__top'});
+        const priceOf = () => (kind === 'plugin' ? options.price : context.enterprisePrice);
+        const button = h('button', {type: 'button', class: 'admin-mobile-button admin-mobile-button--primary admin-mobile-button--wide'});
+        const rows = PAY_METHODS.map(item => {
+            const row = ui.row({
+                image: item.icon, label: item.name(), value: item.note || (item.featured ? i18n('推荐') : ''),
+                control: AdminMobile.iconNode('check', 'admin-mobile-buy__check'),
+                run: () => {
+                    method = item.pay;
+                    sync();
+                }
+            });
+            row.setAttribute('role', 'radio');
+            return row;
+        });
+        const sync = () => {
+            const price = priceOf();
+            rows.forEach((row, index) => row.setAttribute('aria-checked', String(PAY_METHODS[index].pay === method)));
+            button.disabled = method === null || price === null;
+            button.textContent = price === null ? i18n('价格加载中') : (method === null ? i18n('选择支付方式') : `${i18n('前往支付')} ¥${money(price)}`);
+        };
+        const switchTo = value => {
+            kind = value;
+            if (segment) segment.setValue(value);
+            draw();
+            const body = top.closest('.admin-mobile-overlay__body');
+            if (body) body.scrollTop = 0;
+        };
+        const segment = plugin && options.enterprise ? ui.segment({
+            items: [{value: 'plugin', label: AdminMobile.listText.line(plugin.plugin_name)}, {value: 'enterprise', label: i18n('企业版')}],
+            value: kind, label: i18n('购买'), onChange: switchTo
+        }) : null;
+        const draw = () => {
+            const price = context.enterprisePrice;
+            top.replaceChildren(...(kind === 'enterprise' ? phoneEnterprise(price, context) : phoneProduct(plugin, options.price).concat(options.upsell ? ui.group({rows: ui.row({
+                icon: 'crown', label: upsellTitle(context.facts || null, plugin), wrap: true, next: true, run: () => switchTo('enterprise'),
+                detail: price === null || price === undefined ? i18n('一次付费，永久有效') : fill(i18n('企业版 ¥{price}，一次付费永久有效'), {price: money(price)})
+            })}) : [])).filter(Boolean));
+            sync();
+        };
+        const methods = ui.group({
+            title: i18n('选择支付方式'), rows: rows,
+            note: [i18n('付款完成后自动开通到本机'), i18n('授权归属你的应用商店账户，换服务器可转移'), i18n('确认后将创建支付订单并跳转至外部收银台；付款完成后会生成对应授权，不能通过返回本页撤销。')]
+                .map(text => h('span', {text: text}))
+        });
+        methods.querySelector('.admin-mobile-group').setAttribute('role', 'radiogroup');
+        button.addEventListener('click', () => options.onPay(kind, method));
+        draw();
+        AdminMobile.openSheet({
+            id: 'store-buy', title: i18n('购买'), className: 'admin-mobile-buy',
+            content: h('div', null, segment, top, methods), footer: button
+        });
+        return {
+            update(next) {
+                context = next;
+                if (top.isConnected) draw();
+            }
+        };
+    };
+
     /* ---------- styles (injected; bump STYLE_REV together with the file's ?rev=) ---------- */
 
     const CSS = `
@@ -334,10 +459,7 @@
  --sp-ease:cubic-bezier(.2,.8,.2,1);--sp-pad:28px;
  container:sp/inline-size;display:grid;gap:22px;min-width:0;padding:22px var(--sp-pad) 0;color:var(--sp-text);font-size:14px;line-height:1.6;text-align:left}
 :root[data-theme="dark"] .sp{--sp-ink:#c9c2ff;--sp-ok:#5fd89c;--sp-focus:#a99fff;--sp-soft:color-mix(in srgb,var(--sp-text) 6.5%,var(--sp-surface))}
-html[data-admin-layout="mobile"] .sp{--sp-pad:0px;padding-top:4px}
-/* the mobile sheet pads its scroll box (16px sides, 18px bottom): the pay bar bleeds into it so nothing shows around it */
-html[data-admin-layout="mobile"] .sp-checkout{bottom:-18px;margin:4px -16px 0;padding:12px 16px calc(14px + env(safe-area-inset-bottom,0px))}
-html[data-admin-layout="mobile"] .sp .sp-trust{padding-bottom:2px}
+
 .sp *,.sp *::before,.sp *::after{box-sizing:border-box}
 .sp :is(h3,h4,p,ul){margin:0}
 .sp .sp-cur{margin-right:.06em;font-size:.58em;font-weight:760;vertical-align:.32em;letter-spacing:0}
@@ -573,6 +695,7 @@ html:not([data-admin-layout="mobile"]) .layui-layer.component-popup:has(.sp) .la
             ensureStyle();
             return enterpriseView(options || {});
         },
+        sheet: phoneSheet,
         dispose() {
             // stateless: the views live and die with their popup
         }

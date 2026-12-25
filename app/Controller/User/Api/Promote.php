@@ -4,6 +4,7 @@ declare(strict_types=1);
 namespace App\Controller\User\Api;
 
 use App\Controller\Base\API\User;
+use App\Entity\PriceFor;
 use App\Interceptor\UserSession;
 use App\Interceptor\Waf;
 use App\Model\Business;
@@ -67,7 +68,7 @@ class Promote extends User
             $skuCount = 0;
             try {
                 $parsed = clone $commodity;
-                $this->order->parseConfig($parsed, $group);
+                $this->order->parseConfig($parsed, $group, PriceFor::promoter($user));
                 $races = array_keys((array)($parsed->config['category'] ?? []));
                 $skuCount = count((array)($parsed->config['sku'] ?? []));
             } catch (\Throwable) {
@@ -75,7 +76,8 @@ class Promote extends User
             }
 
             foreach (($races ?: [null]) as $race) {
-                $row = $this->buildRow($commodity, $name, $race, $group, (int)$user->id);
+                //纯数字的类别名在数组里是 int
+                $row = $this->buildRow($commodity, $name, $race === null ? null : (string)$race, $group, (int)$user->id);
                 if ($row) {
                     $row['sku_count'] = $skuCount;
                     $rows[] = $row;
@@ -114,9 +116,10 @@ class Promote extends User
         $group = UserGroup::get((float)$user->recharge);
 
         $parsed = clone $commodity;
-        $this->order->parseConfig($parsed, $group);
+        $this->order->parseConfig($parsed, $group, PriceFor::promoter($user));
         $skuGroups = (array)($parsed->config['sku'] ?? []);
-        $race = $race !== "" ? $race : (array_keys((array)($parsed->config['category'] ?? []))[0] ?? null);
+        $first = array_keys((array)($parsed->config['category'] ?? []))[0] ?? null;
+        $race = $race !== "" ? $race : ($first === null ? null : (string)$first);
 
         $base = $this->buildRow($commodity, $this->displayName($commodity), $race, $group, (int)$user->id);
         $baseProfit = $base ? (float)$base['profit'] : 0.0;
@@ -176,8 +179,8 @@ class Promote extends User
     {
         $this->loadSite();
         $custom = $this->customFor($commodity);
-        $guest = $this->order->valuation($commodity, 1, $race, $sku, null, null, null);
-        $mine = $this->order->valuation($commodity, 1, $race, $sku, null, null, $group);
+        $guest = $this->order->valuation($commodity, 1, $race, $sku, null, null, null, PriceFor::nobody());
+        $mine = $this->order->valuation($commodity, 1, $race, $sku, null, null, $group, PriceFor::promoter($userId));
         $rebate = "0";
 
         if ($this->business) {
@@ -186,7 +189,7 @@ class Promote extends User
                 $rebate = (new Decimal($guest))->sub((new Decimal($guest))->mul($cost)->getAmount())->getAmount();
             } else {
                 $custom && $guest = $custom->markup($guest);
-                $rebate = (new Decimal($guest))->sub($this->order->valuation($commodity, 1, $race, $sku, null, null, $this->businessGroup))->getAmount();
+                $rebate = (new Decimal($guest))->sub($this->order->valuation($commodity, 1, $race, $sku, null, null, $this->businessGroup, PriceFor::substation($this->business->user_id)))->getAmount();
             }
         }
 
@@ -196,12 +199,10 @@ class Promote extends User
             $ratio = Promotion::ratioFor($commodity);
             $cost = (float)$rebate > 0 ? "0" : $this->order->getCost($commodity, 1, $race, $sku);
             [$profit] = Promotion::split(Promotion::commission($guest, $ratio), $guest, $rebate, $cost);
-        } elseif ((float)$rebate > 0) {
+        } else {
             $custom && $mine = $custom->markup($mine);
             $divide = (new Decimal($guest))->sub($mine)->getAmount();
-            $profit = (float)$rebate > (float)$divide ? $divide : "0";
-        } else {
-            $profit = (new Decimal($guest))->sub($mine)->getAmount();
+            $profit = (float)$divide > 0 && ((float)$rebate <= 0 || (float)$rebate > (float)$divide) ? $divide : "0";
         }
 
         if ($commodity->owner === $userId || ($this->business && $this->business->user_id === $userId)) {

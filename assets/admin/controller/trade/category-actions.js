@@ -18,6 +18,25 @@ window.MdCategoryActions = (() => {
         .replace(/'/g, '&#039;');
     const alive = options => typeof options?.isActive !== 'function' || options.isActive();
 
+    // On a phone only what is really there is listed
+    const askDelete = (selected, impact, done) => {
+        const linked = [
+            ['descendant_count', '下级分类 {count} 个'], ['commodity_count', '商品 {count} 个'], ['order_count', '订单 {count} 笔'],
+            ['card_count', '卡密 {count} 张'], ['coupon_count', '优惠券 {count} 张']
+        ].filter(([field]) => Number(impact[field] || 0) > 0).map(([field, words]) => i18n(words).replace('{count}', Number(impact[field])));
+        AdminMobile.ask({
+            title: selected.length > 1
+                ? i18n('删除 {count} 个分类？').replace('{count}', selected.length)
+                : i18n('删除「{name}」？').replace('{name}', () => selected[0].name || `ID ${selected[0].id}`),
+            text: [
+                linked.length ? i18n('一并删除：{list}').replace('{list}', () => linked.join(i18n('、'))) : '',
+                Number(impact.order_count || 0) > 0 ? i18n('其中订单与工单属于经营记录，删除后账单统计将无法追溯。') : '',
+                i18n('删除后不可恢复。')
+            ],
+            action: i18n('删除')
+        }, done);
+    };
+
     const confirmDelete = (rows, done, options = {}) => {
         const selected = (Array.isArray(rows) ? rows : []).filter(Boolean);
         const ids = selected.map(row => Number(row.id)).filter(id => Number.isInteger(id) && id > 0);
@@ -53,6 +72,10 @@ window.MdCategoryActions = (() => {
                     message.error('服务器未返回有效的删除预览凭证，已阻止删除');
                     return;
                 }
+                if (mobileAdminEnabled()) {
+                    askDelete(selected, impact, () => done(previewToken));
+                    return;
+                }
                 Swal.fire({
                     title: selected.length > 1 ? `${i18n('确认删除')} ${selected.length} ${i18n('个所选分类')}` : i18n('确认删除分类'),
                     html: `${impactSummary}<div style="margin-top:10px;color:#d14343;">${i18n('分类连同其下级分类、分类内商品及这些商品的订单、工单、卡密、优惠券会被一并删除。预览凭证')} 3 ${i18n('分钟内有效，范围在此期间变化会要求重新预览；操作不可撤销。')}</div></div>`,
@@ -76,6 +99,19 @@ window.MdCategoryActions = (() => {
             if (options.desktopConfirm) message.ask(null, done); else done();
             return;
         }
+        if (mobileAdminEnabled()) {
+            const name = selected.length === 1 ? selected[0].name || `ID ${selected[0].id}` : '';
+            const title = name
+                ? i18n(enabling ? '启用「{name}」？' : '停用「{name}」？').replace('{name}', () => name)
+                : i18n(enabling ? '启用 {count} 个分类？' : '停用 {count} 个分类？').replace('{count}', selected.length);
+            AdminMobile.ask({
+                title: title,
+                text: enabling ? i18n('停用中的上级分类会一并启用。') : i18n('下级分类一并停用，其中的商品不再展示。'),
+                action: enabling ? i18n('启用') : i18n('停用'),
+                cancel: options.cancel
+            }, done);
+            return;
+        }
         const names = selected.slice(0, 4).map(row => escapeHtml(row.name || `ID ${row.id}`));
         Swal.fire({
             title: enabling ? i18n('确认启用分类') : i18n('确认停用分类'),
@@ -97,6 +133,7 @@ window.MdCategoryActions = (() => {
 
     const openEditor = (title, assign = {}, options = {}) => {
         const ownerId = Number(assign?.owner?.id ?? assign?.owner ?? 0) || 0;
+        const mobile = mobileAdminEnabled();
         component.popup({
             submit: '/admin/api/category/save',
             tab: [
@@ -135,14 +172,16 @@ window.MdCategoryActions = (() => {
                             placeholder: "请输入分类名称",
                             required: true
                         },
-                        {title: "排序", name: "sort", type: "input", placeholder: "值越小，排名越靠前哦~"},
+                        {title: "排序", name: "sort", type: "input", placeholder: mobile ? "越小越靠前" : "值越小，排名越靠前哦~"},
                         {
                             title: "隐藏分类",
                             name: "hide",
                             type: "switch",
                             text: "是",
                             default: 0,
-                            tips: "隐藏分类后，游客将看不见该分类，但你可以通过右侧的《会员等级》来进行对指定的会员等级显示。"
+                            tips: mobile
+                                ? "隐藏后，仅「会员等级」中设为显示的等级可见"
+                                : "隐藏分类后，游客将看不见该分类，但你可以通过右侧的《会员等级》来进行对指定的会员等级显示。"
                         },
                         {title: "状态", name: "status", type: "switch", text: "启用"},
                     ]

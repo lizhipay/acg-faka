@@ -8,6 +8,8 @@
         .replace(/>/g, '&gt;')
         .replace(/"/g, '&quot;')
         .replace(/'/g, '&#039;');
+    //和 material.js 的 safeAttr 同口径
+    const safeAttr = value => String(value == null ? '' : value).replace(/["'<>`]/g, c => '&#' + c.charCodeAt(0) + ';');
     const parseWidget = value => {
         const normalize = parsed => {
             if (Array.isArray(parsed)) return parsed.filter(item => item && typeof item === 'object');
@@ -197,14 +199,14 @@
                 <label class="is-on"><input type="radio" name="md-refund-fee" value="0" checked>${i18n('扣除手续费')}<small>${refundMoney(withoutFee)}</small></label>
                 <label><input type="radio" name="md-refund-fee" value="1">${i18n('全额退款')}<small>${refundMoney(data.refund_full)}</small></label>
             </div>
-            <p class="md-refund__hint">${i18n('其中支付手续费')} ${refundMoney(fee)}${i18n('，在用户付款时已进入支付通道，不会退回来。买家反悔一般扣除，发不出货建议全额退。')}</p>` : ''}
+            <p class="md-refund__hint">${mobileAdminEnabled() ? i18n('支付手续费 {amount} 已付给支付通道，不会退回。').replace('{amount}', refundMoney(fee)) : `${i18n('其中支付手续费')} ${refundMoney(fee)}${i18n('，在用户付款时已进入支付通道，不会退回来。买家反悔一般扣除，发不出货建议全额退。')}`}</p>` : ''}
             <div class="md-refund__title">${i18n('退款后会同时')}</div>
             <ul class="md-refund__list">${items.map(item => `<li class="md-refund__item${item.short ? ' is-short' : ''}">
                 <span class="md-refund__icon"><i class="fa-duotone fa-regular ${item.icon || 'fa-wallet'}"></i></span>
                 <div class="md-refund__body">${item.key === 'balance'
                     ? `<div class="md-refund__row"><span>${i18n('退回')} ${buyer} ${i18n('的余额')}</span><span class="md-refund__amount" data-refund-amount></span></div><div class="md-refund__sub">${i18n('不计入元气')}</div>`
                     : item.html}</div></li>`).join('')}</ul>
-            <p class="md-refund__note">${i18n('退款只退到会员余额，支付通道里的钱不会原路退回；退款后无法撤销。')}</p>
+            <p class="md-refund__note">${mobileAdminEnabled() ? i18n('款项不会原路退回，退款后不可撤销。') : i18n('退款只退到会员余额，支付通道里的钱不会原路退回；退款后无法撤销。')}</p>
             <div class="md-refund__actions">
                 <button type="button" class="md-refund__btn md-refund__btn--ghost" data-refund-cancel>${i18n('取消')}</button>
                 <button type="button" class="md-refund__btn md-refund__btn--primary" data-refund-submit></button>
@@ -278,18 +280,22 @@
                 : `<div><b>${i18n('商品标价：')}</b>${format.currencySymbol()}${escapeHtml(commodityPrice)}</div>`;
             const secretLength = Array.from(secret).length;
             const overwrites = Number(order.delivery_status) === 1 || String(order.secret ?? '').trim() !== '';
+            const overwriteNotice = i18n('此订单已有发货记录，本次提交会覆盖现有发货内容。');
+            const mobile = mobileAdminEnabled();
             confirming = true;
             deliveryConfirmationOpen = true;
             Swal.fire({
                 title: '确认手动发货',
-                html: `<div style="text-align:left;line-height:1.8;">
+                html: mobile ? `<div>${commodityName}</div>
+                    <div>${format.currencySymbol()}${Number(order.amount || 0).toFixed(2)} · ${tradeNo}</div>
+                    <div class="mt-3">${overwrites ? overwriteNotice : i18n('该操作不可撤销。')}</div>` : `<div style="text-align:left;line-height:1.8;">
                     <div><b>${i18n('订单号：')}</b>${tradeNo}</div>
                     <div><b>${i18n('商品：')}</b>${commodityName}</div>
                     <div><b>${i18n('支付状态：')}</b><span style="color:#15803d;font-weight:600;">${i18n('已支付')}</span></div>
                     ${commodityPriceRow}
                     <div><b>${i18n('订单金额：')}</b>${format.currencySymbol()}${orderAmount}</div>
                     <div><b>${i18n('发货内容：')}</b>${i18n('已填写')} ${secretLength} ${i18n('个字符')}</div>
-                    <div style="margin-top:10px;color:#d14343;">${overwrites ? i18n('此订单已有发货记录，本次提交会覆盖现有发货内容。') : i18n('提交后订单会立即进入已发货状态，无法在本页面一键撤销。')}</div>
+                    <div style="margin-top:10px;color:#d14343;">${overwrites ? overwriteNotice : i18n('提交后订单会立即进入已发货状态，无法在本页面一键撤销。')}</div>
                 </div>`,
                 icon: 'warning',
                 showCancelButton: true,
@@ -357,13 +363,22 @@
     //已付款但向上游下单失败的对接订单（#1172）：先查后买、沿用同一个请求号，不会重复扣款
     const retrySharedDelivery = map => {
         const reason = String(map.shared_error ?? '').trim();
+        const retry = () => util.post('/admin/api/order/sharedRetry', {id: map.id}, res => {
+            if (!controllerActive) return;
+            message.success(res.msg || i18n('已取回发货内容'));
+            table && table.refresh();
+        });
+        if (mobileAdminEnabled()) {
+            AdminMobile.ask({
+                title: i18n('重新向上游取货？'),
+                text: [reason, i18n('上游已有这笔订单时直接取回，不会重复扣款。')],
+                action: i18n('重新取货')
+            }, retry);
+            return;
+        }
         message.ask(
             `<div style="text-align:left;line-height:1.75">${i18n('上次失败原因：')}<b>${escapeHtml(reason)}</b><br><br>${i18n('会先向上游查询这笔订单，查得到就直接取回；查不到才重新下单，并沿用同一个请求号，上游已经有这笔订单时不会重复扣款。')}</div>`,
-            () => util.post('/admin/api/order/sharedRetry', {id: map.id}, res => {
-                if (!controllerActive) return;
-                message.success(res.msg || i18n('已取回发货内容'));
-                table && table.refresh();
-            }),
+            retry,
             i18n('重新向上游取货？'),
             i18n('重新取货')
         );
@@ -484,13 +499,13 @@
                 if (!_) return '-';
                 const name = _.username || '';
                 const avatar = _.avatar
-                    ? `<img src="${_.avatar}" class="md-user-cell__avatar" alt="">`
-                    : `<span class="md-user-cell__avatar md-user-cell__avatar--ph">${(name.charAt(0) || '?').toUpperCase()}</span>`;
+                    ? `<img src="${safeAttr(_.avatar)}" class="md-user-cell__avatar" alt="">`
+                    : `<span class="md-user-cell__avatar md-user-cell__avatar--ph">${safeAttr((name.charAt(0) || '?').toUpperCase())}</span>`;
                 const divide = parseFloat(__.divide_amount) || 0;
                 const sub = divide > 0
                     ? `<span class="md-user-cell__sub" style="color:var(--md-success);font-weight:600">${i18n('分成')} ${format.currencySymbol()}${format.amountRemoveTrailingZeros(divide)}</span>`
                     : `<span class="md-user-cell__sub">${i18n('分成')} ${format.currencySymbol()}0</span>`;
-                return `<div class="md-user-cell">${avatar}<div class="md-user-cell__text"><span class="md-user-cell__name">${name}</span>${sub}</div></div>`;
+                return `<div class="md-user-cell">${avatar}<div class="md-user-cell__text"><span class="md-user-cell__name">${safeAttr(name)}</span>${sub}</div></div>`;
             }
         }
         , {
@@ -522,12 +537,14 @@
                             return;
                         }
                         const escaped = String(secret).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+                        //On the phone the key is usually pasted into a chat, so copying leads there
+                        const leading = act => act === (mobile ? 'copy' : 'download') ? ' md-secret__btn--primary' : '';
                         openControllerLayer({
                             ...(mobile ? mobileSheetOptions('md-order-secret-layer') : {area: '480px'}),
                             type: 1,
                             title: `${util.icon("fa-duotone fa-regular fa-eye")} ${i18n('查看卡密')}`,
                             shadeClose: true,
-                            content: `<div class="md-secret"><div class="md-secret__code">${escaped}</div><div class="md-secret__bar"><button type="button" class="md-secret__btn" data-act="copy">${util.icon("fa-duotone fa-regular fa-copy")} ${i18n('复制')}</button><button type="button" class="md-secret__btn md-secret__btn--primary" data-act="download">${util.icon("fa-duotone fa-regular fa-download")} ${i18n('下载')}</button></div></div>`,
+                            content: `<div class="md-secret"><div class="md-secret__code">${escaped}</div><div class="md-secret__bar"><button type="button" class="md-secret__btn${leading('copy')}" data-act="copy">${util.icon("fa-duotone fa-regular fa-copy")} ${i18n('复制')}</button><button type="button" class="md-secret__btn${leading('download')}" data-act="download">${util.icon("fa-duotone fa-regular fa-download")} ${i18n('下载')}</button></div></div>`,
                             success: (layero) => {
                                 layero.find('[data-act="copy"]').on('click', () => {
                                     util.copyTextToClipboard(secret, () => message.success('卡密已复制'));
@@ -637,14 +654,17 @@
         ]
     });
 
+    const paymentState = util.urlParam('status', /^[01]$/);
+    const deliveryState = util.urlParam('delivery', /^[01]$/);
     table.setSearch([
         //?trade_no= / ?commodity= / ?owner= / ?merchant= 由会员、商品详情抽屉跳过来时预先填好筛选
+        // ?status= and ?delivery= come from the to-do rows of the dashboard
         {title: "订单号", name: "equal-trade_no", type: "input", default: util.urlParam('trade_no', /^[A-Za-z0-9_-]{1,64}$/)},
         {title: "商品ID", name: "equal-commodity_id", type: "input", default: util.urlParam('commodity', /^\d{1,12}$/)},
-        {title: "卡密信息(模糊)", name: "search-secret", type: "input"},
+        {title: mobileAdminEnabled() ? "卡密信息" : "卡密信息(模糊)", name: "search-secret", type: "input"},
         {title: "联系方式", name: "equal-contact", type: "input"},
-        {title: "支付状态", name: "equal-status", type: "select", dict: "_order_status"},
-        {title: "发货状态", name: "equal-delivery_status", type: "select", dict: "_order_delivery_status"},
+        {title: "支付状态", name: "equal-status", type: "select", dict: "_order_status", default: paymentState, defaultLabel: i18n(paymentState === '1' ? '已支付' : '未支付')},
+        {title: "发货状态", name: "equal-delivery_status", type: "select", dict: "_order_delivery_status", default: deliveryState, defaultLabel: i18n(deliveryState === '1' ? '已发货' : '未发货')},
         {title: "退款状态", name: "equal-refund_status", type: "select", dict: [{id: 0, name: "未退款"}, {id: 1, name: "已退款"}]},
         {title: "支付方式", name: "equal-pay_id", type: "select", dict: "pay,id,name"},
         {
@@ -658,7 +678,7 @@
         {title: "商户ID，0=系统", name: "equal-user_id", type: "input", default: util.urlParam('merchant', /^\d{1,12}$/)},
         {title: "下单时间", name: "between-create_time", type: "date"},
     ]);
-    table.setState("status", "_order_status");
+    table.setState("status", "_order_status", paymentState);
 
     table.onResponse(res => {
         $('.order_count').html(Number(res.data.total || 0).toLocaleString('en-US'));
@@ -744,34 +764,36 @@
     $('.btn-app-export').off(namespace).on('click' + namespace, function () {
         let previewPending = false;
         let downloadPending = false;
+        const phone = mobileAdminEnabled();
 
         component.popup({
             tab: [
                 {
                     name: util.icon("fa-duotone fa-regular fa-file-export") + i18n(" 导出订单"),
                     form: [
-                        {
+                        ...(phone ? [] : [{
                             name: "custom",
                             type: "custom",
                             complete: (obj, dom) => {
                                 dom.html('<div class="alert alert-warning mb-4"><b>' + i18n('订单导出') + '</b><br>' + i18n('系统会先通过 POST 精确预览当前筛选范围，再生成文件。单次最多 5000 笔；选择“永久删除”后还必须完成高危确认。') + '</div>');
                             }
-                        },
+                        }]),
                         {
                             title: "导出数量",
                             name: "export_num",
                             type: "input",
                             inputmode: "numeric",
                             enterkeyhint: "next",
-                            placeholder: "0 或留空表示当前筛选范围内全部导出（最多 5000 笔）"
+                            placeholder: phone ? "全部" : "0 或留空表示当前筛选范围内全部导出（最多 5000 笔）",
+                            tips: phone ? "单次最多 5000 笔" : undefined
                         },
                         {
-                            title: "导出后执行",
+                            title: phone ? "导出后" : "导出后执行",
                             name: "export_status",
                             type: "radio",
                             dict: [
-                                {id: 0, name: "不执行任何操作"},
-                                {id: 1, name: "删除导出的订单（高危/物理删除）"},
+                                {id: 0, name: phone ? "保留订单" : "不执行任何操作"},
+                                {id: 1, name: phone ? "删除订单" : "删除导出的订单（高危/物理删除）"},
                             ]
                         }
                     ]
@@ -779,8 +801,8 @@
             ],
             height: "auto",
             width: "580px",
-            assign: {export_num: 0, export_status: 0},
-            confirmText: i18n("预览导出范围"),
+            assign: {export_num: phone ? '' : 0, export_status: 0},
+            confirmText: phone ? i18n("下一步") : i18n("预览导出范围"),
             maxmin: false,
             autoPosition: true,
             submit: async (data, index) => {
@@ -843,10 +865,20 @@
                     if (exportStatus === 1) {
                         const phrase = `${i18n('确认永久删除')}${count}${i18n('笔订单')}`;
                         message.dangerPrompt(
-                            `${detail}<br><br><b style="color:#d32f2f">${i18n('下载请求成功后，系统会物理删除上述')} ${count} ${i18n('笔订单及其历史记录，无法恢复。')}</b><br>${i18n('删除失败时不会生成下载文件；但服务端确认成功后即完成删除，即使浏览器未保存文件也无法撤销。')}`,
+                            phone ? i18n('导出后永久删除 {count} 笔订单，不可恢复。').replace('{count}', count) : `${detail}<br><br><b style="color:#d32f2f">${i18n('下载请求成功后，系统会物理删除上述')} ${count} ${i18n('笔订单及其历史记录，无法恢复。')}</b><br>${i18n('删除失败时不会生成下载文件；但服务端确认成功后即完成删除，即使浏览器未保存文件也无法撤销。')}`,
                             phrase,
                             () => proceed(phrase)
                         );
+                    } else if (mobileAdminEnabled()) {
+                        AdminMobile.ask({
+                            title: i18n('导出 {count} 笔订单？').replace('{count}', count),
+                            text: [
+                                impact.has_filter ? '' : i18n('未设置筛选条件，从全部订单中导出。'),
+                                i18n('已支付 {paid} 笔，未支付 {unpaid} 笔。').replace('{paid}', Number(impact.paid_count || 0)).replace('{unpaid}', Number(impact.unpaid_count || 0)),
+                                i18n('已发货 {delivered} 笔，未发货 {undelivered} 笔。').replace('{delivered}', Number(impact.delivered_count || 0)).replace('{undelivered}', Number(impact.undelivered_count || 0))
+                            ],
+                            action: i18n('下载')
+                        }, () => proceed(''));
                     } else {
                         message.ask(
                             `${detail}<br><br>${i18n('本次只下载')} CSV，${i18n('不修改或删除订单。')}`,

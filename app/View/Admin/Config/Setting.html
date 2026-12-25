@@ -1,6 +1,16 @@
 #{include file="../Header.html"}
 <textarea id="md-config-notice-source" hidden aria-hidden="true">#{$config.notice|escape:'html'}</textarea>
 <textarea id="md-config-themes-source" hidden aria-hidden="true">#{$themes_json|escape:'html'}</textarea>
+<div id="admin-mobile-settings-facts" hidden
+     data-sms="#{$overview.sms}" data-email="#{$overview.email|escape:'html'}" data-entrance="#{$overview.entrance}" data-ip="#{$overview.ip}"
+     data-domain="#{$config.domain|escape:'html'}" data-business-state="#{$config.business_state|escape:'html'}" data-promote-state="#{$config.promote_state|escape:'html'}"
+     data-service-qq="#{$config.service_qq|escape:'html'}" data-service-url="#{$config.service_url|escape:'html'}"
+     data-currency-code="#{$config.currency_code|escape:'html'}" data-currency-symbol="#{$config.currency_symbol|escape:'html'}"
+     data-recharge-min="#{$config.recharge_min|escape:'html'}" data-recharge-max="#{$config.recharge_max|escape:'html'}"
+     data-cash-type-alipay="#{$config.cash_type_alipay|escape:'html'}" data-cash-type-wechat="#{$config.cash_type_wechat|escape:'html'}"
+     data-cash-type-usdt="#{$config.cash_type_usdt|escape:'html'}" data-cash-type-balance="#{$config.cash_type_balance|escape:'html'}"
+     data-commodity-recommend="#{$config.commodity_recommend|escape:'html'}" data-link-domain-filter="#{$config.link_domain_filter|escape:'html'}"
+     data-csp-mode="#{$config.csp_mode|escape:'html'}"></div>
 <!--begin::Content-->
 <div class="content d-flex flex-column flex-column-fluid" id="kt_content">
     <!--begin::Toolbar-->
@@ -25,18 +35,9 @@
                 <div id="kt_account_profile_details" class="collapse show">
                     <!--begin::Form-->
                     <form id="data-form" method="post" class="form" data-admin-mobile-settings-page="website">
-                        <nav class="admin-mobile-settings-nav" aria-label="#{t('网站设置分区')}">
-                            <a href="#mobile-setting-brand">#{t("品牌与安全")}</a>
-                            <a href="#mobile-setting-theme">#{t("模板与网络")}</a>
-                            <a href="#mobile-setting-content">#{t("网站内容")}</a>
-                            <a href="#mobile-setting-register">#{t("注册与验证")}</a>
-                            <a href="#mobile-setting-card-file">#{t("文件卡密")}</a>
-                            <a href="#mobile-setting-access">#{t("访问状态")}</a>
-                        </nav>
                         <!--begin::Card body-->
                         <div class="card-body  p-9">
-                            <h2 class="admin-mobile-settings-section-title" id="mobile-setting-brand"
-                                data-admin-mobile-description="设置网站 LOGO 与站点标识。安全相关选项已移至「安全设置」。">#{t("品牌")}</h2>
+                            <h2 class="admin-mobile-settings-section-title" data-admin-mobile-section="brand">#{t("品牌")}</h2>
                             <!--begin::Input group-->
                             <div class="row mb-6">
                                 <!--begin::Label-->
@@ -74,7 +75,7 @@
                                     </div>
                                     <!--end::Image input-->
                                     <!--begin::Hint-->
-                                    <div class="form-text">#{t("支持文件格式: png, jpg, jpeg,
+                                    <div class="form-text" data-admin-mobile-text="#{t('PNG、JPG 或 ICO')}">#{t("支持文件格式: png, jpg, jpeg,
                                         ico，更换后，记得强制刷新浏览器，否则你看到的还是缓存。")}
                                     </div>
                                     <!--end::Hint-->
@@ -88,8 +89,7 @@
 
                             
 
-                            <h2 class="admin-mobile-settings-section-title" id="mobile-setting-theme"
-                                data-admin-mobile-description="选择 PC、手机及会员中心模板，并配置 IP 获取方式和背景图片。">#{t("模板与网络")}</h2>
+                            <h2 class="admin-mobile-settings-section-title" data-admin-mobile-section="theme">#{t("模板与网络")}</h2>
                             <!--begin::Input group-->
                             <div class="row mb-6">
                                 <!--begin::Label-->
@@ -189,18 +189,14 @@
                             <!--begin::Input group-->
                             <div class="row mb-6">
                                 <!--begin::Label-->
-                                <label class="col-lg-4 col-form-label required fw-bold fs-6">
-                                    <span class="admin-mobile-setting-label-mobile">#{t("PC背景图片")}</span>
-                                    <span class="admin-mobile-setting-label-desktop">#{t("PC背景图片(支持http地址或者图床api)")}</span>
-                                    <small class="admin-mobile-setting-label-description">#{t("支持直接填写图片网址或上传本地图片。")}</small>
-                                </label>
+                                <label class="col-lg-4 col-form-label required fw-bold fs-6" data-admin-mobile-label="#{t('PC背景图片')}">#{t("PC背景图片(支持http地址或者图床api)")} </label>
                                 <!--end::Label-->
                                 <!--begin::Col-->
                                 <div class="col-lg-6 fv-row">
                                     <input type="text" name="background_url"
                                            inputmode="url"
                                            class="form-control form-control-lg form-control-solid"
-                                           placeholder="#{t('请输入背景图床地址，可以是url')}"
+                                           placeholder="#{t('请输入背景图床地址，可以是url')}" data-admin-mobile-hint="#{t('图片链接')}"
                                            value="#{$config.background_url|escape:'html'}"/>
                                 </div>
                                 <div class="col-lg-2 fv-row">
@@ -221,10 +217,7 @@
                             <!--begin::Input group-->
                             <div class="row mb-6">
                                 <!--begin::Label-->
-                                <label class="col-lg-4 col-form-label fw-bold fs-6">
-                                    #{t("手机背景图片")}
-                                    <small class="admin-mobile-setting-label-description">#{t("留空时跟随 PC 背景图片。")}</small>
-                                </label>
+                                <label class="col-lg-4 col-form-label fw-bold fs-6">#{t("手机背景图片")}</label>
                                 <!--end::Label-->
                                 <!--begin::Col-->
                                 <div class="col-lg-6 fv-row">
@@ -249,8 +242,7 @@
                             </div>
                             <!--end::Input group-->
 
-                            <h2 class="admin-mobile-settings-section-title" id="mobile-setting-content"
-                                data-admin-mobile-description="设置店铺名称、网站标题、搜索信息和店铺公告。">#{t("网站内容")}</h2>
+                            <h2 class="admin-mobile-settings-section-title" data-admin-mobile-section="content">#{t("网站内容")}</h2>
                             <!--begin::Input group-->
                             <div class="row mb-6">
                                 <!--begin::Label-->
@@ -290,7 +282,7 @@
                                 <div class="col-lg-8 fv-row">
                                     <input type="text" name="keywords"
                                            class="form-control form-control-lg form-control-solid"
-                                           placeholder="#{t('请输入网站关键词')}" value="#{$config.keywords|escape:'html'}"/>
+                                           placeholder="#{t('请输入网站关键词')}" data-admin-mobile-hint="" value="#{$config.keywords|escape:'html'}"/>
                                 </div>
                                 <!--end::Col-->
                             </div>
@@ -324,8 +316,7 @@
                             </div>
                             <!--end::Input group-->
 
-                            <h2 class="admin-mobile-settings-section-title" id="mobile-setting-register"
-                                data-admin-mobile-description="设置注册、找回密码、验证码、用户名长度和会话时间。">#{t("注册与验证")}</h2>
+                            <h2 class="admin-mobile-settings-section-title" data-admin-mobile-section="register">#{t("注册与验证")}</h2>
                             <!--begin::Input group-->
                             <div class="row mb-6">
                                 <!--begin::Label-->
@@ -457,7 +448,7 @@
                                            inputmode="numeric"
                                            min="1" max="32" step="1"
                                            class="form-control form-control-lg form-control-solid"
-                                           placeholder="#{t('请输入限制注册用户名长度')}" value="#{$config.username_len|escape:'html'}"/>
+                                           placeholder="#{t('请输入限制注册用户名长度')}" data-admin-mobile-hint="" value="#{$config.username_len|escape:'html'}"/>
                                 </div>
                                 <!--end::Col-->
                             </div>
@@ -472,18 +463,17 @@
                                 <!--end::Label-->
                                 <!--begin::Col-->
                                 <div class="col-lg-8 fv-row">
-                                    <input type="number" name="session_expire"
+                                    <input type="number" name="session_expire" data-admin-mobile-unit="#{t('秒')}"
                                            inputmode="numeric"
                                            min="0" max="31536000" step="1"
                                            class="form-control form-control-lg form-control-solid"
-                                           placeholder="#{t('请输入会话保持时间，单位/秒')}" value="#{$config.session_expire|escape:'html'}"/>
+                                           placeholder="#{t('请输入会话保持时间，单位/秒')}" data-admin-mobile-hint="" value="#{$config.session_expire|escape:'html'}"/>
                                 </div>
                                 <!--end::Col-->
                             </div>
                             <!--end::Input group-->
 
-                            <h2 class="admin-mobile-settings-section-title" id="mobile-setting-card-file"
-                                data-admin-mobile-description="设置文件卡密单个压缩包的大小上限。">#{t("文件卡密")}</h2>
+                            <h2 class="admin-mobile-settings-section-title" data-admin-mobile-section="card-file">#{t("文件卡密")}</h2>
                             <!--begin::Input group-->
                             <div class="row mb-6">
                                 <!--begin::Label-->
@@ -501,14 +491,13 @@
                                                placeholder="100" value="#{$config.card_file_max_size|default:'100'|escape:'html'}"/>
                                         <span class="fw-bold fs-6 text-muted">MB</span>
                                     </div>
-                                    <div class="form-text" id="setting-card-file-max-size-help">#{t("范围 1–1024 MB，默认 100 MB。大文件会自动分片上传，不受服务器单次上传大小的限制。")}</div>
+                                    <div class="form-text" id="setting-card-file-max-size-help" data-admin-mobile-text="#{t('1–1024 MB，默认 100 MB')}">#{t("范围 1–1024 MB，默认 100 MB。大文件会自动分片上传，不受服务器单次上传大小的限制。")}</div>
                                 </div>
                                 <!--end::Col-->
                             </div>
                             <!--end::Input group-->
 
-                            <h2 class="admin-mobile-settings-section-title" id="mobile-setting-access"
-                                data-admin-mobile-description="控制会员注册、店铺维护状态及维护公告。">#{t("访问状态")}</h2>
+                            <h2 class="admin-mobile-settings-section-title" data-admin-mobile-section="access">#{t("访问状态")}</h2>
                             <!--begin::Input group-->
                             <div class="row mb-6">
                                 <!--begin::Label-->
@@ -578,5 +567,5 @@
 </div>
 <!--end::Content-->
 
-#{ready("/assets/admin/controller/config/index.js?rev=theme-lazy-1")}
+#{ready("/assets/admin/controller/config/index.js?rev=ios27-7")}
 #{include file="../Footer.html"}

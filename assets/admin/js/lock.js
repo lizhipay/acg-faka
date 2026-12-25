@@ -43,6 +43,20 @@
         });
     }
 
+    // 返回键从浏览器缓存还原的画面可能是登出前的：先向服务器确认登录还在，不在就重载，由服务器带去登录页
+    window.addEventListener("pageshow", function (e) {
+        if (!e.persisted || onLockPage() || !window.jQuery) {
+            return;
+        }
+        jQuery.post("/admin/api/authentication/lockStatus", function (res) {
+            if (!res || res.code !== 200) {
+                location.reload();
+            } else if (res.data && res.data.locked) {
+                toLock();
+            }
+        }, "json");
+    });
+
     var mins = parseInt(typeof getVar === "function" ? getVar("LOCK_TIMEOUT") : 0, 10);
     if (!mins || mins <= 0 || onLockPage()) {
         return; //锁屏关闭或本身就在锁屏页

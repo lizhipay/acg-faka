@@ -444,10 +444,10 @@ if (!function_exists("css")) {
         $cdnSupport = $cdn ? 'class="cdn-support"' : '';
         if (is_array($resource)) {
             foreach ($resource as $item) {
-                $res .= sprintf('<link rel="stylesheet" href="%s" ' . $cdnSupport . '>', $item . '?v=' . APP_VERSION . $debugRandom);
+                $res .= sprintf('<link rel="stylesheet" href="%s" ' . $cdnSupport . '>', $item . (str_contains($item, "?") ? "&" : "?") . 'v=' . APP_VERSION . $debugRandom);
             }
         } else {
-            $res = sprintf('<link rel="stylesheet" href="%s" ' . $cdnSupport . '>', $resource . '?v=' . APP_VERSION . $debugRandom);
+            $res = sprintf('<link rel="stylesheet" href="%s" ' . $cdnSupport . '>', $resource . (str_contains($resource, "?") ? "&" : "?") . 'v=' . APP_VERSION . $debugRandom);
         }
         return $res;
     }

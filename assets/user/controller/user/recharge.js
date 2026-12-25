@@ -210,6 +210,9 @@
                     $('.pay-list').append(`<a class="button-click btn-pay${limit ? ' acg-pay-limited' : ''}${long}" data-id="${esc(item.id)}" role="button" tabindex="0" aria-pressed="false" style="line-height: 22px;color: #db66ac;"> <img src="${esc(item.icon)}" class="pay-icon"> ${limit ? `<span class="acg-pay-label"><span class="acg-pay-name">${name}</span><small class="acg-pay-limit"></small></span>` : name}</a>`);
                 });
                 Object.keys(_limits).length > 0 && payLimitStyle();
+                if (!res?.data?.length) {
+                    $('.pay-list').html(`<p style="grid-column:1/-1;margin:0;opacity:.72;">${i18n('暂无可用的支付方式')}</p>`);
+                }
 
                 $('.btn-pay').on('keydown', payKey).click(function () {
                     const breach = breachOf($(this).attr('data-id'));

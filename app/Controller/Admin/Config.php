@@ -75,7 +75,31 @@ class Config extends Manage
             "themes" => $themes,
             "themes_json" => is_string($themesJson) ? $themesJson : '[]',
             "user_center_mobile_theme" => \App\Model\Config::get("user_center_mobile_theme") ?: "0",
+            "overview" => $this->overview(),
         ]);
+    }
+
+    /**
+     * What the phone's list of settings shows beside the sections of the other pages: names and states only, never a secret.
+     */
+    private function overview(): array
+    {
+        $read = static function (string $key): array {
+            $stored = json_decode((string)\App\Model\Config::get($key), true);
+            return is_array($stored) ? $stored : [];
+        };
+        $sms = $read("sms_config");
+        $email = $read("email_config");
+        $platform = (int)($sms['platform'] ?? 0);
+        $credentials = [['accessKeyId', 'accessKeySecret'], ['tencentSecretId', 'tencentSecretKey'], ['dxbao_username', 'dxbao_password']][$platform] ?? [];
+        $ready = $credentials !== [] && array_filter($credentials, static fn(string $key): bool => empty($sms[$key])) === [];
+
+        return [
+            "sms" => $ready ? (string)$platform : "",
+            "email" => empty($email['password']) ? "" : (string)($email['username'] ?? ''),
+            "entrance" => \App\Model\Config::get("admin_entrance") ? "1" : "0",
+            "ip" => Client::HEADERS[Client::getClientMode()] ?? "",
+        ];
     }
 
     public function sms(): string

@@ -53,6 +53,58 @@
         </div>`;
     };
 
+    const phone = () => window.AdminMobile && AdminMobile.isEnabled() ? AdminMobile : null;
+
+    //On a phone the button says what it does
+    const ask = (text, run, confirm) => message.ask(text, run, undefined, phone() ? confirm : undefined);
+
+    const phoneRow = (api, item) => {
+        const el = api.ui.element;
+        const state = [item.code, item.enabled ? '' : i18n('已停用'), item.builtin ? '' : i18n('自定义')].filter(Boolean).join(' · ');
+        const name = [el('span', 'admin-mobile-lang__name', item.name), el('span', 'admin-mobile-lang__code', state)];
+        if (item.source) return api.ui.row({className: 'admin-mobile-lang', label: name, detail: i18n('源语言，全站文案以它为准')});
+
+        const ring = el('span', 'admin-mobile-lang__ring');
+        ring.style.setProperty('--value', `${Number(item.percent) || 0}%`);
+        return api.ui.row({
+            className: `admin-mobile-lang${item.enabled ? '' : ' is-off'}`,
+            label: name,
+            //Each count stays in one piece: a narrow row breaks at the dot
+            detail: [
+                el('span', 'admin-mobile-lang__count', `${i18n('已翻译')} ${item.translated} / ${item.total}`),
+                ' · ',
+                el('span', 'admin-mobile-lang__count', `${i18n('待翻译')} ${item.pending}`)
+            ],
+            value: [ring, `${item.percent}%`],
+            next: 'menu',
+            run: (event, node) => api.openActions({
+                title: item.name,
+                anchor: node.querySelector('.admin-mobile-row__next'),
+                actions: [
+                    {label: item.enabled ? i18n('停用') : i18n('启用'), icon: item.enabled ? 'eye-off' : 'eye', run: () => toggleLang(item)},
+                    {label: i18n('补齐词条'), icon: 'layers', run: () => seedLang(item)},
+                    ...(item.builtin ? [] : [{label: i18n('删除'), icon: 'trash', danger: true, group: true, run: () => removeLang(item)}])
+                ]
+            })
+        });
+    };
+
+    const drawPhone = () => {
+        const api = phone();
+        const card = document.querySelector('#lang-stat')?.closest('.lang-sites');
+        document.querySelector('.admin-mobile-langs')?.remove();
+        if (!api || !card || REGISTRY.length === 0) return;
+        card.before(api.ui.group({
+            className: 'admin-mobile-langs',
+            title: i18n('站点语言'),
+            rows: [
+                ...REGISTRY.map(item => phoneRow(api, item)),
+                api.ui.row({label: i18n('添加语言'), link: true, run: () => langModal()})
+            ],
+            note: i18n('停用的语言不再对访客提供，也不会再花钱翻译；自定义语言由 AI 翻译插件补全')
+        }));
+    };
+
     const loadRegistry = after => {
         util.post({
             url: '/admin/api/lang/langs',
@@ -68,6 +120,7 @@
                     name: item.enabled ? item.name : `${item.name}（${i18n('已停用')}）`
                 }));
                 $('#lang-stat').html(REGISTRY.map(langCard).join(''));
+                drawPhone();
                 if (typeof after === 'function') after();
             }
         });
@@ -89,7 +142,7 @@
                 form: [
                     {
                         title: '语言', name: 'code', type: 'select', dict: OPTIONS, search: true,
-                        placeholder: '输入中文名、母语名或语言代码搜索',
+                        placeholder: phone() ? '请选择' : '输入中文名、母语名或语言代码搜索',
                         tips: '显示名称与交给 AI 的翻译目标描述都已内置，不用填。添加后点「补齐词条」就能让翻译插件把整站翻过去。'
                     },
                     {
@@ -210,14 +263,7 @@
         table.render();
     };
 
-    loadRegistry(buildTable);
-
-    $('.btn-lang-add').off(namespace).on('click' + namespace, () => langModal());
-
-    //语言卡片是异步渲染出来的，事件委托到容器上，免得每次刷新都要重新绑一遍
-    $('#lang-stat').off(namespace).on('click' + namespace, '.btn-lang-toggle', function () {
-        const row = REGISTRY.find(item => item.code === $(this).data('code'));
-        if (!row) return;
+    const toggleLang = row => {
         const enable = !row.enabled;
         const apply = () => util.post('/admin/api/lang/langSave', {code: row.code, enabled: enable ? 1 : 0}, res => {
             if (!controllerActive) return;
@@ -230,11 +276,11 @@
             apply();
             return;
         }
-        message.ask(i18n('停用「{0}」后访客不再能切到它，翻译插件也不再为它翻译。已有译文会保留，随时可以再启用。确认停用？')
-            .replace('{0}', row.name), apply);
-    }).on('click' + namespace, '.btn-lang-seed', function () {
-        const row = REGISTRY.find(item => item.code === $(this).data('code'));
-        if (!row) return;
+        ask(i18n('停用「{0}」后访客不再能切到它，翻译插件也不再为它翻译。已有译文会保留，随时可以再启用。确认停用？')
+            .replace('{0}', row.name), apply, '停用');
+    };
+
+    const seedLang = row => {
         //新语言在库里一条记录都没有，只靠访客访问时的 miss 收集要攒很久才够用
         message.ask(i18n('把现有词条全量复制一份给「{0}」并投递给翻译插件，已有译文不会被覆盖，确认？').replace('{0}', row.name), () => {
             util.post('/admin/api/lang/langSeed', {code: row.code}, res => {
@@ -244,10 +290,10 @@
                 if (table) table.refresh();
             });
         });
-    }).on('click' + namespace, '.btn-lang-remove', function () {
-        const row = REGISTRY.find(item => item.code === $(this).data('code'));
-        if (!row) return;
-        message.ask(i18n('删除「{0}」会同时清空它的全部译文（{1} 条），且不可恢复。只是暂时不想用的话请改为「停用」。确认删除？')
+    };
+
+    const removeLang = row => {
+        ask(i18n('删除「{0}」会同时清空它的全部译文（{1} 条），且不可恢复。只是暂时不想用的话请改为「停用」。确认删除？')
             .replace('{0}', row.name).replace('{1}', row.total), () => {
             util.post('/admin/api/lang/langDel', {code: row.code}, res => {
                 if (!controllerActive) return;
@@ -255,8 +301,22 @@
                 renderStat();
                 if (table) table.refresh();
             });
+        }, '删除');
+    };
+
+    loadRegistry(buildTable);
+
+    $('.btn-lang-add').off(namespace).on('click' + namespace, () => langModal());
+
+    //语言卡片是异步渲染出来的，事件委托到容器上，免得每次刷新都要重新绑一遍
+    $('#lang-stat').off(namespace);
+    [['.btn-lang-toggle', toggleLang], ['.btn-lang-seed', seedLang], ['.btn-lang-remove', removeLang]].forEach(([selector, run]) => {
+        $('#lang-stat').on('click' + namespace, selector, function () {
+            const row = REGISTRY.find(item => item.code === $(this).data('code'));
+            if (row) run(row);
         });
     });
+    $(document).off(namespace).on(`admin:mobile:mount${namespace} admin:mobile:unmount${namespace}`, drawPhone);
 
     $('.btn-lang-rebuild').off(namespace).on('click' + namespace, () => {
         util.post('/admin/api/lang/rebuild', {}, res => {
@@ -273,14 +333,14 @@
             layer.msg(i18n('请至少勾选 1 个词条'));
             return;
         }
-        message.ask(i18n('将清空选中词条的译文并交给翻译插件重新翻译，确认？'), () => {
+        ask(i18n('将清空选中词条的译文并交给翻译插件重新翻译，确认？'), () => {
             util.post('/admin/api/lang/retranslate', {list: data}, res => {
                 if (!controllerActive || !table) return;
                 message.success(res.msg || i18n('已标记重译'));
                 table.refresh();
                 renderStat();
             });
-        });
+        }, '重译');
     });
 
     //队列文件可能因崩溃、清盘、插件重装丢失，导致词条卡在"待翻译"却没人再投递；
@@ -326,14 +386,14 @@
             layer.msg(i18n('请至少勾选 1 个词条'));
             return;
         }
-        message.ask(i18n('删除后该词条会在下次出现时重新入库，确认删除？'), () => {
+        ask(i18n('删除后该词条会在下次出现时重新入库，确认删除？'), () => {
             util.post('/admin/api/lang/del', {list: data}, res => {
                 if (!controllerActive || !table) return;
                 message.success(res.msg || i18n('删除成功'));
                 table.refresh();
                 renderStat();
             });
-        });
+        }, '删除');
     });
 
     function destroy() {
@@ -341,6 +401,7 @@
         controllerActive = false;
         $('.btn-lang-rebuild, .btn-lang-retranslate, .btn-lang-resend, .btn-lang-scan, .btn-lang-del, .btn-lang-add, .btn-lang-recycle').off(namespace);
         $('#lang-stat').off(namespace);
+        $(document).off(namespace);
         if (table && !table.isDestroyed && typeof table.destroy === 'function') table.destroy();
         table = null;
         window.__mdConfigLangDestroy = null;

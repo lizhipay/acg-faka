@@ -1,0 +1,464 @@
+/* App bar, large title, page tabs, tab bar and search field */
+@media (max-width: 991.98px) {
+    html[data-admin-layout="mobile"][data-theme] .admin-mobile-icon {
+        display: block;
+        width: 24px;
+        height: 24px;
+        flex: none;
+        fill: none;
+        stroke: currentColor;
+        stroke-width: 1.8;
+        stroke-linecap: round;
+        stroke-linejoin: round;
+        vector-effect: none;
+    }
+    html[data-admin-layout="mobile"][data-theme] .admin-mobile-icon.is-fill { fill: currentColor; fill-rule: evenodd; stroke: none; }
+    html[data-admin-layout="mobile"][data-theme] .admin-mobile-icon.is-heavy { stroke-width: 2.2; }
+    html[data-admin-layout="mobile"][data-theme] .admin-mobile-icon.is-dots { stroke-width: 3.4; }
+    html[data-admin-layout="mobile"][data-theme] .admin-mobile-icon.material-icons-outlined {
+        width: auto;
+        height: auto;
+        font-size: 24px;
+        line-height: 1;
+    }
+
+    /* App bar: transparent over the large title, one frosted strip once the page has scrolled */
+    html[data-admin-layout="mobile"][data-theme] .admin-mobile-appbar {
+        position: fixed;
+        z-index: 11000;
+        inset: 0 0 auto;
+        display: block;
+        height: calc(var(--admin-mobile-appbar-height) + var(--admin-mobile-safe-top));
+        color: var(--admin-mobile-text);
+        pointer-events: none;
+    }
+    /* Reaches above the page so Safari's status bar area shows the same strip */
+    html[data-admin-layout="mobile"][data-theme] .admin-mobile-appbar__veil {
+        position: absolute;
+        inset: -120px 0 0;
+        background: var(--admin-mobile-bar);
+        -webkit-backdrop-filter: blur(22px) saturate(180%);
+        backdrop-filter: blur(22px) saturate(180%);
+        box-shadow: 0 .5px 0 var(--admin-mobile-line);
+        opacity: 0;
+        transition: opacity .2s linear;
+    }
+    html[data-admin-layout="mobile"][data-theme] .admin-mobile-appbar.is-solid .admin-mobile-appbar__veil { opacity: 1; }
+    html[data-admin-layout="mobile"][data-theme] .admin-mobile-appbar__row {
+        position: absolute;
+        top: max(var(--admin-mobile-safe-top), 8px);
+        right: calc(var(--admin-mobile-gutter) + var(--admin-mobile-safe-right));
+        left: calc(var(--admin-mobile-gutter) + var(--admin-mobile-safe-left));
+        display: flex;
+        height: 44px;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+    }
+    html[data-admin-layout="mobile"][data-theme] .admin-mobile-appbar__row > * { pointer-events: auto; }
+    html[data-admin-layout="mobile"][data-theme] .admin-mobile-appbar__lead,
+    html[data-admin-layout="mobile"][data-theme] .admin-mobile-appbar__trail { display: flex; min-width: 0; align-items: center; gap: 8px; }
+    html[data-admin-layout="mobile"][data-theme] .admin-mobile-appbar__trail { margin-left: auto; }
+    html[data-admin-layout="mobile"][data-theme] .admin-mobile-appbar__title {
+        position: absolute;
+        right: var(--admin-mobile-bar-right, 60px);
+        left: var(--admin-mobile-bar-left, 60px);
+        overflow: hidden;
+        font-size: 17px;
+        font-weight: 600;
+        line-height: 22px;
+        text-align: center;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        opacity: 0;
+        pointer-events: none;
+        transform: translateY(6px);
+        transition: opacity .2s, transform .28s var(--admin-mobile-ease);
+    }
+    html[data-admin-layout="mobile"][data-theme] .admin-mobile-appbar.is-solid .admin-mobile-appbar__title,
+    html[data-admin-layout="mobile"][data-theme][data-admin-mobile-title]:not([data-admin-mobile-view]) .admin-mobile-appbar__title { opacity: 1; transform: none; }
+
+    /* A glass capsule holding one or more round icon buttons */
+    html[data-admin-layout="mobile"][data-theme] .admin-mobile-pill {
+        display: inline-flex;
+        height: 44px;
+        flex: none;
+        align-items: center;
+        border-radius: 22px;
+        transition: transform .3s var(--admin-mobile-spring);
+    }
+    html[data-admin-layout="mobile"][data-theme] .admin-mobile-pill:active { transform: scale(1.05); }
+    html[data-admin-layout="mobile"][data-theme] .admin-mobile-pill[hidden] { display: none; }
+    html[data-admin-layout="mobile"][data-theme] :is(.admin-mobile-pill, .admin-mobile-appbar__top) > :is(button, a) {
+        position: relative;
+        z-index: 3;
+        display: grid;
+        width: 44px;
+        height: 44px;
+        flex: none;
+        place-items: center;
+        margin: 0;
+        border: 0;
+        border-radius: 22px;
+        padding: 0;
+        background: none;
+        color: inherit;
+        text-decoration: none;
+    }
+    html[data-admin-layout="mobile"][data-theme] :is(.admin-mobile-pill, .admin-mobile-appbar__top) > :is(button, a)[hidden] { display: none; }
+    html[data-admin-layout="mobile"][data-theme] :is(.admin-mobile-pill, .admin-mobile-appbar__top) > * + * { margin-left: -2px; }
+    html[data-admin-layout="mobile"][data-theme] :is(.admin-mobile-pill, .admin-mobile-appbar__top) .admin-mobile-icon { width: 23px; height: 23px; stroke-width: 2; }
+    html[data-admin-layout="mobile"][data-theme] .admin-mobile-pill .admin-mobile-icon.is-dots { stroke-width: 3.4; }
+    html[data-admin-layout="mobile"][data-theme] .admin-mobile-pill .admin-mobile-icon.is-heavy { stroke-width: 2.3; }
+    html[data-admin-layout="mobile"][data-theme] .admin-mobile-pill > .is-active { color: var(--admin-mobile-primary-ink); }
+    html[data-admin-layout="mobile"][data-theme] .admin-mobile-pill > .is-text { width: auto; padding: 0 16px; font-size: 17px; font-weight: 500; }
+    html[data-admin-layout="mobile"][data-theme] .admin-mobile-pill > :is(button, a):is(:disabled, [aria-disabled="true"]) { color: var(--admin-mobile-faint); }
+    html[data-admin-layout="mobile"][data-theme] .admin-mobile-pill.is-primary { background: var(--admin-mobile-primary-fill); color: #fff; }
+    html[data-admin-layout="mobile"][data-theme] .admin-mobile-pill.is-primary.is-danger { background: var(--admin-mobile-danger-fill); }
+    html[data-admin-layout="mobile"][data-theme] .admin-mobile-pill.is-primary:has(> :disabled) { background: var(--admin-mobile-glass-tint); }
+    html[data-admin-layout="mobile"][data-theme] .admin-mobile-pill__badge {
+        position: absolute;
+        top: 3px;
+        left: 24px;
+        min-width: 17px;
+        height: auto;
+        min-height: 17px;
+        border-radius: 99px;
+        padding: 0 5px;
+        background: var(--admin-mobile-primary-fill);
+        color: #fff;
+        font-size: 11px;
+        font-weight: 600;
+        letter-spacing: 0;
+        line-height: 1.54;
+        text-align: center;
+    }
+    html[data-admin-layout="mobile"][data-theme] .admin-mobile-pill__badge.is-alert { background: var(--admin-mobile-danger-fill); }
+
+    html[data-admin-layout="mobile"][data-theme] .admin-mobile-appbar__actions { display: flex; align-items: center; gap: 8px; }
+    html[data-admin-layout="mobile"][data-theme] .admin-mobile-appbar__actions:empty { display: none; }
+
+    /* Unsaved changes: a dot beside the title */
+    html[data-admin-layout="mobile"][data-theme][data-admin-mobile-page-dirty] :is(.admin-mobile-appbar__title, .admin-mobile-heading h1)::after {
+        display: inline-block;
+        width: 8px;
+        height: 8px;
+        margin-inline-start: 8px;
+        border-radius: 50%;
+        background: var(--admin-mobile-warning);
+        content: "";
+        vertical-align: middle;
+    }
+
+    /* Store link, account and store messages. chip.js and social.js append their own buttons in here */
+    html[data-admin-layout="mobile"][data-theme] .admin-mobile-appbar__top { display: none; height: 44px; flex: none; align-items: center; border-radius: 22px; }
+    html[data-admin-layout="mobile"][data-theme][data-admin-mobile-extras] .admin-mobile-appbar__top:has(> :not([hidden])) { display: inline-flex; }
+    html[data-admin-layout="mobile"][data-theme] .admin-mobile-appbar__top > [data-admin-mobile-store][aria-current="page"] { color: var(--admin-mobile-primary-ink); }
+
+    /* Large title and page tabs scroll away with the page */
+    html[data-admin-layout="mobile"][data-theme] .admin-mobile-heading {
+        display: block;
+        padding:
+            4px
+            calc(var(--admin-mobile-gutter) + var(--admin-mobile-safe-right))
+            12px
+            calc(var(--admin-mobile-gutter) + var(--admin-mobile-safe-left));
+    }
+    html[data-admin-layout="mobile"][data-theme] .admin-mobile-heading h1 {
+        margin: 0;
+        color: var(--admin-mobile-text);
+        font-size: 34px;
+        font-weight: 700;
+        letter-spacing: -.005em;
+        line-height: 41px;
+        overflow-wrap: anywhere;
+        text-wrap: balance;
+    }
+    html[data-admin-layout="mobile"][data-theme][data-admin-mobile-title="compact"] .admin-mobile-heading h1 { display: none; }
+    html[data-admin-layout="mobile"][data-theme][data-admin-mobile-title="compact"] .admin-mobile-heading:not(:has(.admin-mobile-context-tabs:not([hidden]))) { padding-bottom: 2px; }
+    html[data-admin-layout="mobile"][data-theme][data-admin-mobile-title="none"] .admin-mobile-heading { display: none; }
+
+    /* The track is the content box; the 4px around it only make the tabs easier to hit */
+    html[data-admin-layout="mobile"][data-theme] .admin-mobile-context-tabs {
+        display: flex;
+        height: 48px;
+        margin: 6px -4px -4px;
+        border-radius: 24px;
+        padding: 4px;
+        background: var(--admin-mobile-fill) content-box;
+        -webkit-mask: linear-gradient(#000 0 0) content-box;
+        mask: linear-gradient(#000 0 0) content-box;
+        overflow-x: auto;
+        overscroll-behavior-x: contain;
+        scrollbar-width: none;
+    }
+    html[data-admin-layout="mobile"][data-theme] .admin-mobile-context-tabs::-webkit-scrollbar { display: none; }
+    html[data-admin-layout="mobile"][data-theme] .admin-mobile-context-tabs[hidden] { display: none; }
+    /* Room is kept while the page's own tabs are still being read, so the page does not jump */
+    html[data-admin-layout="mobile"][data-theme]:not([data-admin-mobile-tabs-off]):has(#kt_toolbar .md-tabs a[href]) .admin-mobile-context-tabs[hidden] { display: flex; visibility: hidden; }
+    html[data-admin-layout="mobile"][data-theme] .admin-mobile-context-tab {
+        position: relative;
+        display: flex;
+        min-width: max-content;
+        height: 36px;
+        flex: 1 0 auto;
+        align-items: center;
+        justify-content: center;
+        gap: 6px;
+        margin: 2px 0;
+        border: 0;
+        border-radius: 18px;
+        padding: 0 14px;
+        background: none;
+        color: var(--admin-mobile-text);
+        font-size: 15px;
+        font-weight: 500;
+        line-height: 20px;
+        text-decoration: none;
+        white-space: nowrap;
+        transition: background-color .25s, box-shadow .25s;
+    }
+    html[data-admin-layout="mobile"][data-theme] .admin-mobile-context-tab:first-child { margin-left: 2px; }
+    html[data-admin-layout="mobile"][data-theme] .admin-mobile-context-tab:last-child { margin-right: 2px; }
+    html[data-admin-layout="mobile"][data-theme] .admin-mobile-context-tab::after { position: absolute; inset: -6px 0; content: ""; }
+    html[data-admin-layout="mobile"][data-theme] .admin-mobile-context-tab:focus-visible { outline-offset: -3px; }
+    html[data-admin-layout="mobile"][data-theme] .admin-mobile-context-tab.is-active {
+        background: var(--admin-mobile-pick, var(--admin-mobile-surface));
+        font-weight: 600;
+        box-shadow: 0 1px 4px rgba(0, 0, 0, .1), 0 0 0 .5px rgba(0, 0, 0, .04);
+    }
+    html[data-admin-layout="mobile"][data-theme][data-theme="dark"] .admin-mobile-context-tab.is-active { --admin-mobile-pick: #636366; }
+    html[data-admin-layout="mobile"][data-theme] .admin-mobile-context-tab :is(i, .menu-icon, .material-icons, .material-icons-outlined, svg) { display: none; }
+
+    /* Tab bar */
+    html[data-admin-layout="mobile"][data-theme] .admin-mobile-bottom-nav {
+        --size: 62px;
+        position: fixed;
+        z-index: 11000;
+        right: calc(21px + var(--admin-mobile-safe-right));
+        bottom: calc(max(var(--admin-mobile-safe-bottom) - 13px, 12px) + var(--admin-mobile-nav-lift));
+        left: calc(21px + var(--admin-mobile-safe-left));
+        display: flex;
+        max-width: 480px;
+        height: var(--size);
+        justify-content: space-between;
+        gap: 8px;
+        margin: 0 auto;
+        pointer-events: none;
+        transition: transform .46s var(--admin-mobile-ease), opacity .25s, visibility .25s;
+    }
+    html[data-admin-layout="mobile"][data-theme] .admin-mobile-bottom-nav > * { pointer-events: auto; }
+    /* It never slides over the lower edge: Safari would remember it there and keep a solid band under the page */
+    html[data-admin-layout="mobile"][data-theme] .admin-mobile-bottom-nav.is-away { opacity: 0; visibility: hidden; transform: scale(.92); }
+    html[data-admin-layout="mobile"][data-theme] .admin-mobile-tabbar {
+        display: grid;
+        max-width: 100%;
+        height: var(--size);
+        flex: 1;
+        grid-auto-columns: 1fr;
+        grid-auto-flow: column;
+        border-radius: 31px;
+        padding: 4px;
+        overflow: hidden;
+        transition: max-width .5s var(--admin-mobile-ease);
+    }
+    html[data-admin-layout="mobile"][data-theme] .admin-mobile-tabbar > :is(a, button) {
+        position: relative;
+        z-index: 1;
+        display: flex;
+        min-width: 0;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 2px;
+        margin: 0;
+        border: 0;
+        border-radius: 27px;
+        padding: 0 2px;
+        background: none;
+        color: inherit;
+        font-size: 10.5px;
+        font-weight: 600;
+        letter-spacing: 0;
+        line-height: 13px;
+        text-decoration: none;
+        transition: opacity .25s;
+    }
+    html[data-admin-layout="mobile"][data-theme] .admin-mobile-tabbar .admin-mobile-icon { width: 27px; height: 27px; }
+    html[data-admin-layout="mobile"][data-theme] .admin-mobile-tabbar > :is(a, button) > span:last-child { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    html[data-admin-layout="mobile"][data-theme] .admin-mobile-tabbar > .is-active { color: var(--admin-mobile-primary); }
+    html[data-admin-layout="mobile"][data-theme] .admin-mobile-tabbar > .is-active > span:last-child { color: var(--admin-mobile-glass-pick-ink); }
+    html[data-admin-layout="mobile"][data-theme] .admin-mobile-tabbar__pick {
+        position: absolute;
+        z-index: 0;
+        top: 4px;
+        bottom: 4px;
+        left: 4px;
+        width: calc((100% - 8px) / 4);
+        border-radius: 27px;
+        /* Denser than the glass around it, so what lies under the bar never dims the selected label */
+        background: linear-gradient(var(--admin-mobile-glass-pick), var(--admin-mobile-glass-pick)), var(--admin-mobile-glass-pick-base);
+        transform: translateX(calc(var(--admin-mobile-tab, 0) * 100%));
+        transition: transform .5s var(--admin-mobile-spring), opacity .2s;
+    }
+    html[data-admin-layout="mobile"][data-theme] .admin-mobile-tabbar.is-tracking .admin-mobile-tabbar__pick { transition-duration: .12s; transition-timing-function: linear; }
+    html[data-admin-layout="mobile"][data-theme] .admin-mobile-ticket-badge {
+        position: absolute;
+        top: 3px;
+        left: calc(50% + 5px);
+        min-width: 17px;
+        height: auto;
+        min-height: 17px;
+        border: 0;
+        border-radius: 99px;
+        padding: 0 5px;
+        background: var(--admin-mobile-danger-fill);
+        color: #fff;
+        font-size: 11px;
+        font-weight: 600;
+        letter-spacing: 0;
+        line-height: 1.54;
+        text-align: center;
+        transform: none;
+    }
+    html[data-admin-layout="mobile"][data-theme] .admin-mobile-ticket-badge[hidden] { display: none; }
+
+    /* Scrolled down: the bar folds into the current tab */
+    html[data-admin-layout="mobile"][data-theme] .admin-mobile-bottom-nav:is(.is-min, .is-seek) .admin-mobile-tabbar { max-width: var(--size); }
+    html[data-admin-layout="mobile"][data-theme] .admin-mobile-bottom-nav:is(.is-min, .is-seek) .admin-mobile-tabbar > :is(a, button) { position: absolute; inset: 4px; }
+    html[data-admin-layout="mobile"][data-theme] .admin-mobile-bottom-nav:is(.is-min, .is-seek) .admin-mobile-tabbar > :is(a, button):not(.is-active) { opacity: 0; pointer-events: none; }
+    html[data-admin-layout="mobile"][data-theme] .admin-mobile-bottom-nav:is(.is-min, .is-seek) .admin-mobile-tabbar > :is(a, button) > span:last-child,
+    html[data-admin-layout="mobile"][data-theme] .admin-mobile-bottom-nav:is(.is-min, .is-seek) .admin-mobile-ticket-badge { display: none; }
+    html[data-admin-layout="mobile"][data-theme] .admin-mobile-bottom-nav:is(.is-min, .is-seek) .admin-mobile-tabbar__pick { opacity: 0; }
+    html[data-admin-layout="mobile"][data-theme] .admin-mobile-bottom-nav.is-seek .admin-mobile-tabbar { flex: 0 0 var(--size); }
+    html[data-admin-layout="mobile"][data-theme] .admin-mobile-bottom-nav.is-seek .admin-mobile-tabbar > .is-active { color: inherit; }
+
+    /* Search: a round button that opens into the field */
+    html[data-admin-layout="mobile"][data-theme] .admin-mobile-find {
+        display: flex;
+        width: var(--size);
+        height: var(--size);
+        flex: none;
+        align-items: center;
+        border-radius: 31px;
+        overflow: hidden;
+        transition: height .4s var(--admin-mobile-ease);
+    }
+    html[data-admin-layout="mobile"][data-theme] .admin-mobile-find > button {
+        display: grid;
+        width: var(--size);
+        height: var(--size);
+        flex: none;
+        place-items: center;
+        margin: 0;
+        border: 0;
+        border-radius: 31px;
+        padding: 0;
+        background: none;
+        color: inherit;
+    }
+    html[data-admin-layout="mobile"][data-theme] .admin-mobile-find .admin-mobile-icon { width: 26px; height: 26px; stroke-width: 2.1; }
+    html[data-admin-layout="mobile"][data-theme] .admin-mobile-find input { display: none; }
+    html[data-admin-layout="mobile"][data-theme] .admin-mobile-bottom-nav.is-seek .admin-mobile-find { flex: 1; }
+    html[data-admin-layout="mobile"][data-theme] .admin-mobile-bottom-nav.is-seek .admin-mobile-find > button { width: 50px; }
+    html[data-admin-layout="mobile"][data-theme] .admin-mobile-bottom-nav.is-seek .admin-mobile-find .admin-mobile-icon { width: 22px; height: 22px; }
+    html[data-admin-layout="mobile"][data-theme] .admin-mobile-bottom-nav.is-seek .admin-mobile-find input {
+        display: block;
+        min-width: 0;
+        height: 100%;
+        flex: 1;
+        border: 0;
+        outline: 0;
+        padding: 0 18px 0 0;
+        background: none;
+        color: inherit;
+        font-size: 17px;
+        letter-spacing: inherit;
+        -webkit-appearance: none;
+        appearance: none;
+    }
+    html[data-admin-layout="mobile"][data-theme] .admin-mobile-find input::-webkit-search-cancel-button { display: none; }
+    html[data-admin-layout="mobile"][data-theme] .admin-mobile-find input::placeholder { color: var(--admin-mobile-muted); opacity: 1; }
+    html[data-admin-layout="mobile"][data-theme] .admin-mobile-find__cancel {
+        display: none;
+        width: 50px;
+        height: 50px;
+        flex: none;
+        place-items: center;
+        border: 0;
+        border-radius: 25px;
+        padding: 0;
+    }
+
+    /* Typing: the field rides on top of the keyboard, the tab circle makes room for the cancel button */
+    html[data-admin-layout="mobile"][data-theme] .admin-mobile-bottom-nav.is-typing {
+        --size: 50px;
+        right: 12px;
+        bottom: calc(var(--admin-mobile-keyboard) + 10px);
+        left: 12px;
+        max-width: none;
+    }
+    html[data-admin-layout="mobile"][data-theme] .admin-mobile-bottom-nav.is-typing .admin-mobile-tabbar { display: none; }
+    html[data-admin-layout="mobile"][data-theme] .admin-mobile-bottom-nav.is-typing .admin-mobile-find__cancel { display: grid; }
+
+    html[data-admin-layout="mobile"][data-theme][data-admin-mobile-tabbar="hidden"] { --admin-mobile-nav-height: 0px; }
+
+    /* The keyboard covers the lower half: everything that floats steps aside, except the search field itself */
+    html[data-admin-layout="mobile"][data-theme]:is([data-admin-mobile-keyboard-open], [data-admin-mobile-keyboard-closing]) .admin-mobile-bottom-nav:not(.is-typing) {
+        opacity: 0;
+        visibility: hidden;
+        transform: scale(.92);
+        transition-duration: 0s;
+    }
+
+    /* A large sheet covers the bars, so they stop taking part in blur work underneath it */
+    html[data-admin-layout="mobile"][data-theme]:has(.admin-mobile-overlay--task.is-open) .admin-mobile-bottom-nav,
+    html[data-admin-layout="mobile"][data-theme]:has(.admin-mobile-layer-popup--task) .admin-mobile-bottom-nav { visibility: hidden; }
+
+    /* Root views: everything and search. The page underneath keeps its layout but leaves the flow */
+    html[data-admin-layout="mobile"][data-theme] .admin-mobile-view {
+        padding:
+            4px
+            calc(var(--admin-mobile-gutter) + var(--admin-mobile-safe-right))
+            24px
+            calc(var(--admin-mobile-gutter) + var(--admin-mobile-safe-left));
+    }
+    html[data-admin-layout="mobile"][data-theme] .admin-mobile-view > h1 {
+        margin: 0 0 12px;
+        color: var(--admin-mobile-text);
+        font-size: 34px;
+        font-weight: 700;
+        letter-spacing: -.005em;
+        line-height: 41px;
+    }
+    html[data-admin-layout="mobile"][data-theme][data-admin-mobile-view="all"] .admin-mobile-view[data-admin-mobile-view-panel="all"],
+    html[data-admin-layout="mobile"][data-theme][data-admin-mobile-view="search"] .admin-mobile-view[data-admin-mobile-view-panel="search"] { display: block; animation: admin-mobile-fade .16s linear backwards; }
+    html[data-admin-layout="mobile"][data-theme][data-admin-mobile-view] .admin-mobile-heading { display: none; }
+    html[data-admin-layout="mobile"][data-theme][data-admin-mobile-view] #pjax-container {
+        position: fixed;
+        z-index: -1;
+        inset: 0;
+        visibility: hidden;
+        overflow: hidden;
+        pointer-events: none;
+    }
+    html[data-admin-layout="mobile"][data-theme][data-admin-mobile-view] #pjax-container * { visibility: hidden !important; }
+}
+
+@media (max-width: 991.98px) and (min-width: 700px) {
+    html[data-admin-layout="mobile"][data-theme] .admin-mobile-appbar__row {
+        right: max(calc((100vw - 780px) / 2 + 16px), calc(16px + var(--admin-mobile-safe-right)));
+        left: max(calc((100vw - 780px) / 2 + 16px), calc(16px + var(--admin-mobile-safe-left)));
+    }
+}
+
+/* Low landscape screens: icon beside label, a shorter bar */
+@media (max-width: 991.98px) and (orientation: landscape) and (max-height: 520px) {
+    :root { --admin-mobile-nav-height: 66px; }
+    html[data-admin-layout="mobile"][data-theme] .admin-mobile-bottom-nav { --size: 52px; }
+    html[data-admin-layout="mobile"][data-theme] .admin-mobile-tabbar > :is(a, button) { flex-direction: row; gap: 6px; font-size: 13px; }
+    html[data-admin-layout="mobile"][data-theme] .admin-mobile-tabbar .admin-mobile-icon { width: 22px; height: 22px; }
+    html[data-admin-layout="mobile"][data-theme] .admin-mobile-ticket-badge { position: relative; top: auto; left: auto; margin: -16px -4px 0 -17px; }
+    html[data-admin-layout="mobile"][data-theme] :is(.admin-mobile-heading, .admin-mobile-view > h1) { padding-top: 0; }
+    html[data-admin-layout="mobile"][data-theme] :is(.admin-mobile-heading h1, .admin-mobile-view > h1) { font-size: 28px; line-height: 34px; }
+}

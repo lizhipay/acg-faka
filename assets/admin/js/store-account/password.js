@@ -10,7 +10,20 @@
     const MIN = 6;
     const MAX = 26;
 
+    // On the phone: a row of the admin's own form (js/mobile/fields.js), with its error below the text.
+    const phoneField = (mobile, label, input, extra) => {
+        input.className = '';
+        const node = h('div', {class: 'admin-mobile-field'},
+            h('label', {class: 'admin-mobile-field__label required', for: input.id, text: label}),
+            h('div', {class: 'admin-mobile-field__control'}, input, extra || null));
+        return {node, input, error: {get hidden() { return !node.classList.contains('admin-mobile-field-invalid'); }}, set(message) {
+            if (message) mobile.fields.setError(node, message);
+            else mobile.fields.clearError(node);
+        }};
+    };
+
     const field = (label, input, extra) => {
+        if (SA.phone()) return phoneField(SA.phone(), label, input, extra);
         const error = h('p', {class: 'sa-field__error', id: input.id + '-error', role: 'alert', hidden: true});
         input.setAttribute('aria-describedby', [input.getAttribute('aria-describedby'), error.id].filter(Boolean).join(' '));
         const node = h('div', {class: 'sa-field'},
@@ -25,45 +38,63 @@
         }};
     };
 
-    const open = opener => {
-        const oldInput = h('input', {id: uid('sa-pw-old'), class: 'sa-input__control', type: 'password', autocomplete: 'current-password', 'data-autofocus': true, placeholder: i18n('请输入旧密码')});
-        const newInput = h('input', {id: uid('sa-pw-new'), class: 'sa-input__control', type: 'password', autocomplete: 'new-password', maxlength: String(MAX), placeholder: i18n('6位字符以上')});
-        const reveal = h('button', {type: 'button', class: 'sa-icon-btn sa-input__reveal', 'aria-label': i18n('显示密码'), 'aria-pressed': 'false'}, mi('visibility'));
+    const revealButton = input => {
+        const reveal = h('button', {type: 'button', class: 'sa-icon-btn sa-input__reveal', 'aria-label': i18n('显示密码'), 'aria-pressed': 'false', 'aria-controls': input.id}, mi('visibility'));
         reveal.addEventListener('click', () => {
-            const show = newInput.type === 'password';
-            newInput.type = show ? 'text' : 'password';
+            const show = input.type === 'password';
+            input.type = show ? 'text' : 'password';
             reveal.setAttribute('aria-pressed', show ? 'true' : 'false');
             reveal.setAttribute('aria-label', show ? i18n('隐藏密码') : i18n('显示密码'));
-            reveal.firstChild.textContent = show ? 'visibility_off' : 'visibility';
+            reveal.replaceChildren(mi(show ? 'visibility_off' : 'visibility'));
         });
+        return reveal;
+    };
+
+    // The phone lays the rows out itself: `done` runs on Return in the last field. Returns the way to let go of them.
+    const phoneRows = (form, done) => {
+        const mobile = SA.phone();
+        const rows = mobile ? mobile.fields.mount(form, {onReturn: done}) : null;
+        return () => rows && rows.unmount();
+    };
+
+    const open = opener => {
+        const mobile = SA.phone();
+        const oldInput = h('input', {id: uid('sa-pw-old'), class: 'sa-input__control', type: 'password', autocomplete: 'current-password', 'data-autofocus': true, placeholder: i18n('请输入旧密码')});
+        const newInput = h('input', {id: uid('sa-pw-new'), class: 'sa-input__control', type: 'password', autocomplete: 'new-password', maxlength: String(MAX), placeholder: i18n('6位字符以上')});
         const oldField = field(i18n('旧密码'), oldInput);
-        const newField = field(i18n('新密码'), newInput, reveal);
+        const newField = field(i18n('新密码'), newInput, revealButton(newInput));
+        const caution = i18n('旧密码输入错误超过') + '10' + i18n('次，将会永久封禁账户，请慎重操作。');
+        const kickText = i18n('如果开启此功能，当您修改密码时，所有已登录服务器将被强制下线，必须使用新密码重新登录。建议仅在账号可能被他人盗用时使用，平时无需勾选。');
 
         const kickId = uid('sa-pw-kick');
-        const kick = h('input', {id: kickId, type: 'checkbox', class: 'sa-switch__input', role: 'switch', 'aria-describedby': kickId + '-desc'});
-        const kickRow = h('div', {class: 'sa-switch-row'},
+        const kickSwitch = mobile ? mobile.ui.toggle({label: i18n('踢除其他登录')}) : null;
+        const kick = kickSwitch ? kickSwitch.input : h('input', {id: kickId, type: 'checkbox', class: 'sa-switch__input', role: 'switch', 'aria-describedby': kickId + '-desc'});
+        const kickRow = kickSwitch ? mobile.ui.group({rows: kickSwitch, note: kickText}) : h('div', {class: 'sa-switch-row'},
             h('div', {class: 'sa-switch-row__text'},
                 h('label', {class: 'sa-field__label', for: kickId, text: i18n('踢除其他登录')}),
-                h('p', {class: 'sa-field__help', id: kickId + '-desc', text: i18n('如果开启此功能，当您修改密码时，所有已登录服务器将被强制下线，必须使用新密码重新登录。建议仅在账号可能被他人盗用时使用，平时无需勾选。')})),
+                h('p', {class: 'sa-field__help', id: kickId + '-desc', text: kickText})),
             h('label', {class: 'sa-switch', for: kickId}, kick, h('span', {class: 'sa-switch__track', 'aria-hidden': 'true'}, h('span', {class: 'sa-switch__thumb'}))));
 
         const general = h('div', {class: 'sa-pw__error', hidden: true});
-        const form = h('form', {class: 'sa-pw', novalidate: true},
-            SA.dialog.callout('warning', null, i18n('旧密码输入错误超过') + '10' + i18n('次，将会永久封禁账户，请慎重操作。')),
-            oldField.node, newField.node, kickRow, general,
-            h('button', {type: 'submit', hidden: true, tabindex: '-1', 'aria-hidden': 'true'}));
+        const enter = h('button', {type: 'submit', hidden: true, tabindex: '-1', 'aria-hidden': 'true'});
+        if (mobile) oldField.node.append(h('small', {class: 'admin-mobile-form-help', text: caution}));
+        const form = mobile
+            ? h('form', {class: 'sa-pw', novalidate: true}, h('div', {class: 'admin-mobile-fields'}, oldField.node, newField.node), general, kickRow, enter)
+            : h('form', {class: 'sa-pw', novalidate: true}, SA.dialog.callout('warning', null, caution), oldField.node, newField.node, kickRow, general, enter);
 
-        const cancel = SA.dialog.button(i18n('取消'), {variant: 'text', onClick: () => dlg.close()});
-        const submit = SA.dialog.button(i18n('确认修改'), {variant: 'primary', onClick: () => send()});
+        const cancel = SA.dialog.button(i18n('取消'), {variant: 'text', dismiss: true, onClick: () => dlg.close()});
+        const submit = SA.dialog.button(i18n('确认修改'), {variant: 'primary', head: true, onClick: () => send()});
+        const release = phoneRows(form, () => send());
         let sending = false;
 
         const dlg = SA.dialog.open({
-            title: i18n('修改应用商店账户密码'),
+            title: mobile ? i18n('修改密码') : i18n('修改应用商店账户密码'),
             size: 'sm',
             className: 'sa-dlg--password',
             opener: opener,
             body: form,
             footer: [cancel, submit],
+            onClose: release,
             canClose: () => {
                 if (sending) return false;
                 if (!oldInput.value && !newInput.value) return true;
@@ -124,6 +155,11 @@
                 SA.dialog.setLoading(submit, false, i18n('确认修改'));
                 const text = SA.errorText(error);
                 if (!text) return;
+                // the phone's sheet can be put away while the answer is still on its way
+                if (!form.isConnected) {
+                    SA.notify('error', text);
+                    return;
+                }
                 if (/旧密码|舊密碼|old password/i.test(text)) {
                     oldField.set(text);
                     oldInput.focus();
@@ -138,18 +174,6 @@
                 dlg.announce(text);
             });
         }
-    };
-
-    const revealButton = input => {
-        const reveal = h('button', {type: 'button', class: 'sa-icon-btn sa-input__reveal', 'aria-label': i18n('显示密码'), 'aria-pressed': 'false', 'aria-controls': input.id}, mi('visibility'));
-        reveal.addEventListener('click', () => {
-            const show = input.type === 'password';
-            input.type = show ? 'text' : 'password';
-            reveal.setAttribute('aria-pressed', show ? 'true' : 'false');
-            reveal.setAttribute('aria-label', show ? i18n('隐藏密码') : i18n('显示密码'));
-            reveal.firstChild.textContent = show ? 'visibility_off' : 'visibility';
-        });
-        return reveal;
     };
 
     /** options: {onClose()} */
@@ -171,21 +195,23 @@
             : h('p', {class: 'sa-pw__intro'}, h('span', {text: i18n('这个账户还没有登录密码。设置后，可以用账号和密码登录应用商店。')}));
         const general = h('div', {class: 'sa-pw__error', hidden: true});
         const form = h('form', {class: 'sa-pw', novalidate: true},
-            intro, userField, newField.node, againField.node, general,
+            intro, userField, SA.phone() ? h('div', {class: 'admin-mobile-fields'}, newField.node, againField.node) : [newField.node, againField.node], general,
             h('button', {type: 'submit', hidden: true, tabindex: '-1', 'aria-hidden': 'true'}));
 
-        const cancel = SA.dialog.button(i18n('取消'), {variant: 'text', onClick: () => dlg.close()});
-        const submit = SA.dialog.button(i18n('保存密码'), {variant: 'primary', onClick: () => send()});
+        const cancel = SA.dialog.button(i18n('取消'), {variant: 'text', dismiss: true, onClick: () => dlg.close()});
+        const submit = SA.dialog.button(i18n('保存密码'), {variant: 'primary', head: true, onClick: () => send()});
+        const release = phoneRows(form, () => send());
         let sending = false;
 
         const dlg = SA.dialog.open({
-            title: i18n('设置应用商店账户密码'),
+            title: SA.phone() ? i18n('设置密码') : i18n('设置应用商店账户密码'),
             size: 'sm',
             className: 'sa-dlg--password',
             opener: opener,
             body: form,
             footer: [cancel, submit],
             onClose: () => {
+                release();
                 if (typeof o.onClose === 'function') o.onClose();
             },
             canClose: () => {
@@ -251,6 +277,10 @@
                 SA.dialog.setLoading(submit, false, i18n('保存密码'));
                 const text = SA.errorText(error);
                 if (!text) return;
+                if (!form.isConnected) {
+                    SA.notify('error', text);
+                    return;
+                }
                 if (/密码|密碼|password/i.test(text) && !/已设置|已設定|already/i.test(text)) {
                     newField.set(text);
                     newInput.focus();

@@ -8,7 +8,7 @@
     const SA = window.StoreAccount;
     if (!SA || !SA.core || SA.chip) return;
 
-    const {h, mi, state, fill, count, avatar, emit, statusMarks} = SA;
+    const {h, state, fill, count, avatar, emit, statusMarks} = SA;
     const LEGACY_BADGES = '.store-text .store-level-badge, .store-text .store-dev-badge, .store-text .store-balance-badge';
     const LEGACY_ICONS = ['terminal', 'account_balance_wallet'];
 
@@ -38,11 +38,17 @@
         role: 0
     });
 
-    const pop = node => {
-        if (!node || SA.reducedMotion()) return;
-        node.classList.remove('is-pop');
-        void node.offsetWidth;
-        node.classList.add('is-pop');
+    // Only the dot on screen. Running it again needs a size read, which lays out the whole page, so opening one never asks for that.
+    const popDot = again => {
+        if (SA.reducedMotion()) return;
+        const dots = SA.phone() ? [appbarButton && appbarButton.dot] : Array.from(chips, chip => chip.dot);
+        dots.filter(Boolean).forEach(dot => {
+            if (again && dot.classList.contains('is-pop')) {
+                dot.classList.remove('is-pop');
+                void dot.offsetWidth;
+            }
+            dot.classList.add('is-pop');
+        });
     };
 
     /* ---------- desktop chip ---------- */
@@ -69,7 +75,9 @@
     };
 
     // An empty title keeps the chip's own tooltip from doubling up with the mark's.
-    const markNode = mark => h('span', {class: 'sa-mark sa-mark--' + mark.key, 'data-sa-tip': mark.tip, title: ''}, mi(mark.icon));
+    // Only the desktop shows the chip, also when the page was loaded as a phone and turned since: never the phone's icons.
+    const markNode = mark => h('span', {class: 'sa-mark sa-mark--' + mark.key, 'data-sa-tip': mark.tip, title: ''},
+        h('span', {class: 'material-icons-outlined', 'aria-hidden': 'true', text: mark.icon}));
 
     const statusLabel = marks => marks.length ? '，' + marks.map(mark => mark.text).join(' · ') : '';
 
@@ -100,21 +108,20 @@
         if (!bar) return null;
         if (appbarButton && appbarButton.button.isConnected) return appbarButton;
         const av = h('span', {class: 'sa-appbar__av'});
-        const dot = h('span', {class: 'sa-dot sa-dot--corner', 'aria-hidden': 'true', hidden: true}, h('span', {class: 'sa-dot__halo'}));
-        const mark = h('span', {class: 'sa-appbar__mark', 'aria-hidden': 'true', hidden: true});
+        const dot = h('span', {class: 'admin-mobile-pill__badge is-alert', 'aria-hidden': 'true', hidden: true});
         const button = h('button', {
             type: 'button',
-            class: 'admin-mobile-icon-button sa-appbar',
+            class: 'sa-appbar',
             'aria-haspopup': 'dialog',
             'aria-expanded': 'false'
-        }, h('span', {class: 'sa-appbar__ring'}, av, mark, dot));
+        }, av, dot);
         button.addEventListener('click', event => {
             event.preventDefault();
             if (SA.popover) SA.popover.toggle(button);
         });
         bar.append(button);
         bar.classList.add('sa-has-account');
-        appbarButton = {button, av, dot, mark};
+        appbarButton = {button, av, dot};
         return appbarButton;
     };
 
@@ -124,13 +131,8 @@
         if (!entry || !account) return;
         entry.av.replaceChildren(avatar(selfPerson(account), 30));
         entry.dot.hidden = state.unread <= 0;
-        // One corner mark only: the plan outranks the developer mark.
-        const marks = statusMarks(account);
-        const top = marks[0];
-        entry.mark.hidden = !top;
-        entry.mark.className = 'sa-appbar__mark' + (top ? ' sa-appbar__mark--' + top.key : '');
-        entry.mark.replaceChildren(...(top ? [mi(top.icon)] : []));
-        const label = i18n('应用商店账户') + statusLabel(marks) + '，' + unreadLabel(state.unread);
+        entry.dot.textContent = state.unread > 99 ? '99+' : String(state.unread);
+        const label = i18n('应用商店账户') + statusLabel(statusMarks(account)) + '，' + unreadLabel(state.unread);
         entry.button.setAttribute('aria-label', label);
         entry.button.title = label;
     };
@@ -149,10 +151,7 @@
     const onUnread = detail => {
         const unread = count(detail && detail.unread);
         paintAll();
-        if (unread > lastUnread) {
-            chips.forEach(chip => pop(chip.dot));
-            if (appbarButton) pop(appbarButton.dot);
-        }
+        if (unread > lastUnread) popDot(true);
         lastUnread = unread;
     };
 
@@ -186,10 +185,7 @@
         paintAll();
         lastUnread = state.unread;
         if (SA.poller) SA.poller.start(account.unread);
-        if (state.unread > 0) {
-            chips.forEach(chip => pop(chip.dot));
-            if (appbarButton) pop(appbarButton.dot);
-        }
+        if (state.unread > 0) popDot();
         emit('mounted', account);
         return true;
     };

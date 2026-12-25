@@ -1,5 +1,6 @@
 !function () {
     const namespace = '.mdManageSetController';
+    const mobileAdminEnabled = () => window.AdminMobile?.isEnabled?.() === true;
 
     if (typeof window.__mdManageSetDestroy === 'function') window.__mdManageSetDestroy();
 
@@ -217,11 +218,11 @@
                 syncSaveBusy();
                 message.error(res?.msg || i18n('个人设置保存失败'));
             },
-            fail: () => {
+            fail: xhr => {
                 if (!controllerActive) return;
                 saveInFlight = false;
                 syncSaveBusy();
-                message.error('网络异常，个人设置未保存');
+                message.error(mobileAdminEnabled() && xhr?.status ? '保存失败，请稍后重试' : '网络异常，个人设置未保存');
             }
         });
     }
@@ -387,20 +388,25 @@
         });
     }
 
+    function confirmSignOut(wide, narrow, run) {
+        if (mobileAdminEnabled()) window.AdminMobile.ask({...narrow, action: i18n('退出')}, run);
+        else message.ask(wide, run);
+    }
+
     $('#md-device-session-list').off(namespace).on('click' + namespace, '.md-device-session__revoke', function () {
         const sessionId = Number(this.dataset.sessionId || 0);
         if (!Number.isInteger(sessionId) || sessionId <= 0) return;
-        message.ask('确定让这台设备退出后台吗？', function () {
+        confirmSignOut('确定让这台设备退出后台吗？', {title: i18n('退出这台设备？')}, function () {
             runSessionAction('/admin/api/manage/revokeDeviceSession', {id: sessionId});
         });
     });
     $('.md-session-revoke-others').off(namespace).on('click' + namespace, function () {
-        message.ask('确定退出当前设备以外的全部设备吗？', function () {
+        confirmSignOut('确定退出当前设备以外的全部设备吗？', {title: i18n('退出其他设备？')}, function () {
             runSessionAction('/admin/api/manage/revokeOtherDeviceSessions', {});
         });
     });
     $('.md-session-revoke-all').off(namespace).on('click' + namespace, function () {
-        message.ask('确定退出全部设备吗？当前设备也需要重新登录。', function () {
+        confirmSignOut('确定退出全部设备吗？当前设备也需要重新登录。', {title: i18n('退出全部设备？'), text: i18n('当前设备也需要重新登录。')}, function () {
             runSessionAction('/admin/api/manage/revokeAllDeviceSessions', {}, redirectToLogin);
         });
     });

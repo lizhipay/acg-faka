@@ -17,7 +17,7 @@
         <!--begin::Container-->
         <div id="kt_content_container" class="container-fluid">
 
-            <div class="alert alert-primary d-flex align-items-center mb-5">
+            <div class="alert alert-primary d-flex align-items-center mb-5 md-price-template-tip">
                 <i class="fa-duotone fa-regular fa-circle-info fs-2 me-3"></i>
                 <div>
                     <b>#{t("加价模板")}</b>
@@ -41,6 +41,7 @@
                     <table id="price-template-table"></table>
                 </div>
             </div>
+            <p class="admin-mobile-only-section md-price-template-note">#{t("在成本价或当前售价上按百分比或固定金额加价，再套用到一批商品。上游调价后可再次套用。")}</p>
 
         </div>
         <!--end::Container-->
@@ -48,5 +49,5 @@
     <!--end::Post-->
 </div>
 <!--end::Content-->
-#{ready("/assets/admin/controller/shared/priceTemplate.js?rev=1178-chunk-apply")}
+#{ready("/assets/admin/controller/shared/priceTemplate.js?rev=ios27-7")}
 #{include file="../Footer.html"}

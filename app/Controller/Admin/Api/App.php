@@ -1367,7 +1367,8 @@ class App extends Manage
         ];
 
         //搜索条件：keyword 模糊搜索，其余三项是枚举。空值不下发，避免把"不筛选"当成筛选 0
-        $keyword = trim((string)($_POST['keyword'] ?? ''));
+        //表格搜索栏的值多带一层编码，和 plugins() 一样要再解一次，否则中文关键字永远搜不到
+        $keyword = trim(urldecode((string)($_POST['keyword'] ?? '')));
         if ($keyword !== '') {
             $query['keyword'] = $keyword;
         }
@@ -1925,7 +1926,12 @@ class App extends Manage
      */
     public function rebindPlan(): array
     {
-        return $this->json(data: $this->app->rebindPlan());
+        $plan = $this->app->rebindPlan();
+        foreach ($plan['plugins'] as &$plugin) {
+            $plugin['icon'] = $this->socialIcon($plugin['icon']);
+        }
+        unset($plugin);
+        return $this->json(data: $plan);
     }
 
     /**

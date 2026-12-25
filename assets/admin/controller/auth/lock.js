@@ -45,15 +45,15 @@
         if (passkeyBtn) {
             passkeyBtn.disabled = on;
         }
-        if (wideLabel && label) {
-            wideLabel.textContent = label;
+        if (wideLabel) {
+            wideLabel.textContent = label || wideLabel.getAttribute('data-lk-label');
         }
     }
 
     function unlocked() {
         setBusy(true, i18n('解锁成功，正在返回…'));
         body.classList.add('is-unlocking');
-        window.location.href = goto;
+        window.location.replace(goto);
     }
 
     function postP(url, data) {
@@ -130,6 +130,13 @@
             passkeyBtn.remove();
         }
     }
+
+    // Restored from the back/forward cache the page is still the faded one: let the server route it again
+    window.addEventListener('pageshow', (e) => {
+        if (e.persisted && body.classList.contains('is-unlocking')) {
+            window.location.reload();
+        }
+    });
 
     pass && pass.focus();
 }();

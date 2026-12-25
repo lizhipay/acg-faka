@@ -1,5 +1,5 @@
-/* Account popover (desktop, anchored under the chip) / bottom sheet (mobile): identity, developer balance and
-   plan, latest unread notices with deep links into the store page, and the account actions. */
+/* Account popover (desktop, anchored under the chip), bottom sheet (narrow screens) or the admin's own sheet (phone):
+   identity, developer balance and plan, latest unread notices with deep links into the store page, and the account actions. */
 (function (window, document) {
     'use strict';
 
@@ -8,6 +8,7 @@
 
     const {h, mi, state, fill, avatar, timeNode, uid, statusMarks, STORE_HOME} = SA;
     const DEVELOPER_EARNINGS = '/admin/store/developer#earnings';
+    const TOOLS = ['dialog', 'avatar-cropper', 'nickname-form', 'password', 'github', 'profile-editor'];
     const GAP = 8;
     const EDGE = 12;
     const WIDTH = 360;
@@ -26,7 +27,7 @@
         return {whole: whole.replace(/\B(?=(\d{3})+(?!\d))/g, ','), fraction: fraction};
     };
 
-    let ui = null;          // {root, panel, body, mode, trigger, live}
+    let ui = null;          // {root, panel, body, mode, trigger, live}; on the phone {sheet, body, live, mode, trigger}
     let unsubscribe = [];
 
     /* ---------- content ---------- */
@@ -177,6 +178,110 @@
                 : row('password', 'key', i18n('修改密码'), () => openTool('password')));
     };
 
+    /* ---------- the same on the phone: grouped rows ---------- */
+
+    const phoneIdentity = kit => {
+        const account = state.account;
+        const profile = state.profile;
+        const nickname = profile ? profile.nickname : account.nickname;
+        const alias = (profile && profile.alias) || account.alias;
+        const marks = statusMarks(account);
+        const display = account.displayName || nickname || alias || account.username;
+        return kit.group({rows: [
+            kit.row({
+                className: 'admin-mobile-store-account__me', wrap: true,
+                lead: avatar({name: display, avatar: account.avatar, hue: account.hue}, 60),
+                label: display,
+                detail: [
+                    marks.length ? h('span', {text: marks.map(mark => mark.text).join(' · ')}) : null,
+                    h('span', {text: fill(i18n('登录账号 {name}'), {name: account.username}) + ' · ' + i18n('仅自己可见')})
+                ]
+            }),
+            !nickname && alias ? kit.row({icon: 'eye', label: fill(i18n('未设置昵称，别人看到的是 {alias}'), {alias: alias}), wrap: true, next: true, run: () => openTool('profile')}) : null
+        ]});
+    };
+
+    const phoneMoney = kit => {
+        const account = state.account;
+        const amount = account.balance === null ? null : money(account.balance);
+        const rows = [
+            account.developer ? kit.row({
+                icon: 'wallet', label: i18n('余额'), detail: i18n('收益与提现'), href: DEVELOPER_EARNINGS, next: true,
+                value: h('span', {class: 'admin-mobile-num', text: amount ? '¥' + amount.whole + '.' + amount.fraction : '—'})
+            }) : null,
+            account.level === 1 ? kit.row({icon: 'crown', label: i18n('企业版'), detail: i18n('企业版应用可直接安装'), href: STORE_HOME, next: true}) : null
+        ].filter(Boolean);
+        return rows.length ? kit.group({rows: rows}) : null;
+    };
+
+    const phoneNotice = item => {
+        const link = h('a', {class: 'ss-n is-unread', href: noticeHref(item)},
+            avatar(item.actor, 36),
+            h('span', {class: 'ss-n__main'},
+                h('span', {class: 'ss-n__line'},
+                    h('b', {class: 'ss-n__actor', text: item.actor.name || i18n('匿名用户')}),
+                    item.actor.role === 1 ? h('span', {class: 'ss-badge', text: i18n('作者')}) : null,
+                    h('span', {class: 'ss-n__verb', text: verbOf(item.type)})),
+                item.summary ? h('span', {class: 'ss-n__summary', text: item.summary}) : null,
+                h('span', {class: 'ss-n__meta'}, item.plugin.name ? h('span', {class: 'ss-n__plugin', text: item.plugin.name}) : null, timeNode(item.date, 'ss-n__time'))));
+        link.addEventListener('click', () => {
+            if (SA.poller) SA.poller.markRead([item.id]);
+        });
+        return link;
+    };
+
+    const phoneNotices = kit => {
+        const unread = state.unread;
+        let rows;
+        if (state.noticesLoading && (state.noticesStale || !state.notices.length) && unread > 0) {
+            rows = h('div', {class: 'ss-skeleton', 'aria-busy': 'true'}, [0, 1, 2].slice(0, Math.min(3, unread)).map(() => h('div', {class: 'ss-skel'},
+                h('i', {class: 'ss-skel__av'}),
+                h('span', {class: 'ss-skel__lines'}, h('i', {class: 'ss-skel__line ss-skel__line--short'}), h('i', {class: 'ss-skel__line ss-skel__line--mid'})))));
+        } else if (state.notices.length) {
+            rows = state.notices.map(phoneNotice);
+        } else if (unread > 0 && state.noticesError) {
+            rows = kit.empty({icon: 'cloud-off', title: i18n('通知暂时无法加载'), action: {label: i18n('重试'), run: () => refresh(true)}});
+        } else {
+            rows = kit.row({icon: 'bell', label: i18n('没有未读通知'), detail: i18n('新的评论和回复会出现在这里'), wrap: true});
+        }
+        return kit.group({
+            title: i18n('最新通知'),
+            aside: unread > 0 ? fill(i18n('{count} 条未读'), {count: unread > 999 ? '999+' : unread}) : '',
+            rows: [rows, kit.row({label: i18n('查看全部通知'), href: STORE_HOME + '#notices', next: true})]
+        });
+    };
+
+    const phoneActions = kit => {
+        const noPassword = !!(state.profile && state.profile.passwordSet === false);
+        return kit.group({rows: [
+            kit.row({icon: 'person', label: i18n('编辑个人资料'), next: true, run: () => openTool('profile')}),
+            kit.row({icon: 'key', label: noPassword ? i18n('设置密码') : i18n('修改密码'), next: true, run: () => openTool(noPassword ? 'set-password' : 'password')})
+        ]});
+    };
+
+    const openPhone = (mobile, trigger) => {
+        const body = h('div', {class: 'admin-mobile-store-account'});
+        const live = h('div', {class: 'sa-sr', 'aria-live': 'polite'});
+        ui = {mode: 'phone', trigger, body, live, sheet: null};
+        const mine = ui;
+        trigger.setAttribute('aria-expanded', 'true');
+        paint();
+        ui.sheet = mobile.openSheet({
+            id: 'store-account',
+            title: i18n('应用商店账户'),
+            content: h('div', null, body, live),
+            onClose: () => {
+                trigger.setAttribute('aria-expanded', 'false');
+                if (ui !== mine) return;
+                ui = null;
+                unsubscribe.forEach(fn => fn());
+                unsubscribe = [];
+            }
+        });
+        follow();
+        SA.load(TOOLS).catch(() => {});
+    };
+
     const focusKey = () => {
         const active = document.activeElement;
         if (!ui || !active || !ui.panel.contains(active)) return null;
@@ -197,6 +302,11 @@
 
     const paint = () => {
         if (!ui || !state.account) return;
+        if (ui.mode === 'phone') {
+            const kit = SA.phone() && SA.phone().ui;
+            if (kit) ui.body.replaceChildren(...[phoneIdentity(kit), phoneMoney(kit), phoneNotices(kit), phoneActions(kit)].filter(Boolean));
+            return;
+        }
         const key = focusKey();
         ui.panel.style.setProperty('--h', String(state.account.hue));
         ui.body.replaceChildren(...[heroBlock(), summaryBlock(), noticesBlock(), actionsBlock()].filter(Boolean));
@@ -312,6 +422,10 @@
     const open = trigger => {
         if (!state.account) return;
         if (ui) close(false, true);
+        if (SA.phone()) {
+            openPhone(SA.phone(), trigger);
+            return;
+        }
         const mode = SA.sheetMode() ? 'sheet' : 'popover';
         const titleId = uid('sa-pop-title');
         const noticesId = uid('sa-pop-notices');
@@ -350,11 +464,16 @@
         document.addEventListener('pointerdown', onPointerDown, true);
         document.addEventListener('focusin', onFocusIn);
         window.addEventListener('resize', onViewport);
-        unsubscribe = [SA.on('notices', paint), SA.on('account', paint), SA.on('profile', paint), SA.on('unread', paint)];
-        refresh(false);
+        follow();
         // While notices load the panel itself holds focus; the first row takes it once they arrive.
         if (state.noticesLoading) panel.focus({preventScroll: true});
         else focusFirst();
+    };
+
+    // Keep what is shown up to date while the panel is open.
+    const follow = () => {
+        unsubscribe = [SA.on('notices', paint), SA.on('account', paint), SA.on('profile', paint), SA.on('unread', paint)];
+        refresh(false);
         if (!state.profile) {
             SA.request('profile').then(data => {
                 if (data && data.profile) SA.setProfile(data.profile);
@@ -370,13 +489,17 @@
         SA.poller.refresh().finally(() => {
             state.noticesLoading = false;
             paint();
-            if (ui && document.activeElement === ui.panel) focusFirst();
+            if (ui && ui.panel && document.activeElement === ui.panel) focusFirst();
             if (ui && state.notices.length && ui.live) ui.live.textContent = fill(i18n('{count} 条未读通知'), {count: state.unread});
         });
     };
 
     function close(restoreFocus, immediate) {
         if (!ui) return;
+        if (ui.mode === 'phone') {
+            ui.sheet.commit();
+            return;
+        }
         const {root, panel, trigger, mode} = ui;
         ui = null;
         unsubscribe.forEach(fn => fn());
@@ -401,10 +524,11 @@
 
     const openTool = name => {
         const trigger = ui ? ui.trigger : null;
-        close(false);
+        // On the phone the next sheet lies on top of this one
+        if (!ui || ui.mode !== 'phone') close(false);
         const opener = trigger && trigger.isConnected ? trigger : null;
         const run = name === 'profile'
-            ? () => SA.load(['dialog', 'avatar-cropper', 'nickname-form', 'password', 'github', 'profile-editor']).then(() => SA.profileEditor.open(opener))
+            ? () => SA.load(TOOLS).then(() => SA.profileEditor.open(opener))
             : name === 'set-password'
                 ? () => SA.load(['dialog', 'password']).then(() => SA.passwordDialog.openSet(opener))
                 : () => SA.load(['dialog', 'password']).then(() => SA.passwordDialog.open(opener));

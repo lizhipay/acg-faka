@@ -2,6 +2,7 @@
     'use strict';
     /* 开发者中心「授权与私有」：把自己的插件手动授权给某个商店用户、查看与撤销授权记录、切换私有模式。
        用户名和备注走 base64 通道（$_POST 的全局清洗会改掉尖括号、引号，WAF 也会拦带 SQL 字样的文字）。
+       手机的页面和表单由 js/mobile/developer.js 画（opts.phone），请求、检查和状态仍在这里。
        pjax 每次进开发者中心都会重新执行本文件；developer.js 离开页面时调用 close()。 */
 
     const previous = window.StoreGrants;
@@ -126,13 +127,15 @@
         const active = current;
         current = null;
         active.alive = false;
-        if (typeof layer !== 'undefined' && active.index) layer.close(active.index);
+        if (active.view) active.view.close();
+        else if (typeof layer !== 'undefined' && active.index) layer.close(active.index);
     };
 
     const open = (row, options) => {
         const opts = options || {};
         const pluginId = count(row && row.id);
-        if (!pluginId || !hasComponent('popup')) return;
+        const phone = opts.phone && typeof opts.phone.grants === 'function' ? opts.phone : null;
+        if (!pluginId || !phone && !hasComponent('popup')) return;
         close();
         ensureStyle();
         const social = opts.social || null;
@@ -145,8 +148,13 @@
             page: 0,
             hasMore: false,
             loading: false,
-            busy: {grant: false, toggle: false},
-            ids: new Set()
+            busy: {grant: false, toggle: false, revoke: false},
+            ids: new Set(),
+            //手机：已载入的记录、总数和载入失败的原因
+            view: null,
+            records: [],
+            total: 0,
+            error: ''
         };
         current = state;
         const report = patch => {
@@ -162,7 +170,7 @@
             toggle.classList.toggle('is-on', state.private === true);
             privateNow.textContent = state.private === true ? i18n('目前：私有') : (state.private === false ? i18n('目前：公开') : '');
         };
-        toggle.addEventListener('click', async () => {
+        const switchPrivate = async () => {
             if (state.busy.toggle) return;
             const next = state.private !== true;
             //免费的、专业版／企业版能免费用的插件，一设私有，没有授权纪录的已装站点就会失效：先讲清楚
@@ -185,7 +193,8 @@
                 state.busy.toggle = false;
                 toggle.removeAttribute('aria-busy');
             }
-        });
+        };
+        toggle.addEventListener('click', switchPrivate);
         const privateSection = h('section', {class: 'sg-section sg-private'},
             h('div', {class: 'sg-private__text'},
                 h('h4', {class: 'sg-title', id: 'sg-private-title'}, mi('lock'), i18n('私有模式')),
@@ -220,32 +229,41 @@
                     dateInput)),
             h('label', {class: 'sg-field', for: 'sg-note'}, h('span', {class: 'sg-label', text: i18n('备注')}), note),
             h('div', {class: 'sg-actions'}, submit));
+        //手机把错误放在那一列下面，电脑用提示条
+        const reject = (input, text) => {
+            if (state.view) {
+                state.view.reject(input === note ? 'note' : (input === dateInput ? 'date' : 'username'), text);
+                return;
+            }
+            notify('error', text);
+            input.focus();
+        };
+        const setSending = on => {
+            state.busy.grant = on;
+            submit.disabled = on;
+            if (state.view) state.view.busy(on);
+        };
         const sendGrant = async confirm => {
             const name = cleanLine(username.value);
             const memo = cleanLine(note.value);
             if (!name) {
-                notify('error', i18n('请输入用户名'));
-                username.focus();
+                reject(username, i18n('请输入用户名'));
                 return;
             }
             if (/\s/.test(name) || textLength(name) > NAME_MAX) {
-                notify('error', i18n('用户名格式不正确'));
-                username.focus();
+                reject(username, i18n('用户名格式不正确'));
                 return;
             }
             if (textLength(memo) > NOTE_MAX) {
-                notify('error', i18n('备注最多 128 个字'));
-                note.focus();
+                reject(note, i18n('备注最多 128 个字'));
                 return;
             }
             const expire = dateRadio.checked ? dateInput.value : '';
             if (dateRadio.checked && !/^\d{4}-\d{2}-\d{2}$/.test(expire)) {
-                notify('error', i18n('请选择到期日期'));
-                dateInput.focus();
+                reject(dateInput, i18n('请选择到期日期'));
                 return;
             }
-            state.busy.grant = true;
-            submit.disabled = true;
+            setSending(true);
             try {
                 const res = await request('developerGrant', {
                     plugin_id: pluginId,
@@ -260,23 +278,20 @@
                 if (!state.alive) return;
                 username.value = '';
                 note.value = '';
+                if (state.view) state.view.sent();
                 loadPage(1);
             } catch (error) {
                 if (!state.alive) return;
                 //对方已经有这个插件的授权：问一下要不要再给一份（装在另一台服务器）
                 if (error.code === 409 && !confirm) {
-                    state.busy.grant = false;
-                    submit.disabled = false;
+                    setSending(false);
                     const again = await ask(`${error.msg || i18n('对方已经拥有这个插件的授权')}\n${i18n('要再给一份吗？对方可以装在另一台服务器上。')}`, i18n('对方已有授权'), i18n('再给一份（另一台服务器）'), {icon: 'library_add', plugin: row});
                     if (again && state.alive) await sendGrant(true);
                     return;
                 }
                 notify('error', error.msg || i18n('授权没有成功，请稍后重试'));
             } finally {
-                if (state.alive && state.busy.grant) {
-                    state.busy.grant = false;
-                    submit.disabled = false;
-                }
+                if (state.alive && state.busy.grant) setSending(false);
             }
         };
         submit.addEventListener('click', () => {
@@ -307,6 +322,15 @@
             if (!license.bound) return h('div', {class: 'sg-item__license'}, mi('hourglass_empty'), h('span', {text: i18n('尚未绑定到对方的服务器')}));
             return h('div', {class: 'sg-item__license is-bound'}, mi('dns'), h('span', {text: license.server_ip ? fill(i18n('已绑定服务器 {ip}'), {ip: license.server_ip}) : i18n('已绑定服务器')}));
         };
+        const askRevoke = grant => ask(fill(i18n('撤销后，{name} 将立即失去使用权。'), {name: grant.username || '-'}), i18n('撤销授权'), i18n('确认撤销'), {icon: 'person_remove', danger: true, plugin: row});
+        const sendRevoke = async grant => {
+            const res = await request('developerGrantRevoke', {grant_id: grant.id});
+            if (!grant.expire_date || grant.expire_date >= today()) {
+                state.grants = Math.max(0, state.grants - 1);
+                report({grants: state.grants});
+            }
+            return plainText(res.msg) || i18n('已撤销授权');
+        };
         const renderGrant = grant => {
             const revoked = Number(grant.status) === 2;
             const meta = [
@@ -326,16 +350,12 @@
                 revoke);
             if (revoke) {
                 revoke.addEventListener('click', async () => {
-                    if (!(await ask(fill(i18n('撤销后，{name} 将立即失去使用权。'), {name: grant.username || '-'}), i18n('撤销授权'), i18n('确认撤销'), {icon: 'person_remove', danger: true, plugin: row})) || !state.alive) return;
+                    if (!(await askRevoke(grant)) || !state.alive) return;
                     revoke.disabled = true;
                     try {
-                        const res = await request('developerGrantRevoke', {grant_id: grant.id});
-                        if (!grant.expire_date || grant.expire_date >= today()) {
-                            state.grants = Math.max(0, state.grants - 1);
-                            report({grants: state.grants});
-                        }
+                        const done = await sendRevoke(grant);
                         if (!state.alive) {
-                            notify('success', plainText(res.msg) || i18n('已撤销授权'));
+                            notify('success', done);
                             return;
                         }
                         //记录还在，只是变成「已撤销」；焦点交给下一条的撤销按钮
@@ -344,7 +364,7 @@
                         let next = replaced.nextElementSibling;
                         while (next && !next.querySelector('.sg-revoke')) next = next.nextElementSibling;
                         (next ? next.querySelector('.sg-revoke') : username).focus({preventScroll: true});
-                        notify('success', plainText(res.msg) || i18n('已撤销授权'));
+                        notify('success', done);
                     } catch (error) {
                         if (!state.alive) return;
                         revoke.disabled = false;
@@ -355,6 +375,8 @@
             return item;
         };
         const paintFoot = error => {
+            state.error = error || '';
+            if (state.view) return;
             if (error) {
                 const retry = h('button', {type: 'button', class: 'sg-btn sg-btn--ghost'}, mi('refresh'), h('span', {text: i18n('重试')}));
                 retry.addEventListener('click', () => loadPage(state.page < 1 ? 1 : state.page + 1));
@@ -380,8 +402,11 @@
             state.loading = true;
             if (page === 1) {
                 state.ids.clear();
+                state.records = [];
                 list.replaceChildren();
             }
+            state.error = '';
+            if (state.view) state.view.paint();
             foot.replaceChildren(h('div', {class: 'sg-state sg-state--loading', role: 'status'}, h('span', {class: 'sg-spinner', 'aria-hidden': 'true'}), h('span', {text: i18n('正在加载')})));
             try {
                 const res = await request('developerGrants', {plugin_id: pluginId, page: page, limit: PAGE_LIMIT});
@@ -390,11 +415,13 @@
                 rows.forEach(grant => {
                     if (!grant || !count(grant.id) || state.ids.has(grant.id)) return;
                     state.ids.add(grant.id);
-                    list.append(renderGrant(grant));
+                    state.records.push(grant);
+                    if (!state.view) list.append(renderGrant(grant));
                 });
                 state.page = page;
                 state.hasMore = Boolean(res.data.has_more) && rows.length > 0;
-                totalBadge.textContent = String(count(res.data.total));
+                state.total = count(res.data.total);
+                totalBadge.textContent = String(state.total);
                 //商店顺带给了插件当前是否私有时，以它为准
                 if (typeof res.data.private === 'boolean' && res.data.private !== state.private) {
                     state.private = res.data.private;
@@ -405,8 +432,52 @@
                 if (state.alive) paintFoot(error.msg || i18n('授权记录加载失败'));
             } finally {
                 state.loading = false;
+                if (state.alive && state.view) state.view.paint();
             }
         };
+
+        if (phone) {
+            const closed = () => {
+                state.alive = false;
+                if (current === state) current = null;
+            };
+            state.view = phone.grants({
+                row: row,
+                limits: {name: NAME_MAX, note: NOTE_MAX},
+                today: today,
+                state: () => ({hidden: state.private, records: state.records, total: state.total, page: state.page, more: state.hasMore, loading: state.loading, error: state.error}),
+                toggle: switchPrivate,
+                load: loadPage,
+                send: values => {
+                    if (state.busy.grant) return;
+                    username.value = values.username;
+                    note.value = values.note;
+                    foreverRadio.checked = values.forever;
+                    dateRadio.checked = !values.forever;
+                    dateInput.value = values.date;
+                    sendGrant(false);
+                },
+                revoke: async grant => {
+                    if (state.busy.revoke || !(await askRevoke(grant)) || !state.alive) return false;
+                    state.busy.revoke = true;
+                    try {
+                        notify('success', await sendRevoke(grant));
+                        //记录还在，只是变成「已撤销」
+                        Object.assign(grant, {status: 2, revoke_date: today()});
+                        if (state.alive) state.view.paint();
+                        return true;
+                    } catch (error) {
+                        if (state.alive) notify('error', error.msg || i18n('没有撤销成功，请稍后重试'));
+                        return false;
+                    } finally {
+                        state.busy.revoke = false;
+                    }
+                },
+                closed: closed
+            });
+            loadPage(1);
+            return;
+        }
 
         //插件名放在内容顶部：标题保持简短，手机底部面板的标题栏才不会被挤到关闭按钮底下
         const pluginName = h('span', {class: 'sg-plugin__name'});

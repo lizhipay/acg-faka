@@ -1,5 +1,5 @@
 /**
- * 会员详情抽屉（会员管理）：单击会员行打开。头部资料、常用操作、提醒、数据格、快捷功能，
+ * 会员详情抽屉（会员管理）：单击会员行打开，手机版是整页推入的详情页。头部资料、常用操作、提醒、数据格、快捷功能，
  * 分页签列出订单、账单、充值、提现、下级、推广、工单、消息、店铺、安全（站长）等全部追溯记录，列表可原地加载更多。
  * 数据来自 /admin/api/user/detail 与 /admin/api/user/detailList；操作沿用会员管理页原有的弹窗与接口（由 index.js 传入）。
  */
@@ -46,7 +46,7 @@ window.MemberDrawer = window.MemberDrawer || {};
         if (Number(order.status) !== 1) return ui.chip(i18n('未支付'), 'neutral');
         return Number(order.delivery_status) === 1
             ? ui.chip(i18n('已发货'), 'success')
-            : ui.chip(i18n('待发货'), 'info');
+            : ui.chip(i18n('待发货'), window.RecordDrawer.isMobile() ? 'warning' : 'info');
     }
 
     /**
@@ -58,8 +58,9 @@ window.MemberDrawer = window.MemberDrawer || {};
     MD.create = function (deps) {
         const RD = window.RecordDrawer;
         const ui = RD.ui;
-        const {h, icon} = ui;
-        let currentTab = 'overview';
+        const h = ui.h;
+        // Looked up at each call: on the phone RecordDrawer.ui draws its own icons
+        const icon = (...args) => ui.icon(...args);
         let pendingTab = null;
         let drawer = null;
 
@@ -152,25 +153,39 @@ window.MemberDrawer = window.MemberDrawer || {};
         }
 
         function revokeSessions(u) {
-            ui.confirm(i18n('该会员所有设备上的登录都会立即失效，需要重新登录。确定吗？'), i18n('强制下线'), i18n('强制下线')).then(ok => {
-                if (!ok) return;
-                post('/admin/api/user/revokeSessions', {id: u.id}).then(data => {
-                    const count = Number(data && data.count) || 0;
-                    message.success(count > 0 ? i18n('已让 {n} 个设备下线').replace('{n}', count) : i18n('该会员当前没有在线的设备'));
-                    drawer && drawer.refresh();
-                }).catch(error => message.error((error && error.msg) || i18n('操作失败')));
-            });
+            const revoke = () => post('/admin/api/user/revokeSessions', {id: u.id}).then(data => {
+                const count = Number(data && data.count) || 0;
+                message.success(count > 0 ? i18n('已让 {n} 个设备下线').replace('{n}', count) : i18n('该会员当前没有在线的设备'));
+                drawer && drawer.refresh();
+            }).catch(error => message.error((error && error.msg) || i18n('操作失败')));
+            if (RD.isMobile()) {
+                window.AdminMobile.ask({
+                    title: i18n('让「{name}」下线？').replace('{name}', () => u.username || '#' + u.id),
+                    text: i18n('所有设备都要重新登录。'),
+                    action: i18n('强制下线'),
+                    danger: true
+                }, revoke);
+                return;
+            }
+            ui.confirm(i18n('该会员所有设备上的登录都会立即失效，需要重新登录。确定吗？'), i18n('强制下线'), i18n('强制下线')).then(ok => ok && revoke());
         }
 
         function closeShop(u) {
             const shop = (u.business && u.business.shop_name) || u.username;
-            ui.confirm(i18n('将关闭店铺「{name}」并取消该会员的商户等级，店铺设置会被删除。确定吗？').replace('{name}', shop), i18n('关闭店铺'), i18n('关闭店铺')).then(ok => {
-                if (!ok) return;
-                util.post('/admin/api/user/shopClosed', {id: u.id}, () => {
-                    message.success(i18n('店铺已关闭'));
-                    deps.refreshAll();
-                });
+            const close = () => util.post('/admin/api/user/shopClosed', {id: u.id}, () => {
+                message.success(i18n('店铺已关闭'));
+                deps.refreshAll();
             });
+            if (RD.isMobile()) {
+                window.AdminMobile.ask({
+                    title: i18n('关闭「{name}」？').replace('{name}', () => shop),
+                    text: i18n('商户等级取消，店铺设置一并删除。'),
+                    action: i18n('关闭店铺'),
+                    danger: true
+                }, close);
+                return;
+            }
+            ui.confirm(i18n('将关闭店铺「{name}」并取消该会员的商户等级，店铺设置会被删除。确定吗？').replace('{name}', shop), i18n('关闭店铺'), i18n('关闭店铺')).then(ok => ok && close());
         }
 
         function buildActions(u, owner) {
@@ -195,10 +210,10 @@ window.MemberDrawer = window.MemberDrawer || {};
                 statusAction,
                 {label: i18n('删除会员'), icon: 'trash-can', mdIcon: 'delete', tone: 'danger', run: () => a.remove(u), disabled: !owner}
             ];
-            return {primary, more, statusAction};
+            return {primary, more, statusAction, removal: more[more.length - 1]};
         }
 
-        function heroBlock(u, s, owner) {
+        function heroBlock(u, s, owner, mobile) {
             const chips = [
                 Number(u.status) === 1 ? ui.chip(i18n('正常'), 'success', {iconName: 'circle-check'}) : ui.chip(i18n('已禁用'), 'danger', {iconName: 'ban'}),
                 u.group && u.group.name ? ui.chip(u.group.name, 'neutral', {iconName: 'crown', title: i18n('会员等级')}) : null,
@@ -207,20 +222,22 @@ window.MemberDrawer = window.MemberDrawer || {};
                 owner && u.security && Number(u.security.passkeys) > 0 ? ui.chip(i18n('通行密钥') + ' ' + u.security.passkeys, 'neutral', {iconName: 'fingerprint'}) : null
             ];
             const meta = [
+                mobile ? {text: 'UID ' + u.id} : null,
                 {icon: 'clock', text: u.login_time ? i18n('最近登录') + ' ' + ui.relative(u.login_time) : i18n('从未登录')},
-                u.login_ip ? {icon: 'network-wired', text: u.login_ip} : null,
+                u.login_ip ? {icon: 'network-wired', text: u.login_ip, minor: true} : null,
                 u.parent ? {icon: 'user-tie', node: h('button', {type: 'button', class: 'md-rd-link', title: i18n('打开上级会员'), on: {click: () => drawer.open(u.parent.id)}}, i18n('上级') + ' ' + (u.parent.username || ('#' + u.parent.id)))} : null
             ];
             return ui.hero({
                 media: ui.avatar({src: u.avatar, text: u.username, size: 'xl'}),
                 title: u.username || ('#' + u.id),
                 titleExtra: ui.copyButton(u.username, i18n('用户名')),
+                amount: ui.formatMoney(u.balance),
                 chips: chips,
                 meta: meta
             });
         }
 
-        function alertsBlock(u, s, data, owner, tabs, extra = []) {
+        function alertsBlock(u, s, data, owner, openTab, extra = []) {
             const list = [];
             if (Number(u.status) !== 1) {
                 list.push(ui.alert({tone: 'danger', iconName: 'ban', title: i18n('会员已禁用'),
@@ -235,7 +252,7 @@ window.MemberDrawer = window.MemberDrawer || {};
             const openTickets = Number(s.tickets && s.tickets.open) || 0;
             if (openTickets > 0) {
                 list.push(ui.alert({tone: 'info', iconName: 'headset', title: i18n('{n} 个工单未结束').replace('{n}', openTickets),
-                    action: {label: i18n('查看'), icon: 'arrow-right', run: () => tabs.set('tickets', true)}}));
+                    action: {label: i18n('查看'), icon: 'arrow-right', run: () => openTab('tickets')}}));
             }
             const weekAgo = Date.now() - 7 * 86400000;
             const loginActions = ['login', 'login_fail', 'login_passkey'];
@@ -243,23 +260,25 @@ window.MemberDrawer = window.MemberDrawer || {};
             if (risky) {
                 list.push(ui.alert({tone: 'warning', iconName: 'shield-exclamation', title: i18n('7 天内有高风险登录'),
                     text: [risky.create_ip, ui.relative(risky.create_time)].filter(Boolean).join(' · '),
-                    action: {label: i18n('查看'), icon: 'arrow-right', run: () => tabs.set('security', true)}}));
+                    action: {label: i18n('查看'), icon: 'arrow-right', run: () => openTab('security')}}));
             }
             extra.forEach(alert => list.push(ui.alert(alert)));
-            return list.length ? h('div', {class: 'md-rd-alerts'}, list) : null;
+            return list.length ? ui.alerts(list) : null;
         }
 
-        function statsBlock(u, s, tabs) {
+        function statsBlock(u, s, openTab, mobile) {
             const orders = s.orders || {};
             const recharge = s.recharge || {};
             const shop = s.shop;
             return ui.stats([
-                {label: i18n('余额'), value: ui.money(u.balance), sub: i18n('硬币') + ' ' + ui.number(u.coin), run: () => tabs.set('bills', true)},
-                {label: i18n('累计消费'), value: ui.money(orders.amount), sub: i18n('{n} 笔已付订单').replace('{n}', ui.number(orders.count || 0)), run: () => tabs.set('orders', true)},
-                {label: i18n('累计充值'), value: ui.money(recharge.amount), sub: i18n('元气') + ' ' + ui.number(u.recharge), run: () => tabs.set('recharges', true)},
+                mobile
+                    ? {label: i18n('硬币'), value: ui.number(u.coin), sub: i18n('累计') + ' ' + ui.number(u.total_coin), run: () => openTab('bills')}
+                    : {label: i18n('余额'), value: ui.money(u.balance), sub: i18n('硬币') + ' ' + ui.number(u.coin), run: () => openTab('bills')},
+                {label: i18n('累计消费'), value: ui.money(orders.amount), sub: i18n('{n} 笔已付订单').replace('{n}', ui.number(orders.count || 0)), run: () => openTab('orders')},
+                {label: i18n('累计充值'), value: ui.money(recharge.amount), sub: i18n('元气') + ' ' + ui.number(u.recharge), run: () => openTab('recharges')},
                 shop
-                    ? {label: i18n('店铺交易'), value: ui.money(shop.amount), sub: i18n('今日') + ' ' + ui.formatMoney(shop.today), run: () => tabs.set('shop', true)}
-                    : {label: i18n('下级会员'), value: ui.number(s.downline || 0), sub: i18n('推广订单') + ' ' + ui.number((s.promote && s.promote.count) || 0), run: () => tabs.set('downline', true)}
+                    ? {label: i18n('店铺交易'), value: ui.money(shop.amount), sub: i18n('今日') + ' ' + ui.formatMoney(shop.today), run: () => openTab('shop')}
+                    : {label: i18n('下级会员'), value: ui.number(s.downline || 0), sub: i18n('推广订单') + ' ' + ui.number((s.promote && s.promote.count) || 0), run: () => openTab('downline')}
             ]);
         }
 
@@ -282,7 +301,7 @@ window.MemberDrawer = window.MemberDrawer || {};
             const sameIp = Number(s.same_ip) || 0;
             const promote = String(u.promote_url || '');
             return ui.section({
-                title: i18n('快捷功能'),
+                title: ctx.mobile ? '' : i18n('快捷功能'),
                 body: ui.quick([
                     u.login_ip ? {
                         label: i18n('同 IP 会员'), icon: 'network-wired',
@@ -296,7 +315,7 @@ window.MemberDrawer = window.MemberDrawer || {};
                         }
                     } : null,
                     promote ? {label: i18n('推广链接'), icon: 'link', value: promote.replace(/^https?:\/\//, ''), title: promote, copy: promote} : null,
-                    {label: i18n('会员资料卡'), icon: 'id-card', value: `${u.username || '#' + u.id} · UID ${u.id}`, title: i18n('复制为文字摘要'), copy: profileCard(u, s)},
+                    {label: i18n('会员资料卡'), icon: 'id-card', value: ctx.mobile ? '' : `${u.username || '#' + u.id} · UID ${u.id}`, title: i18n('复制为文字摘要'), copy: profileCard(u, s)},
                     u.email ? {label: i18n('发邮件'), icon: 'envelope', value: u.email, href: 'mailto:' + u.email} : null,
                     u.phone && ctx.mobile ? {label: i18n('打电话'), icon: 'phone', value: u.phone, href: 'tel:' + u.phone} : null,
                     host ? {label: i18n('访问店铺'), icon: 'store', value: host, href: 'https://' + host, external: true} : null
@@ -376,6 +395,9 @@ window.MemberDrawer = window.MemberDrawer || {};
                 meta: [ui.time(o.create_time, {short: true}), Number(o.card_num) > 1 ? `× ${o.card_num}` : null],
                 value: ui.money(o.amount, {strong: true}),
                 valueSub: orderStatus(o, ui),
+                brief: [withBuyer ? (buyer ? buyer.username : i18n('访客')) : (o.pay && o.pay.name), Number(o.card_num) > 1 ? `× ${o.card_num}` : null],
+                state: orderStatus(o, ui),
+                when: o.create_time,
                 href: '/admin/order/index?trade_no=' + encodeURIComponent(o.trade_no || '')
             };
         }
@@ -392,7 +414,9 @@ window.MemberDrawer = window.MemberDrawer || {};
                 title: b.log || (income ? i18n('收入') : i18n('支出')),
                 sub: ui.time(b.create_time, {short: true}),
                 value: value,
-                valueSub: (coin ? i18n('硬币余额') + ' ' + ui.number(b.balance) : i18n('余额') + ' ' + ui.formatMoney(b.balance))
+                valueSub: (coin ? i18n('硬币余额') + ' ' + ui.number(b.balance) : i18n('余额') + ' ' + ui.formatMoney(b.balance)),
+                brief: [coin ? i18n('硬币余额') + ' ' + ui.number(b.balance) : i18n('余额') + ' ' + ui.formatMoney(b.balance)],
+                when: b.create_time
             };
         }
 
@@ -404,12 +428,23 @@ window.MemberDrawer = window.MemberDrawer || {};
                 sub: [r.pay && r.pay.name, ui.time(r.pay_time || r.create_time, {short: true}).textContent].filter(Boolean).join(' · '),
                 value: ui.money(r.amount, {strong: paid}),
                 valueSub: paid ? ui.chip(i18n('已支付'), 'success') : ui.chip(i18n('未支付'), 'neutral'),
+                brief: [r.pay && r.pay.name],
+                state: paid ? i18n('已支付') : i18n('未支付'),
+                when: r.pay_time || r.create_time,
                 tone: paid ? '' : 'muted'
             };
         }
 
         function cashRow(c) {
             const [statusLabel, statusTone] = CASH_STATUS[c.status] || [String(c.status), 'neutral'];
+            if (RD.isMobile()) return {
+                title: CASH_CARD[c.card] !== undefined ? i18n(CASH_CARD[c.card]) : ui.DASH,
+                value: ui.money(c.amount),
+                brief: [CASH_TYPE[c.type] !== undefined ? i18n(CASH_TYPE[c.type]) : null, Number(c.cost) > 0 ? i18n('手续费') + ' ' + ui.formatMoney(c.cost) : null],
+                state: ui.chip(i18n(statusLabel), statusTone),
+                when: c.create_time,
+                words: [c.arrive_time ? i18n('到账时间') + ' ' + String(c.arrive_time).slice(0, 16) : null, c.message]
+            };
             return {
                 leading: h('span', {class: 'md-rd-row__icon is-warning'}, icon('money-bill-transfer')),
                 title: ui.money(c.amount, {strong: true}),
@@ -427,6 +462,9 @@ window.MemberDrawer = window.MemberDrawer || {};
                 sub: `UID ${m.id} · ${i18n('注册')} ${String(m.create_time || '').slice(0, 10)}`,
                 value: h('span', {class: 'md-rd-muted'}, i18n('元气') + ' ' + ui.number(m.recharge)),
                 valueSub: Number(m.status) === 1 ? null : ui.chip(i18n('已禁用'), 'danger'),
+                brief: ['UID ' + m.id, i18n('元气') + ' ' + ui.number(m.recharge)],
+                state: Number(m.status) === 1 ? null : ui.chip(i18n('已禁用'), 'danger'),
+                when: m.create_time,
                 onClick: () => drawer.open(m.id)
             };
         }
@@ -440,6 +478,10 @@ window.MemberDrawer = window.MemberDrawer || {};
                 sub: [t.ticket_no, TICKET_TYPE[t.type] !== undefined ? i18n(TICKET_TYPE[t.type]) : null].filter(Boolean).join(' · '),
                 meta: [t.last_message_time ? i18n('最后动态') + ' ' + ui.relative(t.last_message_time) : ui.time(t.create_time, {short: true})],
                 valueSub: ui.chip(i18n(label), tone),
+                brief: [TICKET_TYPE[t.type] !== undefined ? i18n(TICKET_TYPE[t.type]) : null, t.ticket_no],
+                state: ui.chip(i18n(label), tone),
+                when: t.last_message_time || t.create_time,
+                unread: t.manage_unread,
                 href: `/admin/ticket/index?user=${t.user_id || ''}`
             };
         }
@@ -449,7 +491,9 @@ window.MemberDrawer = window.MemberDrawer || {};
                 leading: h('span', {class: `md-rd-row__icon ${msg.read_time ? '' : 'is-primary'}`}, icon(msg.read_time ? 'envelope-open' : 'envelope')),
                 title: msg.title,
                 sub: ui.time(msg.create_time, {short: true}),
-                valueSub: msg.read_time ? ui.chip(i18n('已读'), 'neutral') : ui.chip(i18n('未读'), 'primary')
+                valueSub: msg.read_time ? ui.chip(i18n('已读'), 'neutral') : ui.chip(i18n('未读'), 'primary'),
+                brief: [msg.read_time ? i18n('已读') : i18n('未读')],
+                when: msg.create_time
             };
         }
 
@@ -460,6 +504,9 @@ window.MemberDrawer = window.MemberDrawer || {};
                 sub: `ID ${c.id} · ${String(c.create_time || '').slice(0, 10)}`,
                 value: ui.money(c.price),
                 valueSub: Number(c.status) === 1 ? ui.chip(i18n('已上架'), 'success') : ui.chip(i18n('已下架'), 'neutral'),
+                brief: ['ID ' + c.id],
+                state: Number(c.status) === 1 ? i18n('已上架') : i18n('已下架'),
+                when: c.create_time,
                 href: '/admin/commodity/index?view=' + encodeURIComponent(c.id)
             };
         }
@@ -468,12 +515,17 @@ window.MemberDrawer = window.MemberDrawer || {};
             const labels = deps.logLabels || {};
             const tones = deps.logTones || {};
             const toneMap = {success: 'success', danger: 'danger', warning: 'warning', primary: 'primary'};
+            const title = i18n(labels[log.action] || log.action || '-');
             return {
                 leading: h('span', {class: `md-rd-row__icon is-${toneMap[tones[log.action]] || 'primary'}`}, icon('shield-halved')),
-                title: i18n(labels[log.action] || log.action || '-'),
+                title: title,
                 titleExtra: Number(log.risk) === 1 ? ui.chip(i18n('风险较高'), 'danger') : null,
                 sub: [log.content, log.create_ip].filter(Boolean).join(' · '),
-                meta: [ui.time(log.create_time, {short: true}), log.ua ? String(log.ua).slice(0, 80) : null]
+                meta: [ui.time(log.create_time, {short: true}), log.ua ? String(log.ua).slice(0, 80) : null],
+                brief: [log.create_ip],
+                state: Number(log.risk) === 1 ? ui.chip(i18n('风险较高'), 'danger') : null,
+                when: log.create_time,
+                words: [log.content === title ? null : log.content]
             };
         }
 
@@ -552,9 +604,9 @@ window.MemberDrawer = window.MemberDrawer || {};
 
             ctx.setTitle(h('span', null, u.username || ('#' + id)));
             ctx.setSubtitle(`UID ${id} · ${i18n('注册于')} ${String(u.create_time || '').slice(0, 10) || ui.DASH}`);
+            const copyLink = {label: i18n('复制会员链接'), icon: 'link', run: () => ui.copyText(window.location.origin + memberLink(id), i18n('会员链接'))};
             ctx.setTools(h('button', {
-                type: 'button', class: 'md-rd__icon-btn', title: i18n('复制会员链接'), 'aria-label': i18n('复制会员链接'),
-                on: {click: () => ui.copyText(window.location.origin + memberLink(id), i18n('会员链接'))}
+                type: 'button', class: 'md-rd__icon-btn', title: copyLink.label, 'aria-label': copyLink.label, on: {click: copyLink.run}
             }, icon('link')));
 
             //插件扩充（Hook::HACK_RECORD_DRAWER）：按钮进「更多」，其余并进提醒、快捷功能、概览与分页
@@ -571,7 +623,7 @@ window.MemberDrawer = window.MemberDrawer || {};
                 shopOrders: pick(s.shop && s.shop.total, Number(s.shop && s.shop.orders) || 0),
                 promote: pick(s.promote && s.promote.total, Number(s.promote && s.promote.count) || 0)
             };
-            ctx.setMenu(primary.concat(more));
+            ctx.setMenu(mobile ? [copyLink].concat(more) : primary.concat(more));
 
             const uname = encodeURIComponent(String(u.username || '').slice(0, 64));
             const withFoot = (list, total, label, href) => [list, Number(total) > 0 ? ui.footLink(label.replace('{n}', ui.number(total)), href) : null];
@@ -652,27 +704,31 @@ window.MemberDrawer = window.MemberDrawer || {};
                 });
             }
             const available = tabItems.filter(item => !item.hidden).map(item => item.value);
-            let tab = pendingTab && available.includes(pendingTab) ? pendingTab : (available.includes(currentTab) ? currentTab : 'overview');
+            let tab = pendingTab && available.includes(pendingTab) ? pendingTab : (available.includes(ctx.memory.tab) ? ctx.memory.tab : 'overview');
             pendingTab = null;
             const paneHost = h('div', {class: 'md-rd-pane', role: 'tabpanel'});
             const showPane = value => {
-                currentTab = value;
+                ctx.memory.tab = value;
                 const content = panes[value]();
                 paneHost.className = 'md-rd-pane is-entering';
                 paneHost.replaceChildren(...[].concat(content).filter(Boolean));
             };
             const tabs = ui.tabs(tabItems, {value: tab, label: i18n('会员资料分页'), onChange: showPane});
             tabsApi = tabs;
+            const openTab = value => {
+                tabs.set(value, true);
+                if (mobile) ctx.reveal(tabs.el);
+            };
 
             const blocks = [
-                heroBlock(u, s, owner),
-                mobile ? ui.actions(primary.slice(0, 3), [primary[3]].concat(more)) : ui.actions(primary, more),
-                alertsBlock(u, s, data, owner, tabs, ext ? ext.alerts : []),
-                statsBlock(u, s, tabs),
+                heroBlock(u, s, owner, mobile),
+                ui.actions(primary, more),
+                alertsBlock(u, s, data, owner, openTab, ext ? ext.alerts : []),
+                statsBlock(u, s, openTab, mobile),
                 quickBlock(u, s, owner, ctx, ext ? ext.quick : []),
                 tabs.el,
                 paneHost,
-                mobile ? ui.dangerZone([statusAction, {label: i18n('删除会员'), icon: 'trash-can', run: () => deps.actions.remove(u), disabled: !owner}]) : null
+                mobile ? ui.dangerZone([statusAction, built.removal]) : null
             ];
             ctx.body.replaceChildren(...blocks.filter(Boolean));
             showPane(tab);
@@ -681,7 +737,6 @@ window.MemberDrawer = window.MemberDrawer || {};
         drawer = RD.create({
             key: 'user',
             title: i18n('会员详情'),
-            backLabel: i18n('会员管理'),
             load: id => post('/admin/api/user/detail', {id: id}),
             render: render,
             rowId: row => row && row.id,

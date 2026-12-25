@@ -5,8 +5,9 @@
         return;
     }
 
+    const phone = () => window.AdminMobile && AdminMobile.isEnabled() ? AdminMobile : null;
     const STYLE_ID = 'plugin-profile-style';
-    if (!document.getElementById(STYLE_ID)) {
+    if (!phone() && !document.getElementById(STYLE_ID)) {
         const style = document.createElement('style');
         style.id = STYLE_ID;
         style.textContent = `
@@ -35,8 +36,6 @@
 .pp-points{color:var(--md-on-surface-med);font-size:12px}
 .pp-points span{display:block;white-space:nowrap}
 .pp-empty{padding:28px 0 10px;text-align:center;color:var(--md-on-surface-med)}
-html[data-admin-layout="mobile"] .pp{padding:4px 14px 18px}
-html[data-admin-layout="mobile"] .pp-col-calls,html[data-admin-layout="mobile"] .pp-col-points{display:none}
 `;
         document.head.appendChild(style);
     }
@@ -56,9 +55,15 @@ html[data-admin-layout="mobile"] .pp-col-calls,html[data-admin-layout="mobile"] 
         return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
     };
 
+    const sampled = () => i18n('已取样 {n} 次请求').replace('{n}', Number(state.requests).toLocaleString()) + (state.since ? ' · ' + i18n('自 {time} 起').replace('{time}', clock(state.since)) : '');
+
     let index = null, timer = null, state = null;
 
     function render($root) {
+        if (typeof $root.paint === 'function') {
+            $root.paint();
+            return;
+        }
         const on = Boolean(state && state.active);
         const plugins = (state && state.plugins) || [];
         $root.find('.pp-state').toggleClass('is-on', on);
@@ -66,7 +71,7 @@ html[data-admin-layout="mobile"] .pp-col-calls,html[data-admin-layout="mobile"] 
         $root.find('.pp-start, .pp-minutes').prop('hidden', on);
         $root.find('.pp-stop').prop('hidden', !on);
         $root.find('.pp-meta').prop('hidden', !state || !state.requests).find('.pp-meta-left')
-            .text(state && state.requests ? i18n('已取样 {n} 次请求').replace('{n}', Number(state.requests).toLocaleString()) + (state.since ? ' · ' + i18n('自 {time} 起').replace('{time}', clock(state.since)) : '') : '');
+            .text(state && state.requests ? sampled() : '');
 
         const $body = $root.find('tbody').empty();
         $root.find('.pp-empty').prop('hidden', plugins.length > 0);
@@ -113,12 +118,127 @@ html[data-admin-layout="mobile"] .pp-col-calls,html[data-admin-layout="mobile"] 
     function close() {
         clearTimeout(timer);
         timer = null;
-        if (index !== null) layer.close(index);
+        if (index !== null) typeof index === 'object' ? index.commit() : layer.close(index);
         index = null;
     }
 
+    //手机：一张面板，上面是取样开关，下面每个插件一行，点开看最慢一次、次数和耗时位置
+    function openPhone(mobile) {
+        const kit = mobile.ui;
+        const el = kit.element;
+        const control = el('div', 'admin-mobile-section');
+        const result = el('div', 'admin-mobile-section');
+        const left = el('span', 'admin-mobile-num');
+        const opened = new Set();
+        let minutes = 10;
+        let running = null;
+
+        const command = (label, className, url) => {
+            const node = el('button', 'admin-mobile-button admin-mobile-button--wide' + className, label);
+            const settle = () => node.removeAttribute('aria-busy');
+            node.type = 'button';
+            node.addEventListener('click', () => {
+                node.setAttribute('aria-busy', 'true');
+                util.post({
+                    url: url,
+                    data: {minutes: minutes},
+                    loader: false,
+                    done: () => {
+                        settle();
+                        load(view);
+                    },
+                    error: res => {
+                        settle();
+                        message.error(res.msg);
+                    },
+                    fail: xhr => {
+                        settle();
+                        message.error(util.httpFailure(xhr).msg);
+                    }
+                });
+            });
+            return node;
+        };
+        const fact = (term, detail) => [el('dt', '', term), el('dd', 'admin-mobile-num', detail)];
+        const row = (plugin, top) => {
+            const per = Number(plugin.per_request_ms) || 0;
+            const node = el('details', 'admin-mobile-profile__item');
+            const level = per >= 5 ? ' is-bad' : per >= 1 ? ' is-warn' : '';
+            const bar = el('span', 'admin-mobile-profile__bar' + level, el('i'));
+            const points = plugin.points || [];
+            bar.style.setProperty('--value', Math.max(4, Math.round(per / top * 100)) + '%');
+            node.open = opened.has(plugin.plugin);
+            node.addEventListener('toggle', () => node.open ? opened.add(plugin.plugin) : opened.delete(plugin.plugin));
+            node.append(
+                el('summary', 'admin-mobile-row', [
+                    el('span', 'admin-mobile-row__text', [el('strong', '', plugin.name || plugin.plugin), el('small', '', plugin.plugin), bar]),
+                    el('span', 'admin-mobile-row__value admin-mobile-num', ms(per) + ' ms'),
+                    mobile.iconNode('chevron-down', 'admin-mobile-row__next')
+                ]),
+                el('dl', '', [
+                    fact(i18n('最慢一次'), ms(plugin.max_ms) + ' ms'),
+                    fact(i18n('触发次数'), Number(plugin.calls || 0).toLocaleString()),
+                    points.length ? [el('dt', '', i18n('主要耗时位置')), el('dd', 'is-wide', points.map(x => el('span', '', [el('span', '', x.point), el('span', 'admin-mobile-num', ms(x.ms) + ' ms')])))] : null
+                ])
+            );
+            return node;
+        };
+
+        const view = {
+            paint() {
+                const on = Boolean(state && state.active);
+                const plugins = (state && state.plugins) || [];
+                const top = Math.max(...plugins.map(p => Number(p.per_request_ms) || 0), 0.001);
+                if (running !== on) {
+                    running = on;
+                    control.replaceChildren(...on ? [
+                        kit.group({rows: kit.row({lead: el('span', 'admin-mobile-profile__live'), label: i18n('取样中'), value: el('span', '', [i18n('剩余') + ' ', left])})}),
+                        command(i18n('停止'), '', '/admin/api/pluginProfile/stop')
+                    ] : [
+                        kit.segment({
+                            label: i18n('取样时长'),
+                            items: [5, 10, 30].map(value => ({label: value + ' ' + i18n('分钟'), value: value})),
+                            value: minutes,
+                            onChange: value => minutes = value
+                        }),
+                        command(i18n('开始取样'), ' admin-mobile-button--primary', '/admin/api/pluginProfile/start')
+                    ]);
+                }
+                if (on) left.textContent = remain(state.until);
+                result.replaceChildren(kit.group(plugins.length ? {
+                    title: i18n('每次请求'),
+                    rows: plugins.map(plugin => row(plugin, top)),
+                    note: state.requests ? sampled() : ''
+                } : {rows: kit.empty({icon: 'chart', detail: i18n('还没有数据。开始取样后照常操作几分钟，再回来看。')})}));
+            }
+        };
+        const ticker = setInterval(() => {
+            if (state && state.active) left.textContent = remain(state.until);
+        }, 1000);
+
+        index = mobile.openSheet({
+            id: 'plugin-profile',
+            title: i18n('插件效能分析'),
+            content: el('div', 'admin-mobile-profile', [
+                control,
+                el('p', 'admin-mobile-group__note', i18n('取样期间照常使用后台和前台，这里会列出每个插件平均让每次请求多花多少时间。数字越大，越值得先检查或停用那个插件。')),
+                result
+            ]),
+            onClose: () => {
+                clearInterval(ticker);
+                clearTimeout(timer);
+                timer = null;
+                index = null;
+            }
+        });
+        load(view);
+    }
+
     $button.off('click.pluginProfile').on('click.pluginProfile', () => {
-        const mobile = Boolean(window.AdminMobile && window.AdminMobile.isEnabled && window.AdminMobile.isEnabled());
+        if (phone()) {
+            openPhone(phone());
+            return;
+        }
         const html = `<div class="pp">
             <div class="pp-bar">
                 <div class="pp-state" aria-live="polite"><span class="pp-dot" aria-hidden="true"></span><span class="pp-state-text"></span></div>
@@ -154,9 +274,9 @@ html[data-admin-layout="mobile"] .pp-col-calls,html[data-admin-layout="mobile"] 
             title: i18n('插件效能分析'),
             content: html,
             //高度固定，表格在里面滚动：数据是打开后才载入的，auto 高度会把后来长出的列表切掉
-            area: mobile ? ['100%', '80%'] : ['760px', Math.min(640, Math.round(window.innerHeight * 0.86)) + 'px'],
+            area: ['760px', Math.min(640, Math.round(window.innerHeight * 0.86)) + 'px'],
             anim: -1,
-            skin: 'acg-dialog acg-motion' + (mobile ? ' acg-dialog--sheet' : ''),
+            skin: 'acg-dialog acg-motion',
             shadeClose: true,
             success: layero => {
                 const $root = layero.find('.pp');

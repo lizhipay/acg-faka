@@ -1,5 +1,6 @@
-/* Modal dialog shell for the store-account tools: centred card on desktop, bottom sheet on mobile.
-   Focus is trapped, Esc / scrim / close ask `canClose` first, and views can be swapped in place. */
+/* Modal dialog shell for the store-account tools: centred card on desktop, bottom sheet on narrow screens.
+   Focus is trapped, Esc / scrim / close ask `canClose` first, and views can be swapped in place.
+   On the phone the same calls fill the admin's own sheets: a view with a way back lies on top of the one before it. */
 (function (window, document) {
     'use strict';
 
@@ -13,12 +14,113 @@
 
     const scrollbarWidth = () => Math.max(0, window.innerWidth - document.documentElement.clientWidth);
 
+    let sheets = 0;
+    const openPhone = (mobile, opts) => {
+        const live = h('div', {class: 'sa-sr', 'aria-live': 'polite', 'aria-atomic': 'true'});
+        const titleId = uid('sa-dlg');
+        let base = null;
+        let step = null;
+        let over = false;
+        const top = () => step || base;
+
+        // The sheet has its own way out at the top left, so buttons that only close stay away; `head` ones go to the top right.
+        const fill = (sheet, view) => {
+            const element = sheet.handle.element;
+            const nodes = [].concat(view.footer || []).filter(node => !node.hasAttribute('data-sa-dismiss'));
+            const head = nodes.filter(node => node.hasAttribute('data-sa-head'));
+            sheet.view = view;
+            element.querySelector('.admin-mobile-overlay__head > div > strong').textContent = view.title || '';
+            sheet.body.replaceChildren(...[].concat(view.body || []));
+            sheet.footer.replaceChildren(...nodes.filter(node => !head.includes(node)));
+            element.querySelector('.admin-mobile-overlay__foot').hidden = !sheet.footer.childNodes.length;
+            const old = element.querySelector('.admin-mobile-overlay__trail');
+            if (old) old.remove();
+            if (head.length) element.querySelector('.admin-mobile-overlay__head').append(h('div', {class: 'admin-mobile-overlay__trail'}, head));
+        };
+
+        const present = (view, onClose) => {
+            const sheet = {
+                body: h('div', {class: 'admin-mobile-store-account ' + (opts.className || '')}),
+                footer: h('div', {class: 'admin-mobile-store-account__foot'}),
+                view: view
+            };
+            sheet.handle = mobile.openSheet({
+                id: 'store-account-tool-' + (++sheets),
+                title: view.title || opts.title,
+                content: sheet.body,
+                footer: sheet.footer,
+                guardUnsaved: true,
+                onClose: onClose
+            });
+            // What was typed may already be saved, or be back to what it was: then there is nothing to ask about.
+            sheet.handle.element.addEventListener('click', event => {
+                if (!event.target.closest('[data-admin-mobile-overlay-close]') || typeof sheet.view.dirty !== 'function' || sheet.view.dirty()) return;
+                event.preventDefault();
+                event.stopPropagation();
+                sheet.handle.commit();
+            }, true);
+            fill(sheet, view);
+            return sheet;
+        };
+
+        const api = {
+            titleId: titleId,
+            get root() { return base.handle.element; },
+            get panel() { return top().handle.element; },
+            get body() { return top().body; },
+            get footer() { return top().footer; },
+            setView(view) {
+                const v = view || {};
+                if (typeof v.back !== 'function') {
+                    const leaving = step;
+                    step = null;
+                    fill(base, v);
+                    if (leaving) leaving.handle.commit();
+                    return;
+                }
+                if (step) {
+                    fill(step, v);
+                    return;
+                }
+                const mine = step = present(v, () => {
+                    if (step !== mine) return;
+                    step = null;
+                    if (!over) mine.view.back();
+                });
+            },
+            setBusy(value) {
+                top().body.inert = !!value;
+            },
+            lockBack() {},
+            announce(text) {
+                top().handle.element.append(live);
+                live.textContent = '';
+                window.setTimeout(() => {
+                    live.textContent = text || '';
+                }, 60);
+            },
+            focusFirst() {},
+            close(force) {
+                const leaving = step;
+                step = null;
+                if (leaving) leaving.handle.commit();
+                force ? base.handle.commit() : base.handle.close();
+            }
+        };
+        base = present({title: opts.title, body: opts.body, footer: opts.footer}, () => {
+            over = true;
+            if (typeof opts.onClose === 'function') opts.onClose();
+        });
+        return api;
+    };
+
     /**
      * options: {title, size: 'sm'|'md', className, canClose(): bool|Promise<bool>, onClose(), opener}
-     * returns: {root, panel, body, footer, setView({title, back, body, footer}), setBusy(bool), lockBack(bool), close(force), announce(text)}
+     * returns: {root, panel, body, footer, setView({title, back, body, footer, dirty()}), setBusy(bool), lockBack(bool), close(force), announce(text)}
      */
     const open = options => {
         const opts = options || {};
+        if (SA.phone()) return openPhone(SA.phone(), opts);
         const sheet = SA.sheetMode();
         const titleId = uid('sa-dlg-title');
         const title = h('h2', {class: 'sa-dlg__title', id: titleId});
@@ -195,10 +297,19 @@
 
     /* ---------- small shared building blocks ---------- */
 
+    // `dismiss`: only closes; `head`: finishes the form, so it sits in the title bar. Both matter on the phone alone.
     const button = (text, opts) => {
         const o = opts || {};
-        const node = h('button', {type: o.type || 'button', class: 'sa-btn sa-btn--' + (o.variant || 'text') + (o.className ? ' ' + o.className : '')},
-            o.icon ? mi(o.icon, 'sa-btn__icon') : null, h('span', {class: 'sa-btn__label', text: text}));
+        const mobile = SA.phone();
+        const look = !mobile
+            ? 'sa-btn sa-btn--' + (o.variant || 'text')
+            : o.head
+                ? 'admin-mobile-round admin-mobile-glass is-primary is-text'
+                : 'admin-mobile-button' + (o.variant === 'primary' ? ' admin-mobile-button--primary' : '');
+        const node = h('button', {
+            type: o.type || 'button', class: look + (o.className ? ' ' + o.className : ''),
+            'data-sa-dismiss': !!(mobile && o.dismiss), 'data-sa-head': !!(mobile && o.head)
+        }, o.icon && !(mobile && o.head) ? mi(o.icon, 'sa-btn__icon') : null, h('span', {class: 'sa-btn__label', text: text}));
         if (o.onClick) node.addEventListener('click', o.onClick);
         return node;
     };
@@ -206,18 +317,27 @@
         node.disabled = !!loading;
         node.classList.toggle('is-loading', !!loading);
         node.setAttribute('aria-busy', loading ? 'true' : 'false');
+        // On the phone a turning wheel stands in for the text, so the button keeps its width.
         const label = node.querySelector('.sa-btn__label');
-        if (label && text) label.textContent = text;
+        if (label && text && !(loading && SA.phone())) label.textContent = text;
     };
-    const callout = (tone, title, body, icon) => h('div', {class: 'sa-callout sa-callout--' + tone},
-        mi(icon || ({warning: 'warning_amber', danger: 'error_outline', success: 'check_circle', info: 'info'})[tone] || 'info', 'sa-callout__icon'),
-        h('div', {class: 'sa-callout__main'},
-            title ? h('strong', {class: 'sa-callout__title', text: title}) : null,
-            [].concat(body || []).map(part => part instanceof Node ? part : h('p', {text: String(part)}))));
+    const callout = (tone, title, body, icon) => {
+        const name = icon || ({warning: 'warning_amber', danger: 'error_outline', success: 'check_circle', info: 'info'})[tone] || 'info';
+        if (SA.phone()) return SA.phone().market.callout({tone: tone, icon: SA.glyph(name), title: title, body: body});
+        return h('div', {class: 'sa-callout sa-callout--' + tone},
+            mi(name, 'sa-callout__icon'),
+            h('div', {class: 'sa-callout__main'},
+                title ? h('strong', {class: 'sa-callout__title', text: title}) : null,
+                [].concat(body || []).map(part => part instanceof Node ? part : h('p', {text: String(part)}))));
+    };
 
     // Confirm inside the current dialog's look (layer's confirm would sit under our scrim).
     const confirm = options => new Promise(resolve => {
         const o = options || {};
+        if (SA.phone()) {
+            SA.phone().market.confirm({title: o.title || '', text: o.text, ok: o.okText || i18n('确定'), cancel: o.cancelText, danger: o.danger}).then(resolve);
+            return;
+        }
         let settled = false;
         const finish = value => {
             if (settled) return;

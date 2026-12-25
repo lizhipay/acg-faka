@@ -80,7 +80,7 @@
             <div class="uc-list">
                 #{foreach $recent as $o}
                 <div class="uc-list__row">
-                    <img class="uc-list__icon" src="#{$o.commodity.cover}" alt="">
+                    <img class="uc-list__icon" src="#{$o.commodity.cover|escape:'html':'UTF-8':false}" alt="">
                     <div class="uc-list__main">
                         <div class="uc-list__name">#{$o.commodity.name}</div>
                         <div class="uc-list__time">#{$o.create_time}</div>

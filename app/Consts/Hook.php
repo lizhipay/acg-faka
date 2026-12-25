@@ -294,6 +294,25 @@ interface Hook
      */
     const USER_API_ORDER_DELIVERY_BEGIN = 0x2305;
 
+    /**
+     * 后台审批提现（通过/驳回），在事务内、提现记录已加行锁之后再广播一次
+     * 插件可在此最终确认这笔提现能否被处理（例如对应的链上打款任务是否已在进行中），抛异常即中止审批
+     * @param \App\Model\Cash $cash 已加锁的提现记录
+     * @param int $status 目标状态：1=通过，2=驳回
+     */
+    const ADMIN_API_CASH_DECIDE_LOCKED = 0x2306;
+
+    /**
+     * 会员专属价：给某一位会员计价时触发，列表、详情、结账、分站拿货价、推广差价、对接下游都走这里。
+     * 传参 \App\Entity\CustomPrice $price（按引用）。订阅方按 $price->for->userId 查自己的规则，有就调
+     * $price->unit() / category() / sku()，没有就什么都不做；游客不触发。
+     *
+     * 列表页每件商品触发一次、下单会触发好几次，规则要一次查好放在 App\Util\Context 里，不要逐件查库。
+     * 这里抛出的异常会中止计价：列表退回原价，下单会失败，不会按错的价格成交。
+     * 旧核心没有这个常量：订阅时写 0x2307，旧核心上永远不会触发，插件要自己提示站长升级。
+     */
+    const SERVICE_ORDER_PRICE = 0x2307;
+
     public const HACK_ROUTE_TABLE_COLUMNS = 0x2005;
     public const HACK_ROUTE_TABLE_SEARCH = 0x2006;
 

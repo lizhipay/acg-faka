@@ -4,6 +4,7 @@
     const $tableElement = $('#message-table');
     if (!$tableElement.length) return;
 
+    const mobileAdminEnabled = () => Boolean(window.AdminMobile?.isEnabled?.());
     const emailEnabled = String($('.md-message-page').attr('data-email-enabled') || '0') === '1';
 
     const audienceOptions = [
@@ -126,7 +127,9 @@
         }
 
         const type = Number(state.type);
-        const description = type === 0
+        const description = mobileAdminEnabled()
+            ? [i18n('之后注册的会员不会收到'), i18n('之后调整等级不会补发'), ''][type]
+            : type === 0
             ? i18n('发送时快照全部正常会员，后续新注册会员不会收到。')
             : (type === 1
                 ? i18n('发送时快照该等级的正常会员，后续等级变化不会补发。')
@@ -414,6 +417,7 @@
             }
         ];
 
+        const phone = mobileAdminEnabled();
         const messageFields = [
             {
                 title: '消息标题', name: 'title', type: 'input', required: true,
@@ -431,7 +435,8 @@
             },
             {
                 title: '点击跳转地址', name: 'jump_url', type: 'input',
-                placeholder: '可选，例如 /user/purchase/record 或 https://example.com',
+                placeholder: phone ? '/user/purchase/record' : '可选，例如 /user/purchase/record 或 https://example.com',
+                tips: phone ? '填写后，消息弹窗显示「前往地址」' : undefined,
                 inputmode: 'url', enterkeyhint: 'done',
                 complete: inputMeta('jump_url', {inputmode: 'url', autocomplete: 'url', autocapitalize: 'none', spellcheck: 'false'})
             }
@@ -441,11 +446,11 @@
             messageFields.push({
                 title: '发送邮件通知', name: 'send_email', type: 'switch', default: 0,
                 placeholder: '发送|不发送',
-                tips: '仅向本次接收用户中已绑定有效邮箱的会员发送，邮件失败不会影响站内消息。'
+                tips: phone ? '仅发给已绑定邮箱的会员' : '仅向本次接收用户中已绑定有效邮箱的会员发送，邮件失败不会影响站内消息。'
             });
         }
 
-        messageFields.push(
+        if (!phone) messageFields.push(
             {
                 title: false, name: 'compose_tip', type: 'custom', submit: false,
                 complete: (form, $container) => {
@@ -569,14 +574,19 @@
     const removeMessage = id => {
         id = positiveInt(id);
         if (!id || !pageActive) return;
-        message.ask('删除后消息会从所有会员的消息中心永久消失，且无法恢复。确认删除吗？', () => {
+        const remove = () => {
             if (!pageActive) return;
             util.post('/admin/api/message/del', {id: id}, response => {
                 if (!pageActive) return;
                 message.success(response.msg || i18n('消息已永久删除'));
                 table.refresh(false);
             });
-        });
+        };
+        if (mobileAdminEnabled()) {
+            AdminMobile.ask({title: i18n('删除这条消息？'), text: i18n('所有会员都不再看到，不可恢复。'), action: i18n('删除')}, remove);
+            return;
+        }
+        message.ask('删除后消息会从所有会员的消息中心永久消失，且无法恢复。确认删除吗？', remove);
     };
 
     table = new Table('/admin/api/message/data', '#message-table');

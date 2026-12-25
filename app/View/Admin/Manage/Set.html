@@ -14,11 +14,11 @@
         <!--begin::Content-->
         <div id="kt_account_profile_details" class="collapse show">
           <!--begin::Form-->
-          <form id="data-form" method="post" class="form">
+          <form id="data-form" method="post" class="form" data-admin-mobile-settings-page="account" data-admin-mobile-email="#{$user.email|escape:'html'}">
             <!--begin::Card body-->
             <div class="card-body p-9">
               <!--begin::Input group-->
-              <div class="row mb-6">
+              <div class="row mb-6" data-admin-mobile-section="account">
                 <!--begin::Label-->
                 <label class="col-lg-4 col-form-label fw-bold fs-6">#{t("头像")}</label>
                 <!--end::Label-->
@@ -77,7 +77,7 @@
               <!--end::Input group-->
 
               <!--begin::Input group-->
-              <div class="row mb-6">
+              <div class="row mb-6" data-admin-mobile-section="password">
                 <!--begin::Label-->
                 <label class="col-lg-4 col-form-label  fw-bold fs-6">#{t("旧密码")}</label>
                 <!--end::Label-->
@@ -85,7 +85,7 @@
                 <div class="col-lg-8 fv-row">
                   <input type="password" name="old_password"
                          class="form-control form-control-lg form-control-solid"
-                         placeholder="#{t('不修改请留空')}" value=""/>
+                         placeholder="#{t('不修改请留空')}" data-admin-mobile-hint="#{t('必填')}" value=""/>
                 </div>
                 <!--end::Col-->
               </div>
@@ -102,7 +102,7 @@
                   <input type="password" name="password"
                          class="form-control form-control-lg form-control-solid"
                          maxlength="256"
-                         placeholder="#{t('不修改请留空')}" value=""/>
+                         placeholder="#{t('不修改请留空')}" data-admin-mobile-hint="#{t('必填')}" value=""/>
                 </div>
                 <!--end::Col-->
               </div>
@@ -111,21 +111,21 @@
               <!--begin::Input group-->
               <div class="row mb-6">
                 <!--begin::Label-->
-                <label class="col-lg-4 col-form-label  fw-bold fs-6">#{t("确认新密码")}</label>
+                <label class="col-lg-4 col-form-label  fw-bold fs-6" data-admin-mobile-note="#{t('新密码不能少于 6 位')}">#{t("确认新密码")}</label>
                 <!--end::Label-->
                 <!--begin::Col-->
                 <div class="col-lg-8 fv-row">
                   <input type="password" name="re_password"
                          class="form-control form-control-lg form-control-solid"
                          maxlength="256"
-                         placeholder="#{t('不修改请留空')}" value=""/>
+                         placeholder="#{t('不修改请留空')}" data-admin-mobile-hint="#{t('必填')}" value=""/>
                 </div>
                 <!--end::Col-->
               </div>
               <!--end::Input group-->
 
               <!--begin::Input group 谷歌验证器-->
-              <div class="row mb-6">
+              <div class="row mb-6" data-admin-mobile-section="code">
                 <label class="col-lg-4 col-form-label fw-bold fs-6">#{t("谷歌验证器")}</label>
                 <div class="col-lg-8 fv-row">
                   <span id="g2fa-status" class="text-muted me-2" role="status">#{t("正在读取绑定状态…")}</span>
@@ -139,7 +139,7 @@
               <!--begin::Input group 通行密钥（跨整行；用普通标题而非浮动 col-form-label，避免 md-settings 把标签浮到内容上重叠）-->
               <!-- data-admin-mobile-action-placement=inline：本卡片内的新增/重命名/删除都是「针对某个通行密钥」的内联操作，
                    不能被手机版壳的 discoverActions 当成页面级动作抽进「更多操作」弹层（删除 title 命中 ACTION_HINT）。 -->
-              <div class="row mb-6" style="grid-column: 1 / -1;">
+              <div class="row mb-6" style="grid-column: 1 / -1;" data-admin-mobile-section="passkey">
                 <div class="col-lg-12 fv-row" data-admin-mobile-action-placement="inline">
                   <style>
                     #passkey-list .pk-item{display:flex;align-items:center;gap:12px;padding:11px 14px;border:1px solid var(--bs-gray-300);border-radius:12px;background:var(--bs-body-bg);transition:border-color .15s}
@@ -219,7 +219,7 @@
 </div>
 <!--end::Content-->
 
-#{ready("/assets/admin/controller/manage/set.js")}
-#{ready("/assets/admin/controller/config/google2fa.js")}
+#{ready("/assets/admin/controller/manage/set.js?rev=ios27-7")}
+#{ready("/assets/admin/controller/config/google2fa.js?rev=ios27-7")}
 #{ready("/assets/admin/controller/manage/passkey.js")}
 #{include file="../Footer.html"}

@@ -12,20 +12,25 @@
     <script>(function(){var e=document.documentElement;try{var p=localStorage.getItem('admin-theme')||'auto';var d=p==='auto'?(matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light'):p;e.setAttribute('data-theme',d);e.setAttribute('data-theme-pref',p);var m=localStorage.getItem('admin-layout-mode')==='desktop'?'desktop':((window.innerWidth||screen.width)<992?'mobile':'desktop');e.setAttribute('data-admin-layout',m);}catch(_){e.setAttribute('data-theme','light');e.setAttribute('data-admin-layout',(window.innerWidth||screen.width)<992?'mobile':'desktop');}})();</script>
     <title>#{$title}-#{$config.title}</title>
     <link rel="shortcut icon" href="/favicon.ico"/>
-    #{* 首屏就用到的图标字体：和样式表并行下载，图标不再晚一拍才出现（地址与 font.min.css / material-icons.css 里的 url 一致） *}
-    <link rel="preload" href="/assets/common/fonts/font.woff2" as="font" type="font/woff2" crossorigin class="cdn-support">
-    <link rel="preload" href="/assets/common/fonts/material-icons-outlined.woff2" as="font" type="font/woff2" crossorigin class="cdn-support">
-    <link rel="preload" href="/assets/common/fonts/material-icons.woff2" as="font" type="font/woff2" crossorigin media="(max-width: 991.98px)" class="cdn-support">
+    #{* iPhone「添加到主屏幕」：图标、名称、全屏运行；清单由 mobile/home-screen.js 在手机版里挂上 *}
+    <link rel="apple-touch-icon" href="/assets/admin/images/app/icon-180.png"/>
+    <meta name="mobile-web-app-capable" content="yes"/>
+    <meta name="apple-mobile-web-app-capable" content="yes"/>
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"/>
+    <meta name="apple-mobile-web-app-title" content="#{$config.shop_name|escape:'html'}"/>
+    #{* 首屏就用到的图标字体：和样式表并行下载，图标不再晚一拍才出现（地址与 font.min.css / material-icons.css 里的 url 一致）；手机版的图标是内嵌的，不必先下载 *}
+    <link rel="preload" href="/assets/common/fonts/font.woff2" as="font" type="font/woff2" crossorigin media="(min-width: 992px)" class="cdn-support">
+    <link rel="preload" href="/assets/common/fonts/material-icons-outlined.woff2" as="font" type="font/woff2" crossorigin media="(min-width: 992px)" class="cdn-support">
 
     #{css(
     [
     "/assets/admin/css/_admin.css",
     "/assets/common/css/_.css",
     "/assets/static/codemirror/lib/codemirror.css",
-    "/assets/common/css/_material.css",
+    "/assets/common/css/_material.css?rev=ios27",
     "/assets/common/fonts/material-icons.css",
-    "/assets/admin/css/_material.css",
-    "/assets/admin/css/_mobile.css"
+    "/assets/admin/css/_material.css?rev=ios27-9",
+    "/assets/admin/css/_mobile.css?rev=ios27-9"
     ],
     [
     "/assets/admin/css/style.bundle.css",
@@ -39,15 +44,31 @@
     "/assets/static/codemirror/lib/codemirror.css",
     "/assets/common/css/md-tokens.css",
     "/assets/common/css/md-components.css",
-    "/assets/admin/css/material.css",
+    "/assets/admin/css/material.css?rev=ios27-9",
     "/assets/common/fonts/material-icons.css",
     "/assets/common/css/mdicon.css",
-    "/assets/admin/css/mobile.css"
+    "/assets/admin/css/mobile/tokens.css",
+    "/assets/admin/css/mobile/glass.css",
+    "/assets/admin/css/mobile/base.css",
+    "/assets/admin/css/mobile/controls.css",
+    "/assets/admin/css/mobile/shell.css",
+    "/assets/admin/css/mobile/overlay.css",
+    "/assets/admin/css/mobile/views.css",
+    "/assets/admin/css/mobile/list.css",
+    "/assets/admin/css/mobile/detail.css",
+    "/assets/admin/css/mobile/form.css",
+    "/assets/admin/css/mobile/settings.css",
+    "/assets/admin/css/mobile/dashboard.css",
+    "/assets/admin/css/mobile/ticket.css",
+    "/assets/admin/css/mobile/store.css",
+    "/assets/admin/css/mobile/developer.css",
+    "/assets/admin/css/mobile/tools.css",
+    "/assets/admin/css/mobile/compat.css"
     ])}
     #{* 应用商店账号（顶栏头像、未读红点、账号面板、个人资料）：独立文件不进包，?rev= 跟 Footer 里的脚本一起改 *}
-    <link rel="stylesheet" href="/assets/admin/css/store-account.css?rev=sa-6&v=#{$app.version}" class="cdn-support">
+    <link rel="stylesheet" href="/assets/admin/css/store-account.css?rev=ios27-7&v=#{$app.version}" class="cdn-support">
 
-    #{js("/assets/common/js/ready.js")}
+    #{js("/assets/common/js/ready.js?rev=ios27-7")}
 
     #{admin_var()}
     <!--start::HOOK-->
@@ -477,7 +498,7 @@
                                         <div class="cursor-pointer symbol symbol-30px symbol-md-40px"
                                              data-kt-menu-trigger="click" data-kt-menu-attach="parent"
                                              data-kt-menu-placement="bottom-end">
-                                            <img src="#{if $user.avatar}#{$user.avatar}#{else}/favicon.ico#{/if}"
+                                            <img src="#{if $user.avatar}#{$user.avatar|escape:'html'}#{else}/favicon.ico#{/if}"
                                                  alt="user"/>
                                         </div>
                                     </a>
@@ -495,5 +516,6 @@
                 <!--end::Container-->
             </div>
             <!--end::Header-->
+            #{include file="./Mobile/Heading.html"}
             <div id="pjax-container">
 #{/if}

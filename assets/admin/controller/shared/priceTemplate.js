@@ -42,13 +42,20 @@
     /**
      * 模板编辑弹窗。会员等级规则用一张表编辑，值留空＝该等级不参与模板（保留商品原有配置）。
      */
+    const PHONE_TIPS = {
+        base: '对接商品要按拿货价加价，需在共享店铺开启「成本价基准用账号拿货价」',
+        guest_value: '30 即加 30% 或 30 元，负数为降价',
+        user_value: '会员等级没有单独设置时生效',
+        rounding: ''
+    };
+    const phoneTips = fields => mobileAdminEnabled() ? fields.map(field => ({...field, tips: PHONE_TIPS[field.name]})) : fields;
     const modal = (title, assign = {}) => {
         component.popup({
             submit: '/admin/api/priceTemplate/save',
             tab: [
                 {
                     name: title,
-                    form: [
+                    form: phoneTips([
                         {title: 'id', name: 'id', type: 'input', hide: true},
                         {title: 'level_config', name: 'level_config', type: 'textarea', hide: true},
                         {
@@ -111,7 +118,7 @@
                             submit: false,
                             complete: (form, dom) => {
                                 const revision = ++groupRevision;
-                                dom.html(`<div class="mcy-card"><div class="text-gray-600 fs-7 mb-3">${i18n('会员等级加价：留空表示该等级不参与本模板，应用时保留商品原有的等级价。')}</div><table id="tpl-group-table"></table></div>`);
+                                dom.html(`<div class="mcy-card"><div class="text-gray-600 fs-7 mb-3">${mobileAdminEnabled() ? i18n('会员等级加价，留空则保留商品原有的等级价') : i18n('会员等级加价：留空表示该等级不参与本模板，应用时保留商品原有的等级价。')}</div><table id="tpl-group-table"></table></div>`);
 
                                 util.get('/admin/api/group/data', res => {
                                     if (!controllerActive || form.isDestroyed || revision !== groupRevision) return;
@@ -174,7 +181,7 @@
                                 });
                             }
                         }
-                    ]
+                    ])
                 }
             ],
             assign: assign,
@@ -208,12 +215,13 @@
     };
 
     const openApplyProgress = state => {
+        const phone = mobileAdminEnabled();
         Swal.fire({
-            title: i18n('正在应用加价模板'),
+            title: phone ? i18n('正在套用') : i18n('正在应用加价模板'),
             html: `<div class="md-price-apply-progress" style="text-align:left;">
-                <div class="d-flex justify-content-between mb-2"><span>${i18n('正在应用…')}</span><span aria-live="polite">${i18n('已处理')} <b data-role="count">0 / 0</b></span></div>
+                <div class="d-flex justify-content-between mb-2">${phone ? '' : `<span>${i18n('正在应用…')}</span>`}<span aria-live="polite">${i18n('已处理')} <b data-role="count">0 / 0</b></span></div>
                 <div class="progress h-6px" role="progressbar" aria-label="${escapeHtml(i18n('应用进度'))}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div class="progress-bar bg-primary" style="width:0%;"></div></div>
-                <div class="mt-3 text-gray-600 fs-7">${i18n('请勿关闭或刷新页面，完成后会自动提示。')}</div>
+                <div class="mt-3 text-gray-600 fs-7">${phone ? i18n('完成前请勿关闭页面。') : i18n('请勿关闭或刷新页面，完成后会自动提示。')}</div>
             </div>`,
             allowOutsideClick: false,
             allowEscapeKey: false,
@@ -238,6 +246,18 @@
         const interrupted = (reason, uncertain = false) => {
             window.removeEventListener('beforeunload', leaveGuard);
             const total = Math.max(state.total, state.processed);
+            if (mobileAdminEnabled()) {
+                AdminMobile.ask({
+                    title: i18n('没有全部套用'),
+                    text: [
+                        i18n('已处理 {done} / {total} 个商品。').replace('{done}', state.processed).replace('{total}', total),
+                        reason,
+                        uncertain ? i18n('最后一批可能已生效，按当前售价加价时继续会重复加价。') : i18n('继续时不会再改动已处理的商品。')
+                    ],
+                    action: i18n('继续')
+                }, () => runApply(data, index, state));
+                return;
+            }
             message.ask(`<div style="text-align:left;line-height:1.8;">
                 <div>${i18n('应用在中途停止：已处理')} <b>${state.processed}</b> / ${total}${i18n('，其中已改价')} <b>${state.applied}</b> ${i18n('个商品')}</div>
                 <div class="text-danger">${escapeHtml(reason)}</div>
@@ -285,18 +305,51 @@
         step();
     };
 
+    const mobileAdminEnabled = () => Boolean(window.AdminMobile?.isEnabled?.());
+
+    /** On the phone the preview is a sheet with one block per product; a table of six columns does not fit there */
+    const openPreviewSheet = (impact, affected, skipped, run) => {
+        const {ui, openSheet, overlay} = window.AdminMobile;
+        const symbol = format.currencySymbol();
+        const line = (label, before, after) => ui.element('p', '', [
+            ui.element('span', '', label),
+            before === after ? ui.element('b', '', symbol + after) : [`${symbol}${before} → `, ui.element('b', '', symbol + after)]
+        ]);
+        const products = (impact.preview || []).map(item => {
+            const changes = Array.isArray(item.category_changes) ? item.category_changes : [];
+            const rest = Number(item.category_count || 0) - changes.length;
+            const lines = item.base_source === 'category' ? [] : [
+                line(i18n('游客价'), item.old_price, item.new_price),
+                line(i18n('会员价'), item.old_user_price, item.new_user_price)
+            ];
+            changes.forEach(change => lines.push(line(plainText(change.name), change.old, change.new)));
+            if (rest > 0) lines.push(ui.element('small', '', i18n('另有 {count} 个种类价').replace('{count}', rest)));
+            return ui.element('div', 'admin-mobile-price-change', [ui.element('strong', '', plainText(item.name)), ...lines]);
+        });
+        const notes = [i18n('该操作不可撤销。')];
+        if (affected > products.length) notes.unshift(i18n('仅列出前 {count} 个。').replace('{count}', products.length));
+        if (skipped > 0) notes.unshift(i18n('另有 {count} 个商品的{base}为 0，自动跳过。').replace('{count}', skipped).replace('{base}', plainText(impact.base_label)));
+        openSheet({
+            id: 'price-template-preview',
+            title: i18n('价格变化'),
+            content: ui.group({title: i18n('{count} 个商品').replace('{count}', affected), rows: products, note: notes.join('')}),
+            primary: {label: i18n('套用'), icon: false, run: () => overlay.runAfterClose(run)}
+        });
+    };
+
     /**
      * 应用弹窗：选范围 -> 预览命中数量与前几条价格变化 -> 确认执行。
      */
     const applyModal = row => {
         component.popup({
+            mobileTitle: i18n('套用「{name}」').replace('{name}', () => row.name),
             tab: [
                 {
                     name: `${util.icon('fa-duotone fa-regular fa-wand-magic-sparkles')} ${i18n('应用模板')}：${escapeHtml(row.name)}`,
                     form: [
                         {title: 'template_id', name: 'template_id', type: 'input', hide: true},
                         {
-                            title: '应用范围',
+                            title: mobileAdminEnabled() ? '套用范围' : '应用范围',
                             name: 'scope',
                             type: 'radio',
                             dict: [
@@ -348,6 +401,11 @@
                     }
                     if (affected === 0) {
                         alertNothingApplicable(total, impact.base_label);
+                        return;
+                    }
+                    const run = () => runApply(data, index, {after_id: 0, applied: 0, processed: 0, total: total, base_label: impact.base_label});
+                    if (mobileAdminEnabled()) {
+                        openPreviewSheet(impact, affected, skipped, run);
                         return;
                     }
 
@@ -403,9 +461,7 @@
                         <div class="mt-3 text-danger">${i18n('价格将被直接覆盖，且没有一键撤销，请确认预览结果无误。')}</div>
                     </div>`;
 
-                    message.ask(detail, () => {
-                        runApply(data, index, {after_id: 0, applied: 0, processed: 0, total: total, base_label: impact.base_label});
-                    }, i18n('确认应用加价模板？'), i18n('确认应用'), {
+                    message.ask(detail, run, i18n('确认应用加价模板？'), i18n('确认应用'), {
                         width: 'min(92vw, 860px)',
                         //style.bundle.css 给所有 Swal 的正文区写死了 max-height:200px，
                         //预览表格会被压成三四行；这里只对本弹窗放开
@@ -447,7 +503,7 @@
         },
         {
             field: 'rounding', title: '取整', class: 'nowrap',
-            formatter: value => (ROUNDING.find(r => r.id === Number(value)) || {name: '-'}).name
+            formatter: value => i18n((ROUNDING.find(r => r.id === Number(value)) || {name: '-'}).name)
         },
         {
             field: 'bound_count', title: '绑定商品', class: 'nowrap',
@@ -486,13 +542,18 @@
             layer.msg(i18n('请至少勾选 1 个模板'));
             return;
         }
-        message.ask(i18n('删除模板不会影响已应用到商品上的价格，确认删除？'), () => {
+        const remove = () => {
             util.post('/admin/api/priceTemplate/del', {list: data}, res => {
                 if (!controllerActive || !table) return;
                 message.success(res.msg || i18n('删除成功'));
                 table.refresh();
             });
-        }, i18n('确认删除加价模板？'), i18n('确认删除'));
+        };
+        if (mobileAdminEnabled()) {
+            AdminMobile.ask({title: i18n('删除 {count} 个加价模板？').replace('{count}', data.length), text: i18n('已套用的商品价格不变。'), action: i18n('删除')}, remove);
+            return;
+        }
+        message.ask(i18n('删除模板不会影响已应用到商品上的价格，确认删除？'), remove, i18n('确认删除加价模板？'), i18n('确认删除'));
     });
 
     function destroy() {

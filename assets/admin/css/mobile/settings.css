@@ -1,0 +1,182 @@
+/* Settings: the list of sections, one section per page, the account page (settings.js, account.js) */
+@media (max-width: 991.98px) {
+    html[data-admin-layout="mobile"][data-theme] .admin-mobile-settings .card { margin: 0 !important; border-radius: 0; padding-top: 10px; background: none; overflow: visible; }
+    html[data-admin-layout="mobile"][data-theme] .admin-mobile-settings .card :is(.card-header, .card-footer) { display: none !important; }
+    html[data-admin-layout="mobile"][data-theme] .admin-mobile-settings .card .card-body { padding: 0 !important; }
+    html[data-admin-layout="mobile"][data-theme] .admin-mobile-settings[data-admin-mobile-settings="list"] > .card,
+    html[data-admin-layout="mobile"][data-theme] .admin-mobile-settings > .card ~ .card { display: none; }
+    html[data-admin-layout="mobile"][data-theme] .admin-mobile-settings form:not([data-admin-mobile-check]) [data-admin-mobile-away] { display: none !important; }
+    html[data-admin-layout="mobile"][data-theme] .admin-mobile-settings .row { --bs-gutter-x: 0px; --bs-gutter-y: 0px; margin-bottom: 0 !important; }
+    html[data-admin-layout="mobile"][data-theme] .admin-mobile-settings :is(.admin-mobile-form-help, .admin-mobile-field__error) { width: auto; }
+
+    /* The name of a section stays whole, what it is set to gives way */
+    html[data-admin-layout="mobile"][data-theme] .admin-mobile-settings .admin-mobile-row:not(.is-wrap) > .admin-mobile-row__text:has(~ .admin-mobile-row__value) { max-width: 76%; flex: 1 0 auto; }
+    html[data-admin-layout="mobile"][data-theme] .admin-mobile-settings .admin-mobile-row:not(.is-wrap) > .admin-mobile-row__value { min-width: 0; max-width: none; flex: 0 1 auto; margin-inline-start: auto; }
+
+    /* Parts of the wide layout that show in another form here: hints as notes, buttons and tables as rows, eyes as icons */
+    html[data-admin-layout="mobile"][data-theme] .admin-mobile-settings .admin-mobile-field > :not(.admin-mobile-field__label, .admin-mobile-field__control, .admin-mobile-field__error, .admin-mobile-form-help),
+    html[data-admin-layout="mobile"][data-theme] .admin-mobile-settings .admin-mobile-field__control :is(.form-text, .form-check-label, details, [role="button"][id$="-toggle"]),
+    html[data-admin-layout="mobile"][data-theme] .admin-mobile-settings .admin-mobile-field__control > div:empty,
+    html[data-admin-layout="mobile"][data-theme] .admin-mobile-settings .is-push > .admin-mobile-field__control > select,
+    html[data-admin-layout="mobile"][data-theme] .admin-mobile-settings__rows > :not(.admin-mobile-group, .admin-mobile-form-help) { display: none !important; }
+
+    html[data-admin-layout="mobile"][data-theme] .admin-mobile-settings .admin-mobile-field__label { margin-bottom: 0 !important; font-weight: 400 !important; }
+    html[data-admin-layout="mobile"][data-theme] .admin-mobile-settings .admin-mobile-field:is(.is-area, .is-list, .is-block, .is-free) > .admin-mobile-field__label { margin-bottom: 8px !important; color: var(--admin-mobile-muted) !important; font-weight: 600 !important; }
+    html[data-admin-layout="mobile"][data-theme] .admin-mobile-settings .admin-mobile-field__label.required::after {
+        position: static;
+        display: inline-block;
+        width: 5px;
+        height: 5px;
+        margin-inline-start: 5px;
+        border-radius: 50%;
+        padding: 0;
+        background: var(--admin-mobile-danger);
+        content: "";
+        vertical-align: 5px;
+    }
+
+    html[data-admin-layout="mobile"][data-theme] .admin-mobile-settings .admin-mobile-form-help .form-text { margin: 0; color: inherit; font: inherit; white-space: normal; }
+    html[data-admin-layout="mobile"][data-theme] .admin-mobile-settings__rows > .admin-mobile-group { margin-top: 0; }
+    html[data-admin-layout="mobile"][data-theme] .admin-mobile-settings__rows > .admin-mobile-form-help + .admin-mobile-group { margin-top: 16px; }
+
+    /* The whole row answers for its switch */
+    html[data-admin-layout="mobile"][data-theme] .admin-mobile-settings .is-switch > .admin-mobile-field__label::before { position: absolute; z-index: 1; inset: 0; content: ""; }
+    html[data-admin-layout="mobile"][data-theme] .admin-mobile-settings .is-switch > .admin-mobile-form-help { position: relative; z-index: 2; }
+    html[data-admin-layout="mobile"][data-theme] .admin-mobile-settings .admin-mobile-field .form-switch { min-height: 0; margin: 0; padding: 0; line-height: 0; }
+    html[data-admin-layout="mobile"][data-theme] .admin-mobile-settings__option { gap: 14px; }
+    html[data-admin-layout="mobile"][data-theme] .admin-mobile-settings .admin-mobile-settings__option > .admin-mobile-switch { order: 1; }
+    html[data-admin-layout="mobile"][data-theme] .admin-mobile-settings .is-list > .admin-mobile-field__control > div { border-radius: var(--admin-mobile-radius); overflow: hidden; }
+
+    /* Small buttons at the end of a row */
+    html[data-admin-layout="mobile"][data-theme] .admin-mobile-settings__tool {
+        position: relative;
+        display: grid;
+        width: 30px;
+        height: 44px;
+        flex: none;
+        place-items: center;
+        margin: 0 -4px 0 8px;
+        border: 0;
+        padding: 0;
+        background: none;
+        color: var(--admin-mobile-muted);
+    }
+    html[data-admin-layout="mobile"][data-theme] .admin-mobile-settings__tool::after { position: absolute; inset: 0 -14px 0 -8px; content: ""; }
+    html[data-admin-layout="mobile"][data-theme] .admin-mobile-settings__tool:active { opacity: .5; }
+    html[data-admin-layout="mobile"][data-theme] .admin-mobile-settings__tool .admin-mobile-icon { width: 23px; height: 23px; }
+    html[data-admin-layout="mobile"][data-theme] .admin-mobile-settings__tool > img { width: 34px; height: 34px; border-radius: 9px; object-fit: cover; }
+    html[data-admin-layout="mobile"][data-theme] .admin-mobile-settings__tool:has(> img) { width: 34px; }
+    html[data-admin-layout="mobile"][data-theme] .admin-mobile-settings__tool[data-picture] { color: var(--admin-mobile-primary-ink); }
+
+    html[data-admin-layout="mobile"][data-theme] .admin-mobile-settings__more {
+        position: relative;
+        display: inline;
+        margin: 0;
+        border: 0;
+        padding: 0;
+        background: none;
+        color: var(--admin-mobile-primary-ink);
+        font: inherit;
+        text-align: start;
+        text-decoration: none;
+    }
+    html[data-admin-layout="mobile"][data-theme] .admin-mobile-form-help > .admin-mobile-settings__more:not(:first-child) { margin-inline-start: 6px; }
+    html[data-admin-layout="mobile"][data-theme] .admin-mobile-settings__more::after { position: absolute; inset: -15px -8px; content: ""; }
+    html[data-admin-layout="mobile"][data-theme] .admin-mobile-settings__why { margin: 0; padding: 2px 4px 8px; color: var(--admin-mobile-text); font-size: 17px; line-height: 25px; }
+
+    html[data-admin-layout="mobile"][data-theme] .admin-mobile-settings .admin-mobile-settings__note { margin: 8px 18px 0; border: 0; background: none; color: var(--admin-mobile-muted); font-size: 13px; line-height: 18px; }
+    html[data-admin-layout="mobile"][data-theme] .admin-mobile-settings .admin-mobile-settings__note :is(i, .material-icons, .material-icons-outlined) { display: none; }
+    html[data-admin-layout="mobile"][data-theme] .admin-mobile-settings .admin-mobile-settings__note :is(div, span) { margin: 0 !important; padding: 0 !important; }
+    html[data-admin-layout="mobile"][data-theme] .admin-mobile-settings .admin-mobile-settings__note b { color: var(--admin-mobile-text); font-weight: 600; }
+    html[data-admin-layout="mobile"][data-theme] .admin-mobile-settings__note + .is-first { margin-top: 16px !important; }
+
+    /* Picture of the site, with the words that replace it */
+    html[data-admin-layout="mobile"][data-theme] .admin-mobile-settings__logo { display: flex; flex-direction: column; align-items: center; margin: 4px 0 0 !important; text-align: center; }
+    html[data-admin-layout="mobile"][data-theme] .admin-mobile-settings__logo > :not(.admin-mobile-form-help) { width: auto; padding: 0; }
+    html[data-admin-layout="mobile"][data-theme] .admin-mobile-settings__logo :is(.col-form-label, .form-text, [data-kt-image-input-action="cancel"], .admin-mobile-settings__change i) { display: none !important; }
+    html[data-admin-layout="mobile"][data-theme] .admin-mobile-settings__logo .image-input { display: flex; width: auto !important; height: auto !important; flex-direction: column; align-items: center; border: 0; background: none !important; }
+    html[data-admin-layout="mobile"][data-theme] .admin-mobile-settings__logo .image-input-wrapper {
+        width: 88px !important;
+        height: 88px !important;
+        border: 0;
+        border-radius: 20px;
+        background-color: var(--admin-mobile-surface);
+        background-position: center;
+        background-repeat: no-repeat;
+        background-size: cover;
+        box-shadow: inset 0 0 0 .5px var(--admin-mobile-line);
+    }
+    html[data-admin-layout="mobile"][data-theme] .admin-mobile-settings__logo .image-input .admin-mobile-settings__change {
+        position: relative;
+        inset: auto;
+        display: flex;
+        height: 44px;
+        align-items: center;
+        margin: 2px 0 0;
+        border: 0 !important;
+        padding: 0 16px;
+        background: none !important;
+        box-shadow: none !important;
+        color: var(--admin-mobile-primary-ink) !important;
+        font-size: 17px;
+        line-height: 22px;
+        cursor: pointer;
+    }
+    html[data-admin-layout="mobile"][data-theme] .admin-mobile-settings__logo .admin-mobile-image-input--avatar .image-input-wrapper { border-radius: 50%; }
+    html[data-admin-layout="mobile"][data-theme] .admin-mobile-settings__change::before { position: absolute; inset: -92px -20px 0; content: ""; }
+    html[data-admin-layout="mobile"][data-theme] .admin-mobile-settings__change:active { opacity: .5; }
+    html[data-admin-layout="mobile"][data-theme] .admin-mobile-settings__logo .admin-mobile-form-help { margin: 0 18px; text-align: center; text-wrap: balance; }
+
+    html[data-admin-layout="mobile"][data-theme] .admin-mobile-settings__act { position: relative; min-height: 34px; flex: none; padding: 0 15px; color: var(--admin-mobile-primary-ink); font-size: 15px; line-height: 20px; }
+    html[data-admin-layout="mobile"][data-theme] .admin-mobile-settings__act::after { position: absolute; inset: -5px; content: ""; }
+    html[data-admin-layout="mobile"][data-theme] .admin-mobile-settings__act.is-danger { color: var(--admin-mobile-danger-ink); }
+
+    /* Account */
+    html[data-admin-layout="mobile"][data-theme] .admin-mobile-settings > :is(.admin-mobile-settings__live, .admin-mobile-section) { margin-top: 26px; }
+    html[data-admin-layout="mobile"][data-theme] .admin-mobile-settings > .card.d-none ~ .admin-mobile-settings__live { margin-top: 10px; }
+    html[data-admin-layout="mobile"][data-theme] .admin-mobile-settings .admin-mobile-field.is-row > .admin-mobile-field__control > input[type="text"]:read-only { color: var(--admin-mobile-muted); }
+    html[data-admin-layout="mobile"][data-theme] .admin-mobile-settings__logo:not(:has(> .admin-mobile-form-help)) + .is-first { margin-top: 6px !important; }
+    html[data-admin-layout="mobile"][data-theme] .admin-mobile-settings .admin-mobile-row.is-quiet strong { color: var(--admin-mobile-muted); font-weight: 400; }
+    html[data-admin-layout="mobile"][data-theme] .admin-mobile-settings__dots { width: 22px; height: 22px; flex: none; color: var(--admin-mobile-primary-ink); }
+
+    /* Binding an authenticator: the line that opens the app sits between the picture and the key */
+    html[data-admin-layout="mobile"][data-theme] .md-g2fa-setup > .admin-mobile-row { position: relative; margin-top: 16px; }
+    html[data-admin-layout="mobile"][data-theme] .md-g2fa-setup > .admin-mobile-row::before { position: absolute; top: 0; right: 18px; left: 18px; height: .5px; background: var(--admin-mobile-line); content: ""; }
+    html[data-admin-layout="mobile"][data-theme] .md-g2fa-setup > .admin-mobile-row + .md-g2fa-setup__secret { margin-top: 0 !important; }
+
+    /* New versions of themes: one card above the choices */
+    html[data-admin-layout="mobile"][data-theme] .admin-mobile-settings .md-theme-alert { display: flex; flex-wrap: wrap; gap: 0; margin: 0; border: 0; border-radius: var(--admin-mobile-radius); padding: 0; background: var(--admin-mobile-surface); animation: none; }
+    html[data-admin-layout="mobile"][data-theme] .admin-mobile-settings .md-theme-alert::before,
+    html[data-admin-layout="mobile"][data-theme] .admin-mobile-settings .md-theme-alert::after,
+    html[data-admin-layout="mobile"][data-theme] .admin-mobile-settings .md-theme-alert :is(.md-theme-alert__glyph, .md-theme-opt__icon--ph:empty) { display: none; }
+    html[data-admin-layout="mobile"][data-theme] .admin-mobile-settings .md-theme-alert__body { width: 100%; }
+    html[data-admin-layout="mobile"][data-theme] .admin-mobile-settings .md-theme-alert__title { margin: 0; padding: 15px 18px 5px; color: var(--admin-mobile-text); font-size: 17px; line-height: 22px; }
+    html[data-admin-layout="mobile"][data-theme] .admin-mobile-settings .md-theme-alert__chips { display: block; }
+    html[data-admin-layout="mobile"][data-theme] .admin-mobile-settings .md-theme-alert__chip { position: relative; display: flex; min-height: var(--admin-mobile-row); gap: 12px; border: 0; border-radius: 0; padding: 6px 18px; background: none; color: var(--admin-mobile-text); font-size: 17px; line-height: 22px; }
+    html[data-admin-layout="mobile"][data-theme] .admin-mobile-settings .md-theme-alert__chip::before,
+    html[data-admin-layout="mobile"][data-theme] .admin-mobile-settings .md-theme-alert__btn::after,
+    html[data-admin-layout="mobile"][data-theme] .admin-mobile-settings__themes > :not(:first-child)::before { position: absolute; top: 0; right: 18px; left: 18px; height: .5px; background: var(--admin-mobile-line); content: ""; pointer-events: none; }
+    html[data-admin-layout="mobile"][data-theme] .admin-mobile-settings .md-theme-alert__chip::before { left: 64px; }
+    html[data-admin-layout="mobile"][data-theme] .admin-mobile-settings .md-theme-alert__chip:first-child::before { display: none; }
+    html[data-admin-layout="mobile"][data-theme] .admin-mobile-settings .md-theme-alert__chip .md-theme-opt__icon { display: grid; width: 34px; height: 34px; flex: none; place-items: center; border-radius: 9px; font-size: 15px; }
+    html[data-admin-layout="mobile"][data-theme] .admin-mobile-settings .md-theme-alert__chip > span:not(.md-theme-opt__icon) { min-width: 0; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    html[data-admin-layout="mobile"][data-theme] .admin-mobile-settings .md-theme-alert__chip > i { flex: none; color: var(--admin-mobile-muted); font-size: 15px; }
+    html[data-admin-layout="mobile"][data-theme] .admin-mobile-settings .md-theme-alert__btn { position: relative; width: 100%; height: var(--admin-mobile-row); border-radius: 0 0 var(--admin-mobile-radius) var(--admin-mobile-radius); padding: 0 18px; background: none; box-shadow: none; color: var(--admin-mobile-primary-ink); font-size: 17px; font-weight: 400; text-align: start; transform: none; }
+    html[data-admin-layout="mobile"][data-theme] .admin-mobile-settings .md-theme-alert__btn:active { background: var(--admin-mobile-press); }
+    html[data-admin-layout="mobile"][data-theme] .admin-mobile-settings .md-theme-alert__btn:disabled { color: var(--admin-mobile-muted); opacity: 1; }
+    html[data-admin-layout="mobile"][data-theme] .admin-mobile-settings .md-theme-alert__btn.is-busy::before { display: none; }
+    html[data-admin-layout="mobile"][data-theme] .admin-mobile-settings .md-theme-alert + .is-first { margin-top: 22px !important; }
+
+    /* Choosing a theme: the tick leads, the dots hold what can be done with it */
+    html[data-admin-layout="mobile"][data-theme] .admin-mobile-settings__theme { position: relative; display: flex; align-items: center; }
+    html[data-admin-layout="mobile"][data-theme] .admin-mobile-settings__themes > ::before { left: 105px !important; }
+    html[data-admin-layout="mobile"][data-theme] .admin-mobile-settings__themes .admin-mobile-row { min-width: 0; min-height: 64px; flex: 1; gap: 12px; padding: 10px 6px 10px 18px; }
+    html[data-admin-layout="mobile"][data-theme] .admin-mobile-settings__themes .admin-mobile-row::before { display: none; }
+    html[data-admin-layout="mobile"][data-theme] .admin-mobile-settings__themes > .admin-mobile-row { width: 100%; min-height: var(--admin-mobile-row); }
+    html[data-admin-layout="mobile"][data-theme] .admin-mobile-settings__themes .admin-mobile-settings__tool { width: 40px; height: 64px; margin: 0 8px 0 0; color: var(--admin-mobile-primary-ink); }
+    html[data-admin-layout="mobile"][data-theme] .admin-mobile-settings__theme-icon { display: grid; width: 42px; height: 42px; flex: none; place-items: center; border-radius: 10px; background: var(--admin-mobile-fill); color: var(--admin-mobile-muted); font-size: 18px; font-weight: 600; object-fit: cover; }
+    html[data-admin-layout="mobile"][data-theme] .admin-mobile-settings__fresh { flex: none; border-radius: 11px; padding: 2px 9px; background: color-mix(in srgb, var(--admin-mobile-primary) 13%, transparent); color: var(--admin-mobile-primary-ink); font-size: 13px; font-weight: 500; line-height: 18px; }
+
+    /* The table engine draws its own cards */
+    html[data-admin-layout="mobile"][data-theme] .admin-mobile-settings .is-free > .admin-mobile-field__control .bootstrap-table { width: 100%; }
+}

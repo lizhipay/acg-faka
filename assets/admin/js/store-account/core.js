@@ -33,6 +33,8 @@
     };
     const matches = query => typeof window.matchMedia === 'function' && window.matchMedia(query).matches;
     const reducedMotion = () => matches('(prefers-reduced-motion: reduce)');
+    // The admin's phone interface, or null: there the panels are its own sheets, rows and icons (css/mobile/store.css).
+    const phone = () => window.AdminMobile && typeof window.AdminMobile.isEnabled === 'function' && window.AdminMobile.isEnabled() && window.AdminMobile.market ? window.AdminMobile : null;
     const mobileLayout = () => document.documentElement.getAttribute('data-admin-layout') === 'mobile';
     const sheetMode = () => mobileLayout() || matches('(max-width: 575.98px)');
 
@@ -51,7 +53,11 @@
         });
         return node;
     };
-    const mi = (name, cls) => h('span', {class: 'material-icons-outlined' + (cls ? ' ' + cls : ''), 'aria-hidden': 'true', text: name});
+    const PHONE_GLYPH = {open_in_new: 'external', open_in_browser: 'external', gpp_maybe: 'warning'};
+    const glyph = name => (phone() && PHONE_GLYPH[name]) || name;
+    const mi = (name, cls) => phone()
+        ? phone().iconNode(glyph(name), cls)
+        : h('span', {class: 'material-icons-outlined' + (cls ? ' ' + cls : ''), 'aria-hidden': 'true', text: name});
     let seq = 0;
     const uid = prefix => (prefix || 'sa') + '-' + (++seq) + '-' + Math.random().toString(36).slice(2, 7);
 
@@ -385,8 +391,8 @@
     Object.assign(SA, {
         core: true,
         API, STORE_HOME,
-        tr, fill, count, clean, httpUrl, matches, reducedMotion, mobileLayout, sheetMode,
-        h, mi, uid, avatar, initial, hueFor,
+        tr, fill, count, clean, httpUrl, matches, reducedMotion, mobileLayout, sheetMode, phone,
+        h, mi, glyph, uid, avatar, initial, hueFor,
         storeStamp, relativeTime, timeNode, fullTime, shortTime,
         request, errorText, notify,
         on, emit, state, setAccount, setProfile, sanitizeProfile, sanitizeGithub, patchProfile, statusMarks,

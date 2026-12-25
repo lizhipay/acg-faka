@@ -16,15 +16,15 @@
 
 #{js(
 [
-"/assets/common/js/_.js",
-"/assets/admin/js/_admin.js",
-"/assets/admin/js/_material.js",
+"/assets/common/js/_.js?rev=ios27-10",
+"/assets/admin/js/_admin.js?rev=ios27",
+"/assets/admin/js/_material.js?rev=ios27-8",
 "/assets/static/codemirror/lib/codemirror.js",
 "/assets/static/codemirror/mode/markdown/markdown.js",
 "/assets/common/js/editor/markdown/marked.min.js",
 "/assets/common/js/editor/markdown/turndown.min.js",
 "/assets/common/js/editor/markdown/_editorv2.js",
-"/assets/admin/js/_mobile.js"
+"/assets/admin/js/_mobile.js?rev=ios27-9"
 ],
 [
 "/assets/common/js/util/dict.js",
@@ -36,8 +36,8 @@
 "/assets/common/js/jquery.pjax.min.js",
 "/assets/common/js/jquery.qrcode.min.js",
 "/assets/common/js/format.js",
-"/assets/common/js/message.js",
-"/assets/common/js/component.js",
+"/assets/common/js/message.js?rev=ios27-7",
+"/assets/common/js/component.js?rev=ios27-9",
 "/assets/common/js/layui/layui.js",
 "/assets/common/js/jquery.treegrid.min.js",
 "/assets/common/js/bootstrap/bootstrap.bundle.min.js",
@@ -48,12 +48,12 @@
 "/assets/common/js/editor/markdown/marked.min.js",
 "/assets/common/js/editor/markdown/turndown.min.js",
 "/assets/common/js/editor/markdown/editorv2.js",
-"/assets/common/js/component/form.js",
-"/assets/common/js/component/search.js",
+"/assets/common/js/component/form.js?rev=ios27-9",
+"/assets/common/js/component/search.js?rev=ios27-7",
 "/assets/common/js/component/xm-select.js",
 "/assets/common/js/component/tree.select.js",
 "/assets/common/js/component/authtree.js",
-"/assets/common/js/component/table.js",
+"/assets/common/js/component/table.js?rev=ios27-10",
 "/assets/common/js/component/select2.min.js",
 "/assets/common/js/cache.js",
 "/assets/common/js/editor/code/code.js",
@@ -64,25 +64,48 @@
 "/assets/admin/js/material.js",
 "/assets/admin/js/mobile/viewport.js",
 "/assets/admin/js/mobile/lifecycle.js",
+"/assets/admin/js/mobile/icons.js",
+"/assets/admin/js/mobile/ui.js",
+"/assets/admin/js/mobile/motion.js",
+"/assets/admin/js/mobile/trail.js",
 "/assets/admin/js/mobile/shell.js",
+"/assets/admin/js/mobile/appearance.js",
+"/assets/admin/js/mobile/home-screen.js",
+"/assets/admin/js/mobile/views.js",
 "/assets/admin/js/mobile/navigation.js",
 "/assets/admin/js/mobile/overlay.js",
+"/assets/admin/js/mobile/menu.js",
+"/assets/admin/js/mobile/dialogs.js",
+"/assets/admin/js/mobile/popup.js",
+"/assets/admin/js/mobile/fields.js",
+"/assets/admin/js/mobile/select.js",
+"/assets/admin/js/mobile/swipe.js",
+"/assets/admin/js/mobile/list-text.js",
+"/assets/admin/js/mobile/list-filter.js",
+"/assets/admin/js/mobile/list-detail.js",
+"/assets/admin/js/mobile/quick-search.js",
 "/assets/admin/js/mobile/fallback.js",
 "/assets/admin/js/mobile/recipes.js",
-"/assets/admin/js/mobile/workflows.js"
+"/assets/admin/js/mobile/workflows.js",
+"/assets/admin/js/mobile/settings.js",
+"/assets/admin/js/mobile/account.js",
+"/assets/admin/js/mobile/dashboard.js",
+"/assets/admin/js/mobile/chat.js",
+"/assets/admin/js/mobile/market.js",
+"/assets/admin/js/mobile/developer.js"
 ])}
 
 #{* 通行密钥公共封装 + 闲置锁屏（独立载入，不进 bundle；在 #pjax-container 之外，pjax 换页不销毁） *}
 #{js(
-["/assets/admin/js/webauthn.js", "/assets/admin/js/lock.js"],
-["/assets/admin/js/webauthn.js", "/assets/admin/js/lock.js"]
+["/assets/admin/js/webauthn.js", "/assets/admin/js/lock.js?rev=ios27-7"],
+["/assets/admin/js/webauthn.js", "/assets/admin/js/lock.js?rev=ios27-7"]
 )}
 
 #{* 应用商店账号：顶栏头像与未读红点、账号面板、跨分页轮询；编辑资料、裁剪头像、改密码的脚本用到时才载入（同一个 ?rev=）。
     chip.js 必须最后载入，它会接手 _admin.js 已经拿到的 /service 数据 *}
 #{js(
-["/assets/admin/js/store-account/core.js?rev=sa-6", "/assets/admin/js/store-account/poller.js?rev=sa-6", "/assets/admin/js/store-account/popover.js?rev=sa-6", "/assets/admin/js/store-account/chip.js?rev=sa-6"],
-["/assets/admin/js/store-account/core.js?rev=sa-6", "/assets/admin/js/store-account/poller.js?rev=sa-6", "/assets/admin/js/store-account/popover.js?rev=sa-6", "/assets/admin/js/store-account/chip.js?rev=sa-6"]
+["/assets/admin/js/store-account/core.js?rev=ios27-7", "/assets/admin/js/store-account/poller.js?rev=sa-8", "/assets/admin/js/store-account/popover.js?rev=ios27-7", "/assets/admin/js/store-account/chip.js?rev=ios27-7"],
+["/assets/admin/js/store-account/core.js?rev=ios27-7", "/assets/admin/js/store-account/poller.js?rev=sa-8", "/assets/admin/js/store-account/popover.js?rev=ios27-7", "/assets/admin/js/store-account/chip.js?rev=ios27-7"]
 )}
 
 <!--start::HOOK-->

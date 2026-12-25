@@ -28,7 +28,8 @@ class Log extends Manage
             'equal-nickname',
             'equal-create_ip',
             'search-content',
-            'between-create_time',
+            'betweenStart-create_time',
+            'betweenEnd-create_time',
             'equal-risk',
         ]));
         $page = max(1, (int)$this->request->post('page'));

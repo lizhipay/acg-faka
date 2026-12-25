@@ -6,6 +6,8 @@ namespace App\Controller\User\Api;
 
 use App\Consts\Hook;
 use App\Controller\Base\API\User;
+use App\Entity\CustomPrice;
+use App\Entity\PriceFor;
 use App\Entity\Query\Get;
 use App\Interceptor\UserVisitor;
 use App\Interceptor\Waf;
@@ -208,7 +210,7 @@ class Index extends User
             //如果登录后，则自动计算登录后的价格
             if ($user) {
                 try {
-                    $tradeAmount = $this->order->valuation(commodity: $commodity[$key], group: $userGroup);
+                    $tradeAmount = $this->order->valuation(commodity: $commodity[$key], group: $userGroup, for: PriceFor::buyer($user));
                     $data[$key]['price'] = $tradeAmount;
                     $data[$key]['user_price'] = $tradeAmount;
                 } catch (\Throwable $e) {
@@ -448,10 +450,12 @@ class Index extends User
                 sku: (array)$this->request->post("sku"),
                 cardId: (int)$this->request->post("card_id"),
                 coupon: $coupon,
-                group: $this->getUserGroup()
+                group: $this->getUserGroup(),
+                for: PriceFor::buyer($this->getUser())
             );
         } catch (JSONException $e) {
-            foreach ($trialKeys as $key => $limit) {
+            //专属价不收券，是查券码之前就拒的，试不出券码，不计数
+            foreach ($e->getMessage() === CustomPrice::COUPON_REFUSED ? [] : $trialKeys as $key => $limit) {
                 Throttle::tooMany($key, $limit, 600);
             }
             throw $e;
@@ -540,6 +544,7 @@ class Index extends User
         $pay = Pay::query()->orderBy("sort", "asc")->where("commodity", 1)->whereRaw($let)
             ->get(array_merge(['id', 'name', 'icon', 'handle'], \App\Util\PayLimit::LIST_COLUMNS))->toArray();
 
+        $pay = \App\Util\PayConfig::available($pay);
         hook(Hook::USER_API_INDEX_PAY_LIST, $pay);
         $pay = \App\Util\PayLimit::present($pay);
         //支付方式名是站长自定义的动态文案，出口统一走 dyn 翻译（与后台支付接口列表口径一致）

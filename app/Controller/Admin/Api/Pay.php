@@ -16,9 +16,11 @@ use App\Model\Order;
 use App\Model\Pay as PayModel;
 use App\Model\UserRecharge;
 use App\Service\Query;
+use App\Util\AdminPassword;
 use App\Util\Client;
 use App\Util\Currency;
 use App\Util\Date;
+use App\Util\PayConfig;
 use App\Util\PayFactory;
 use App\Util\PayProfile;
 use App\Util\PayTest;
@@ -204,7 +206,8 @@ class Pay extends Manage
                 throw new JSONException('支付方式格式不正确');
             }
             $code = (string)$raw['code'];
-            if (trim($code) === '' || strlen($code) > 32 || preg_match('/[\x00-\x1F\x7F<>"\']/u', $code)) {
+            //__custom__ 是选了「自定义」却没填内容时表单送来的占位值
+            if (trim($code) === '' || $code === '__custom__' || strlen($code) > 32 || preg_match('/[\x00-\x1F\x7F<>"\']/u', $code)) {
                 throw new JSONException('支付方式代码不正确');
             }
             $map['code'] = $code;
@@ -216,10 +219,10 @@ class Pay extends Manage
             }
         }
         if (array_key_exists('equipment', $raw)) {
-            $map['equipment'] = $this->integerValue($raw['equipment'], '显示终端', 0, 2);
+            $map['equipment'] = $this->integerValue($raw['equipment'], '显示终端', 0, 3);
         }
         if (array_key_exists('sort', $raw)) {
-            $map['sort'] = $this->integerValue($raw['sort'], '显示排序', 0, 65535);
+            $map['sort'] = $raw['sort'] === '' ? 0 : $this->integerValue($raw['sort'], '显示排序', 0, 65535);
         }
 
         if (array_key_exists('pay_config_id', $raw)) {
@@ -620,7 +623,18 @@ class Pay extends Manage
             'info.name', 'info.description', 'info.options',
         ], 'meta');
 
-        return $this->json(data: ["list" => $plugins]);
+        //接口绑定的插件没装时要写明缺哪一个：新站自带的「支付宝」绑的是易支付，很容易被当成支付宝官方
+        $missing = [];
+        foreach (PayModel::query()->where('id', '!=', 1)->where('archived', 0)->distinct()->pluck('handle') as $handle) {
+            $handle = (string)$handle;
+            if (!PayConfig::isValid($handle)) {
+                //商店里的名称可能带颜色标签，这里只要文字
+                $name = trim(strip_tags((string)($appStore[$handle]['name'] ?? '')));
+                $missing[$handle] = \Kernel\Util\Lang::trans($name !== '' ? $name : $handle, 'meta');
+            }
+        }
+
+        return $this->json(data: ["list" => $plugins, "missing" => $missing]);
     }
 
     /**
@@ -672,7 +686,8 @@ class Pay extends Manage
             unset($map['config_id']);
         }
 
-        $this->pay->savePluginConfig($id, $map, $configId);
+        $cleared = $request->get("cleared");
+        $this->pay->savePluginConfig($id, $map, $configId, is_string($cleared) ? explode(',', $cleared) : []);
         ManageLog::log($this->getManage(), "修改了支付插件({$id})的配置信息" . ($configId ? "[配置档#{$configId}]" : ''));
         return $this->json(200, '修改成功');
     }
@@ -816,6 +831,22 @@ class Pay extends Manage
     public function getPluginConfigs(Request $request): array
     {
         return $this->json(200, 'success', $this->pay->listPluginConfigs($this->pluginHandle($request)));
+    }
+
+    /**
+     * 查看一套配置里已设置的密钥：要再输一次后台登录密码
+     * @param Request $request
+     * @return array
+     * @throws JSONException
+     */
+    public function getPluginSecrets(Request $request): array
+    {
+        $handle = $this->pluginHandle($request);
+        $id = $this->integerValue($request->post("config_id"), '支付配置', 1, 4294967295);
+        $manage = AdminPassword::confirm($this->getManage(), $request, "查看支付插件({$handle})的密钥");
+        $secrets = $this->pay->pluginConfigSecrets($handle, $id);
+        ManageLog::log($manage, "查看了支付插件({$handle})配置档#{$id}的密钥");
+        return $this->json(200, 'success', ['secrets' => (object)$secrets]);
     }
 
     /**

@@ -12,8 +12,7 @@
                   data-mode="#{$config.promote_mode|default:'level'|escape:'html'}"
                   data-ratio="#{$config.promote_ratio|default:'0'|escape:'html'}"></span>
             <!--begin::Row-->
-            <h2 class="admin-mobile-only-section">#{t("商品概览")}</h2>
-            <div class="md-stat-grid" data-admin-mobile-stats="mini" role="region" aria-label="#{t('商品数据概览')}">
+            <div class="md-stat-grid" data-admin-mobile-stats="mini" data-admin-mobile-stats-reload role="region" aria-label="#{t('商品数据概览')}">
                 #{include file="../Component/StatCard.html" accent="primary" icon="fa-box" label="总商品" value=$all}
                 #{include file="../Component/StatCard.html" accent="success" icon="fa-boxes" label="已上架" value=$shelves}
                 #{include file="../Component/StatCard.html" accent="danger" icon="fa-box" label="未上架" value=$not}
@@ -24,7 +23,6 @@
             <!--end::Row-->
 
             <!--begin::Tables Widget 9-->
-            <h2 class="admin-mobile-only-section">#{t("商品列表")}</h2>
             <!-- 左侧分类树（category-tree.js 渲染）；手机版收成列表上方的「分类」按钮 -->
             <div class="md-commodity-layout" id="commodity-layout">
             <aside class="card md-cat-panel" id="commodity-category-panel" aria-label="#{t('商品分类')}"></aside>
@@ -71,13 +69,13 @@
 <!--start::HOOK-->
 #{hook(\App\Consts\Hook::ADMIN_VIEW_COMMODITY_FOOTER)}
 <!--end::HOOK-->
-#{ready("/assets/admin/controller/trade/drag-sort.js?rev=mobile-1")}
-#{ready("/assets/admin/controller/trade/category-actions.js?rev=2")}
-#{ready("/assets/admin/controller/trade/category-tree.js?rev=manage-2")}
-#{ready("/assets/admin/controller/trade/card-file-upload.js?rev=1")}
-#{ready("/assets/admin/js/record-drawer/drawer.js?rev=rd-5")}
-#{ready("/assets/admin/js/record-drawer/ui.js?rev=rd-5")}
+#{ready("/assets/admin/controller/trade/drag-sort.js?rev=ios27-7")}
+#{ready("/assets/admin/controller/trade/category-actions.js?rev=ios27-7")}
+#{ready("/assets/admin/controller/trade/category-tree.js?rev=ios27-7")}
+#{ready("/assets/admin/controller/trade/card-file-upload.js?rev=ios27-7")}
+#{ready("/assets/admin/js/record-drawer/drawer.js?rev=ios27-7")}
+#{ready("/assets/admin/js/record-drawer/ui.js?rev=ios27-7")}
 #{ready("/assets/admin/js/record-drawer/extensions.js?rev=rd-1")}
-#{ready("/assets/admin/controller/trade/commodity-drawer.js?rev=rdc-4")}
-#{ready("/assets/admin/controller/trade/commodity.js?rev=rd-2")}
+#{ready("/assets/admin/controller/trade/commodity-drawer.js?rev=ios27-7")}
+#{ready("/assets/admin/controller/trade/commodity.js?rev=ios27-7")}
 #{include file="../Footer.html"}

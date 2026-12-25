@@ -44,6 +44,8 @@
         .replace(/"/g, '&quot;')
         .replace(/'/g, '&#039;');
     const mobileAdminEnabled = () => Boolean(window.AdminMobile && window.AdminMobile.isEnabled && window.AdminMobile.isEnabled());
+    //Money, status and deletion are the owner's alone, on the server as in the member drawer
+    const ownerOnMobile = () => mobileAdminEnabled() && document.getElementById('user-table')?.dataset.owner === '1';
     const inputMeta = (name, attributes) => form => {
         $('.' + form.unique + ' input[name="' + name + '"]').attr(attributes);
     };
@@ -81,27 +83,7 @@
             const cumulative = increase
                 ? (String(data.total) === '1' ? `${i18n('计入')}${cumulativeLabel}` : `${i18n('不计入')}${cumulativeLabel}`)
                 : `${i18n('扣减操作不影响')}${cumulativeLabel}`;
-            confirming = true;
-            accountConfirmationOpen = true;
-            Swal.fire({
-                title: `${i18n('确认')}${direction}${account.label}`,
-                html: `<div style="text-align:left;line-height:1.8;">
-                    <div><b>${i18n('会员：')}</b>${username}（ID ${userId}）</div>
-                    <div><b>${i18n('当前')}${account.label}：</b>${current}</div>
-                    <div><b>${i18n('变动方向：')}</b>${direction}</div>
-                    <div><b>${i18n('变动数量：')}</b>${escapeHtml(amount)}</div>
-                    <div><b>${i18n('累计统计：')}</b>${escapeHtml(cumulative)}</div>
-                    <div><b>${i18n('操作原因：')}</b>${reason}</div>
-                    <div style="margin-top:10px;color:#d14343;">${i18n('提交后会立即写入账单并改变会员')}${account.label}，${i18n('无法在本页面一键撤销。')}</div>
-                </div>`,
-                icon: 'warning',
-                showCancelButton: true,
-                cancelButtonText: i18n('返回修改'),
-                confirmButtonText: `${i18n('确认')}${direction}`
-            }).then(result => {
-                confirming = false;
-                accountConfirmationOpen = false;
-                if (!(result.isConfirmed === true || result.value === true) || !controllerActive || requesting) return;
+            const submit = () => {
                 requesting = true;
                 util.post({
                     url: url,
@@ -122,6 +104,52 @@
                         if (controllerActive) message.error('网络异常，会员账户变动未提交。');
                     }
                 });
+            };
+            confirming = true;
+            accountConfirmationOpen = true;
+            if (mobileAdminEnabled()) {
+                const coin = account.field === 'coin';
+                const worth = value => coin ? format.amounts(value) : `${format.currencySymbol()}${Number(value).toFixed(2)}`;
+                const before = Number(row[account.field] ?? 0);
+                const after = before + (increase ? 1 : -1) * Number(amount);
+                const settled = () => {
+                    confirming = false;
+                    accountConfirmationOpen = false;
+                };
+                AdminMobile.ask({
+                    title: i18n(increase ? '为 {name} 充值 {amount}？' : '从 {name} 扣除 {amount}？')
+                        .replace('{amount}', coin ? `${worth(amount)} ${account.label}` : worth(amount))
+                        .replace('{name}', () => row.username || i18n('未命名会员')),
+                    text: [`${account.label} ${worth(before)} → ${worth(after)}`, `${i18n('原因')}：${rawReason}`],
+                    action: increase ? i18n('充值') : i18n('扣除'),
+                    danger: !increase,
+                    cancel: settled
+                }, () => {
+                    settled();
+                    if (controllerActive && !requesting) submit();
+                });
+                return;
+            }
+            Swal.fire({
+                title: `${i18n('确认')}${direction}${account.label}`,
+                html: `<div style="text-align:left;line-height:1.8;">
+                    <div><b>${i18n('会员：')}</b>${username}（ID ${userId}）</div>
+                    <div><b>${i18n('当前')}${account.label}：</b>${current}</div>
+                    <div><b>${i18n('变动方向：')}</b>${direction}</div>
+                    <div><b>${i18n('变动数量：')}</b>${escapeHtml(amount)}</div>
+                    <div><b>${i18n('累计统计：')}</b>${escapeHtml(cumulative)}</div>
+                    <div><b>${i18n('操作原因：')}</b>${reason}</div>
+                    <div style="margin-top:10px;color:#d14343;">${i18n('提交后会立即写入账单并改变会员')}${account.label}，${i18n('无法在本页面一键撤销。')}</div>
+                </div>`,
+                icon: 'warning',
+                showCancelButton: true,
+                cancelButtonText: i18n('返回修改'),
+                confirmButtonText: `${i18n('确认')}${direction}`
+            }).then(result => {
+                confirming = false;
+                accountConfirmationOpen = false;
+                if (!(result.isConfirmed === true || result.value === true) || !controllerActive || requesting) return;
+                submit();
             });
         };
     };
@@ -426,6 +454,8 @@
     const accountPopup = (row, kind) => {
         const coin = kind === 'coin';
         const url = coin ? '/admin/api/user/coin' : '/admin/api/user/recharge';
+        // A phone names the reason below the field instead of in a message at the top of the screen
+        const checked = (value, reason) => mobileAdminEnabled() ? {required: true, regex: {value: value, message: reason}} : {};
         component.popup({
             submit: mobileAccountSubmit(url, row, coin
                 ? {label: '硬币', field: 'coin', totalLabel: i18n('硬币累计')}
@@ -451,11 +481,13 @@
                         {
                             title: "金额", name: "amount", type: "input", placeholder: coin ? "请输入硬币数量" : "请输入金额",
                             inputmode: 'decimal', enterkeyhint: 'next',
+                            ...checked('^(?!0+(?:\\.0+)?$)\\d{1,8}(?:\\.\\d{1,2})?$', '须大于 0，最多两位小数'),
                             complete: inputMeta('amount', {inputmode: 'decimal', autocomplete: 'off'})
                         },
                         {
                             title: "原因", name: "log", type: "input", placeholder: "请输入原因",
                             inputmode: 'text', enterkeyhint: 'done',
+                            ...checked('^\\s*\\S.{0,62}\\S\\s*$', '须为 2–64 个字'),
                             complete: inputMeta('log', {autocomplete: 'off', maxlength: '64'})
                         },
                         {title: coin ? "硬币累计" : "元气累计", name: "total", type: "switch", text: "是", default: 1}
@@ -485,24 +517,43 @@
             });
             return;
         }
+        const disable = () => util.post('/admin/api/user/save', {id: row.id, status: 0}, () => {
+            message.info("已禁用");
+            refreshAll();
+        });
+        if (mobileAdminEnabled()) {
+            AdminMobile.ask({
+                title: i18n('禁用「{name}」？').replace('{name}', () => row.username || i18n('未命名会员')),
+                text: i18n('禁用后不能登录。'),
+                action: i18n('禁用'),
+                danger: true
+            }, disable);
+            return;
+        }
         message.ask(
             `${i18n('禁用后，会员')}“${escapeHtml(row.username || i18n('未命名会员'))}”（ID ${escapeHtml(row.id)}）${i18n('将无法正常使用账户。确认禁用吗？')}`,
-            () => util.post('/admin/api/user/save', {id: row.id, status: 0}, () => {
-                message.info("已禁用");
-                refreshAll();
-            }),
+            disable,
             i18n('确认禁用会员'),
             i18n('确认禁用')
         );
     };
     const removeUser = row => {
-        message.ask(`${i18n('将永久删除会员')}“${escapeHtml(row.username || i18n('未命名会员'))}”（ID ${escapeHtml(row.id)}）${i18n('及其关联数据，无法恢复。确认删除吗？')}`, () => {
+        const remove = () => {
             util.post("/admin/api/user/del", {list: [row.id]}, () => {
                 message.success("删除成功");
                 drawer && drawer.close();
                 table.refresh();
             });
-        });
+        };
+        if (mobileAdminEnabled()) {
+            AdminMobile.ask({
+                title: i18n('删除「{name}」？').replace('{name}', () => row.username || i18n('未命名会员')),
+                text: i18n('关联数据一并删除，不可恢复。'),
+                action: i18n('删除')
+            }, remove);
+            return;
+        }
+        message.ask(`${i18n('将永久删除会员')}“${escapeHtml(row.username || i18n('未命名会员'))}”（ID ${escapeHtml(row.id)}）${i18n('及其关联数据，无法恢复。确认删除吗？')}`, remove);
     };
     const openGroup = row => {
         let pending = false;
@@ -620,7 +671,17 @@
                     title: '查看会员详情',
                     tips: '查看会员详情',
                     click: (event, value, row) => drawer && drawer.open(row.id)
-                }
+                },
+                //Swipe and long-press on the phone. recipes.js counts them: append, never insert
+                {icon: 'fa-wallet', title: '余额充值', show: ownerOnMobile, click: (event, value, row) => accountPopup(row, 'balance')},
+                {
+                    icon: 'fa-user-pen', title: '编辑', show: ownerOnMobile,
+                    click: (event, value, row) => modal(`<i class="fa-duotone fa-regular fa-user-pen"></i> ${i18n('修改用户')}`, editShape(row))
+                },
+                {icon: 'fa-ranking-star', title: '修改会员等级', show: ownerOnMobile, click: (event, value, row) => openGroup(row)},
+                {icon: 'fa-ban', title: '禁用', show: row => ownerOnMobile() && Number(row.status) === 1, click: (event, value, row) => setStatus(row, 0)},
+                {icon: 'fa-circle-check', title: '启用', show: row => ownerOnMobile() && Number(row.status) === 0, click: (event, value, row) => setStatus(row, 1)},
+                {icon: 'fa-trash-can', title: '删除', show: ownerOnMobile, click: (event, value, row) => removeUser(row)}
             ]
         },
 
@@ -683,31 +744,40 @@
                     message.warning('请选择会员等级');
                     return;
                 }
+                const update = () => {
+                    if (groupUpdatePending || !controllerActive) return;
+                    groupUpdatePending = true;
+                    util.post({
+                        url: '/admin/api/user/fastUpdateUserGroup',
+                        data: data,
+                        done: response => {
+                            groupUpdatePending = false;
+                            if (!controllerActive) return;
+                            layer.close(popupIndex);
+                            message.success(response?.msg || i18n('会员等级已更新'));
+                            table.refresh();
+                        },
+                        error: response => {
+                            groupUpdatePending = false;
+                            if (controllerActive) message.error(response?.msg || i18n('会员等级更新失败'));
+                        },
+                        fail: () => {
+                            groupUpdatePending = false;
+                            if (controllerActive) message.error('网络异常，会员等级未修改');
+                        }
+                    });
+                };
+                if (mobileAdminEnabled()) {
+                    AdminMobile.ask({
+                        title: i18n('修改 {count} 名会员的等级？').replace('{count}', selections.length),
+                        text: i18n('新等级的规则立即生效。'),
+                        action: i18n('修改')
+                    }, update);
+                    return;
+                }
                 message.ask(
                     `${i18n('将修改已选中的')} ${selections.length} ${i18n('名会员等级，并立即影响对应等级规则。确认继续吗？')}`,
-                    () => {
-                        if (groupUpdatePending || !controllerActive) return;
-                        groupUpdatePending = true;
-                        util.post({
-                            url: '/admin/api/user/fastUpdateUserGroup',
-                            data: data,
-                            done: response => {
-                                groupUpdatePending = false;
-                                if (!controllerActive) return;
-                                layer.close(popupIndex);
-                                message.success(response?.msg || i18n('会员等级已更新'));
-                                table.refresh();
-                            },
-                            error: response => {
-                                groupUpdatePending = false;
-                                if (controllerActive) message.error(response?.msg || i18n('会员等级更新失败'));
-                            },
-                            fail: () => {
-                                groupUpdatePending = false;
-                                if (controllerActive) message.error('网络异常，会员等级未修改');
-                            }
-                        });
-                    },
+                    update,
                     i18n('确认批量修改会员等级'),
                     i18n('确认修改')
                 );
@@ -757,11 +827,20 @@
             return;
         }
 
-        message.ask(`${i18n('将永久删除已选中的')} ${selections.length} ${i18n('名会员及其关联数据，无法恢复。确认删除吗？')}`, function () {
+        const remove = () => {
             util.post("/admin/api/user/del", {list: selections}, res => {
                 message.success("全部删除完毕");
                 table.refresh();
             });
-        });
+        };
+        if (mobileAdminEnabled()) {
+            AdminMobile.ask({
+                title: i18n('删除 {count} 名会员？').replace('{count}', selections.length),
+                text: i18n('关联数据一并删除，不可恢复。'),
+                action: i18n('删除')
+            }, remove);
+            return;
+        }
+        message.ask(`${i18n('将永久删除已选中的')} ${selections.length} ${i18n('名会员及其关联数据，无法恢复。确认删除吗？')}`, remove);
     });
 }();

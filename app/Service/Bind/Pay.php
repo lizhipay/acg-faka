@@ -6,6 +6,7 @@ namespace App\Service\Bind;
 
 use App\Model\Pay as PayModel;
 use App\Model\PayConfig as PayConfigModel;
+use App\Util\ConfigSecret;
 use App\Util\Date;
 use App\Util\Opcache;
 use App\Util\PayConfig;
@@ -26,8 +27,8 @@ class Pay implements \App\Service\Pay
 
 
     /**
-     * 只剩日志打码在用了：插件 runtime.log 里可能被网关回显出密钥，展示前按字段名糊掉。
-     * 配置表单不再做任何脱敏——后台本来就是管理员才能进的地方，把值藏起来反而看不出配没配、配对没配对。
+     * 日志打码用：展示前按字段名遮住密钥。
+     * 配置表单里的密钥由 App\Util\ConfigSecret 处理：不下发原文，只告诉表单「已设置」，查看要再输一次登录密码。
      */
     private function isSensitiveConfigField(string $name): bool
     {
@@ -315,6 +316,8 @@ class Pay implements \App\Service\Pay
             $configs = PayProfile::list($name);
             $defaultConfigId = $this->defaultConfigId($name);
             $config = $defaultConfigId > 0 ? (PayProfile::raw($name, $defaultConfigId) ?? []) : [];
+            //密钥原文不下发浏览器
+            $config = ConfigSecret::mask($config, $this->declaredFields($configDirectory));
             $config['top'] = (int)($fileConfig['top'] ?? 0);
 
             if ($submitJsPath !== null) {
@@ -374,6 +377,22 @@ class Pay implements \App\Service\Pay
     }
 
     /**
+     * 表单里写明的字段类型与预设值，判断哪些值是密钥时要用。
+     *
+     * @param string $configDirectory
+     * @return array<string, array{type: string, default: string}>
+     */
+    private function declaredFields(string $configDirectory): array
+    {
+        $submitPath = $this->pluginFile($configDirectory, 'Submit.php');
+        $submitJsPath = $this->pluginFile($configDirectory, 'Submit.js');
+        return array_replace(
+            ConfigSecret::fields($submitPath !== null ? require($submitPath) : []),
+            ConfigSecret::fields($submitJsPath !== null ? (string)file_get_contents($submitJsPath) : '')
+        );
+    }
+
+    /**
      * 插件目录里 Config.php 的安全路径。它现在只用来存 top。
      *
      * @param string $configDirectory
@@ -420,14 +439,16 @@ class Pay implements \App\Service\Pay
      * top 是插件级的排序标记，跟商户号无关，仍旧写在插件目录的 Config.php 里；
      * 其余字段写进 pay_config 的某一行。不指定 $configId 时写默认配置档，
      * 这样支付插件列表页那个「配置」按钮的行为跟以前一模一样。
+     * 密钥留空表示不改；要清掉哪几个，名字放在 $cleared 里。
      *
      * @param string $name
      * @param array $config
      * @param int|null $configId
+     * @param string[] $cleared
      * @return void
      * @throws JSONException
      */
-    public function savePluginConfig(string $name, array $config, ?int $configId = null): void
+    public function savePluginConfig(string $name, array $config, ?int $configId = null, array $cleared = []): void
     {
         $configDirectory = $this->pluginConfigDirectory($name);
         if ($configDirectory === null || $this->pluginFile($configDirectory, 'Info.php') === null) {
@@ -478,6 +499,8 @@ class Pay implements \App\Service\Pay
         if ($normalized === []) {
             return;
         }
+
+        $normalized = ConfigSecret::restore($normalized, $storedConfig, $this->declaredFields($configDirectory), $cleared);
 
         //表单只提交了这一套配置里的部分字段时（比如 Submit.js 按条件隐藏了另一半），
         //没提交的键要保留原值，所以在已存配置上做合并而不是整体覆盖。
@@ -546,6 +569,7 @@ class Pay implements \App\Service\Pay
             ];
         }
 
+        $fields = $this->declaredFields($configDirectory);
         $profiles = [];
         foreach (PayProfile::list($handle) as $index => $profile) {
             $id = (int)$profile['id'];
@@ -556,12 +580,32 @@ class Pay implements \App\Service\Pay
                 'sort' => $profile['sort'],
                 'is_default' => $index === 0,
                 'in_use' => $inUse[$id] ?? [],
-                'config' => $values,
+                //密钥原文不下发，secrets 只说明哪几个已经设置
+                'config' => ConfigSecret::mask($values, $fields),
+                'secrets' => (object)ConfigSecret::stored($values, $fields),
                 'submit' => $submitJs ?? $baseSubmit
             ];
         }
 
         return ['handle' => $handle, 'profiles' => $profiles];
+    }
+
+    /**
+     * 某一套配置里已设置的密钥原文。调用方必须先确认操作者本人（见 App\Util\AdminPassword）。
+     *
+     * @param string $handle
+     * @param int $configId
+     * @return array<string, string>
+     * @throws JSONException
+     */
+    public function pluginConfigSecrets(string $handle, int $configId): array
+    {
+        $configDirectory = $this->pluginConfigDirectory($handle);
+        $values = $configDirectory === null ? null : PayProfile::raw($handle, $configId);
+        if ($values === null) {
+            throw new JSONException('支付配置不存在或不属于该插件');
+        }
+        return array_intersect_key($values, ConfigSecret::stored($values, $this->declaredFields($configDirectory)));
     }
 
     /**

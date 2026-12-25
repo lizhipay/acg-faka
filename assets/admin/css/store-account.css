@@ -1,12 +1,11 @@
 /* Store account: header chip + unread dot, account popover / bottom sheet, dialogs (profile, password).
-   Built on the Material admin tokens (md-tokens.css); the mobile shell maps to its own --admin-mobile-* palette. */
+   Built on the Material admin tokens (md-tokens.css); the phone interface draws its own (css/mobile/store.css). */
 
 /* ============================================================= *
  * Tokens
  * ============================================================= */
 .sa-scope,
-.sa-chip,
-.sa-appbar {
+.sa-chip {
   --sa-surface: var(--md-surface-2, #fff);
   --sa-text: var(--md-on-surface, rgba(0,0,0,.87));
   --sa-muted: var(--md-on-surface-med, rgba(0,0,0,.6));
@@ -34,32 +33,11 @@
   --sa-font: var(--md-font, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif);
 }
 :root[data-theme="dark"] .sa-scope,
-:root[data-theme="dark"] .sa-chip,
-:root[data-theme="dark"] .sa-appbar {
+:root[data-theme="dark"] .sa-chip {
   --sa-dot: #ff5a78;
   --sa-official: #b4a2ff;
   --sa-warn-ink: #ffc979;
   --sa-sunk: color-mix(in srgb, var(--sa-text) 6%, var(--sa-surface));
-}
-html[data-admin-layout="mobile"] .sa-scope,
-html[data-admin-layout="mobile"] .sa-appbar {
-  --sa-surface: var(--admin-mobile-surface, #fff);
-  --sa-text: var(--admin-mobile-text, #111315);
-  --sa-muted: var(--admin-mobile-muted, #626970);
-  --sa-faint: color-mix(in srgb, var(--admin-mobile-muted, #626970) 72%, transparent);
-  --sa-line: var(--admin-mobile-line, rgba(17,19,21,.06));
-  --sa-outline: color-mix(in srgb, var(--admin-mobile-text, #111315) 18%, transparent);
-  --sa-hover: color-mix(in srgb, var(--admin-mobile-text, #111315) 5%, transparent);
-  --sa-sunk: var(--admin-mobile-surface-2, #e9eef1);
-  --sa-accent: var(--admin-mobile-primary-ink, #006b45);
-  --sa-accent-fill: var(--admin-mobile-primary, #00d982);
-  --sa-accent-fill-hover: var(--admin-mobile-primary, #00d982);
-  --sa-on-accent: var(--admin-mobile-on-primary, #07140d);
-  --sa-danger: var(--admin-mobile-danger, #df3f50);
-  --sa-warn: var(--admin-mobile-warning, #d98919);
-  --sa-warn-ink: var(--admin-mobile-warning-ink, #7a4300);
-  --sa-focus: color-mix(in srgb, var(--admin-mobile-primary, #00d982) 45%, transparent);
-  --sa-radius: 20px;
 }
 
 .sa-sr {
@@ -210,16 +188,14 @@ html[data-admin-layout="mobile"] .sa-appbar {
 .sa-mark > .material-icons-outlined { font-size: 14px; line-height: 1; }
 .sa-mark--ent,
 .sa-badge--ent,
-.sa-plan__mark > .material-icons-outlined,
-.sa-appbar__mark--ent {
+.sa-plan__mark > .material-icons-outlined {
   color: #fff;
   background: linear-gradient(135deg, #2f2380 0%, #4c35c4 52%, #7b55f0 100%);
   box-shadow: inset 0 0 0 1px rgba(255,255,255,.16), 0 1px 2px rgba(47,35,128,.28);
 }
 .sa-mark--ent > .material-icons-outlined,
 .sa-badge--ent .sa-badge__icon,
-.sa-plan__mark > .material-icons-outlined,
-.sa-appbar__mark--ent > .material-icons-outlined { color: #f7d77c; filter: drop-shadow(0 0 2px rgba(247,215,124,.35)); }
+.sa-plan__mark > .material-icons-outlined { color: #f7d77c; filter: drop-shadow(0 0 2px rgba(247,215,124,.35)); }
 .sa-mark--pro { background: rgba(var(--md-primary-rgb), .12); color: var(--md-primary); }
 .sa-mark--dev { background: rgba(var(--md-success-rgb), .13); color: var(--md-success); }
 :root[data-theme="dark"] .sa-mark--pro { background: rgba(var(--md-primary-rgb), .16); }
@@ -252,45 +228,6 @@ html[data-admin-layout="mobile"] .sa-appbar {
   to { opacity: 1; transform: translate(-50%, 0); }
 }
 @keyframes sa-tip-fade { from { opacity: 0; } to { opacity: 1; } }
-
-/* ============================================================= *
- * Mobile app bar button
- * ============================================================= */
-@media (max-width: 991.98px) {
-  html[data-admin-layout="mobile"][data-theme] .admin-mobile-appbar__top.sa-has-account {
-    grid-template-columns: minmax(0, 1fr);
-    grid-auto-flow: column;
-    grid-auto-columns: 44px;
-  }
-}
-.sa-appbar { --sa-ring: var(--admin-mobile-bg, #f3f6f8); }
-.sa-appbar__ring {
-  position: relative;
-  display: grid;
-  place-items: center;
-  width: 32px;
-  height: 32px;
-  border-radius: 50%;
-  box-shadow: 0 0 0 1px var(--sa-line);
-}
-.sa-appbar[aria-expanded="true"] .sa-appbar__ring { box-shadow: 0 0 0 2px var(--sa-accent-fill); }
-.sa-appbar:focus-visible { outline: 2px solid var(--sa-accent); outline-offset: 1px; }
-.sa-appbar .sa-dot--corner { top: -1px; right: -1px; }
-.sa-appbar__mark {
-  position: absolute;
-  right: -4px;
-  bottom: -4px;
-  display: grid;
-  place-items: center;
-  width: 16px;
-  height: 16px;
-  border-radius: 50%;
-  outline: 2px solid var(--sa-ring);
-}
-.sa-appbar__mark[hidden] { display: none; }
-.sa-appbar__mark > .material-icons-outlined { font-size: 11px; line-height: 1; }
-.sa-appbar__mark--pro { background: color-mix(in srgb, var(--md-primary) 16%, var(--sa-surface)); color: var(--md-primary); }
-.sa-appbar__mark--dev { background: color-mix(in srgb, var(--md-success) 18%, var(--sa-surface)); color: var(--md-success); }
 
 /* ============================================================= *
  * Popover / bottom sheet shared content

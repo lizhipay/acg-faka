@@ -4,6 +4,8 @@ declare(strict_types=1);
 namespace App\Service;
 
 
+use App\Entity\CustomPrice;
+use App\Entity\PriceFor;
 use App\Model\Commodity;
 use App\Model\User;
 use App\Model\UserGroup;
@@ -32,9 +34,15 @@ interface Order
      * @param int|null $cardId
      * @param string|null $coupon
      * @param UserGroup|null $group
+     * @param PriceFor|null $for 算给谁的，决定套不套会员专属价；不传＝$group 正是当前会员的等级时算给他
      * @return string
      */
-    public function valuation(Commodity|int $commodity, int $num = 1, ?string $race = null, ?array $sku = [], ?int $cardId = null, ?string $coupon = null, ?UserGroup $group = null): string;
+    public function valuation(Commodity|int $commodity, int $num = 1, ?string $race = null, ?array $sku = [], ?int $cardId = null, ?string $coupon = null, ?UserGroup $group = null, ?PriceFor $for = null): string;
+
+    /**
+     * 插件给这位会员、这件商品设的专属价，没有返回 null（见 Hook::SERVICE_ORDER_PRICE）
+     */
+    public function customPrice(Commodity $commodity, ?UserGroup $group, ?PriceFor $for = null): ?CustomPrice;
 
     /**
      * @param Commodity|int $commodity
@@ -57,8 +65,9 @@ interface Order
     /**
      * @param Commodity $commodity
      * @param UserGroup|null $group
+     * @param PriceFor|null $for 同 valuation()
      */
-    public function parseConfig(Commodity &$commodity, ?UserGroup $group): void;
+    public function parseConfig(Commodity &$commodity, ?UserGroup $group, ?PriceFor $for = null): void;
 
     /**
      * @param Commodity $commodity

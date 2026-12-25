@@ -1,12 +1,4 @@
 #{include file="../Header.html"}
-<style>
-    /* 一组只剩一行时（店铺功能关闭）上下都要收圆角 */
-    @media (max-width: 991.98px) {
-        html[data-admin-layout="mobile"][data-theme][data-admin-mobile-recipe="admin-config-other"] .md-settings .card-body > .row.mb-6:not(.row.mb-6 + .row.mb-6):not(:has(+ .row.mb-6)) {
-            border-radius: 20px;
-        }
-    }
-</style>
 <textarea id="md-config-substation-source" hidden aria-hidden="true">#{$config.substation_display_list|escape:'html'}</textarea>
 <!--begin::Content-->
 <div class="content d-flex flex-column flex-column-fluid" id="kt_content">
@@ -32,25 +24,14 @@
                 <div id="kt_account_profile_details" class="collapse show">
                     <!--begin::Form-->
                     <form id="data-form" method="post" class="form" data-admin-mobile-settings-page="other">
-                        <nav class="admin-mobile-settings-nav" aria-label="#{t('其他设置分区')}">
-                            <a href="#mobile-other-domain">#{t("域名与主站")}</a>
-                            <a href="#mobile-other-business">#{t("店铺与分站")}</a>
-                            <a href="#mobile-other-promote">#{t("推广")}</a>
-                            <a href="#mobile-other-currency">#{t("货币")}</a>
-                            <a href="#mobile-other-recharge">#{t("充值")}</a>
-                            <a href="#mobile-other-support">#{t("客服")}</a>
-                            <a href="#mobile-other-cash">#{t("提现")}</a>
-                            <a href="#mobile-other-home">#{t("首页展示")}</a>
-                        </nav>
                         <!--begin::Card body-->
                         <div class="card-body p-9">
 
-                            <h2 class="admin-mobile-settings-section-title" id="mobile-other-domain"
-                                data-admin-mobile-description="设置支付回调、主站域名和下单登录要求。">#{t("域名与主站")}</h2>
+                            <h2 class="admin-mobile-settings-section-title" data-admin-mobile-section="domain">#{t("域名与主站")}</h2>
                             <!--begin::Input group-->
                             <div class="row mb-6">
                                 <!--begin::Label-->
-                                <label class="col-lg-4 col-form-label fw-bold fs-6">#{t("自定义支付回调域名(")}<a
+                                <label class="col-lg-4 col-form-label fw-bold fs-6" data-admin-mobile-label="#{t('支付回调域名')}">#{t("自定义支付回调域名(")}<a
                                             href="https://faka.wiki/zh-cn/guide/settings.html#自定义支付回调域名" target="_blank" style="color: red;">#{t("详细教程")}</a>)</label>
                                 <!--end::Label-->
                                 <!--begin::Col-->
@@ -58,7 +39,7 @@
                                     <input type="text" name="callback_domain"
                                            inputmode="url"
                                            class="form-control form-control-lg form-control-solid"
-                                           placeholder="#{t('自定义支付回调域名，需要带http://')}" value="#{$config.callback_domain|escape:'html'}"/>
+                                           placeholder="#{t('自定义支付回调域名，需要带http://')}" data-admin-mobile-hint="https://" value="#{$config.callback_domain|escape:'html'}"/>
                                 </div>
                                 <!--end::Col-->
                             </div>
@@ -124,7 +105,7 @@
                             <!--begin::Input group-->
                             <div class="row mb-6">
                                 <!--begin::Label-->
-                                <label class="col-lg-4 col-form-label  fw-bold fs-6 required">#{t("主站域名配置(支持多域名,使用逗号分割)")}</label>
+                                <label class="col-lg-4 col-form-label  fw-bold fs-6 required" data-admin-mobile-label="#{t('主站域名')}">#{t("主站域名配置(支持多域名,使用逗号分割)")}</label>
                                 <!--end::Label-->
                                 <!--begin::Col-->
                                 <div class="col-lg-8 fv-row">
@@ -157,8 +138,7 @@
                             </div>
                             <!--end::Input group-->
 
-                            <h2 class="admin-mobile-settings-section-title" id="mobile-other-business"
-                                data-admin-mobile-description="设置店铺功能开关、分站域名解析和主站商家展示。">#{t("店铺与分站")}</h2>
+                            <h2 class="admin-mobile-settings-section-title" data-admin-mobile-section="business">#{t("店铺与分站")}</h2>
                             <div class="row mb-6" style="grid-column: 1 / -1;">
                                 <label class="col-lg-4 col-form-label fw-bold fs-6" for="business-state">#{t("店铺功能")}</label>
                                 <div class="col-lg-8 d-flex align-items-center">
@@ -171,14 +151,14 @@
                                                value="1" #{if $config.business_state != '0'} checked #{/if}/>
                                         <label class="form-check-label" for="business-state"></label>
                                     </div>
-                                    <div class="form-text ms-4 mt-0">#{t("关闭后，会员不能开通和管理店铺，会员中心不再显示店铺；分站域名打开就是主站，商户自己上架的商品不显示也不能购买。店铺资料都保留，重新打开就恢复；已付款的订单不受影响，商户没发完的货请在后台商品订单里发。")}</div>
+                                    <div class="form-text ms-4 mt-0" data-admin-mobile-text="#{t('关闭后，会员中心不再显示店铺，分站域名打开主站。店铺资料保留，已付款的订单不受影响。')}">#{t("关闭后，会员不能开通和管理店铺，会员中心不再显示店铺；分站域名打开就是主站，商户自己上架的商品不显示也不能购买。店铺资料都保留，重新打开就恢复；已付款的订单不受影响，商户没发完的货请在后台商品订单里发。")}</div>
                                 </div>
                             </div>
 
                             <!--begin::Input group-->
                             <div class="row #{if $config.business_state != '0'}mb-6#{/if}" data-business-only #{if $config.business_state == '0'}hidden#{/if}>
                                 <!--begin::Label-->
-                                <label class="col-lg-4 col-form-label required fw-bold fs-6">#{t("DNS-CNAME(域名解析)")}</label>
+                                <label class="col-lg-4 col-form-label required fw-bold fs-6" data-admin-mobile-label="CNAME">#{t("DNS-CNAME(域名解析)")}</label>
                                 <!--end::Label-->
                                 <!--begin::Col-->
                                 <div class="col-lg-8 fv-row">
@@ -213,7 +193,7 @@
                             <!--begin::Input group-->
                             <div class="row #{if $config.business_state != '0'}mb-6#{/if}" data-business-only #{if $config.business_state == '0'}hidden#{/if}>
                                 <!--begin::Label-->
-                                <label class="col-lg-4 col-form-label fw-bold fs-6">#{t("你想要显示那些供货商到主站")}</label>
+                                <label class="col-lg-4 col-form-label fw-bold fs-6" data-admin-mobile-label="#{t('商家')}">#{t("你想要显示那些供货商到主站")}</label>
                                 <!--begin::Label-->
                                 <!--begin::Label-->
                                 <div class="col-lg-8 d-flex align-items-center">
@@ -224,8 +204,7 @@
                             <!--end::Input group-->
 
 
-                            <h2 class="admin-mobile-settings-section-title" id="mobile-other-promote"
-                                data-admin-mobile-description="设置推广功能开关，以及推广人每单分成怎么算。">#{t("推广")}</h2>
+                            <h2 class="admin-mobile-settings-section-title" data-admin-mobile-section="promote">#{t("推广")}</h2>
                             <div class="row mb-6">
                                 <label class="col-lg-4 col-form-label fw-bold fs-6" for="promote-state">#{t("推广功能")}</label>
                                 <div class="col-lg-8 d-flex align-items-center">
@@ -236,7 +215,7 @@
                                                value="1" #{if $config.promote_state != '0'} checked #{/if}/>
                                         <label class="form-check-label" for="promote-state"></label>
                                     </div>
-                                    <div class="form-text ms-4 mt-0">#{t("关闭后，会员中心不再显示推广中心，没开店铺的会员也不再显示我的下级；推广链接不再记录来源，新订单不再产生推广分成。已有的上下级关系和历史分成不受影响。")}</div>
+                                    <div class="form-text ms-4 mt-0" data-admin-mobile-text="#{t('关闭后，推广链接不再记录来源，新订单不再分成。历史分成不受影响。')}">#{t("关闭后，会员中心不再显示推广中心，没开店铺的会员也不再显示我的下级；推广链接不再记录来源，新订单不再产生推广分成。已有的上下级关系和历史分成不受影响。")}</div>
                                 </div>
                             </div>
 
@@ -265,7 +244,7 @@
                                            class="form-control form-control-lg form-control-solid"
                                            placeholder="#{t('例如 5，表示 5%')}" aria-describedby="promote-ratio-help"
                                            value="#{$config.promote_ratio|default:'0'|escape:'html'}"/>
-                                    <div class="form-text" id="promote-ratio-help">#{t("填 0 到 100，最多两位小数。商品可以在编辑页单独设置：留空跟随这里，填 0 不参与。")}<br>#{t("分站和商户的商品，分成从他们那份收入里扣，扣完没剩就不给；主站商品的分成不超过这单的毛利（售价减成本价），不会倒贴。")}</div>
+                                    <div class="form-text" id="promote-ratio-help" data-admin-mobile-text="#{t('0–100，最多两位小数。商品可单独设置，留空跟随这里。分站与商户商品的分成从其收入里扣，主站商品的分成不超过毛利。')}">#{t("填 0 到 100，最多两位小数。商品可以在编辑页单独设置：留空跟随这里，填 0 不参与。")}<br>#{t("分站和商户的商品，分成从他们那份收入里扣，扣完没剩就不给；主站商品的分成不超过这单的毛利（售价减成本价），不会倒贴。")}</div>
                                 </div>
                             </div>
 
@@ -279,16 +258,15 @@
                                         <option value="every" #{if $config.promote_trigger != 'first'}selected#{/if}>#{t("每单都给")}</option>
                                         <option value="first" #{if $config.promote_trigger == 'first'}selected#{/if}>#{t("只给首单")}</option>
                                     </select>
-                                    <div class="form-text" id="promote-trigger-help">#{t("只给首单：被推广的会员在本站第一笔付款的订单才给分成，之后的订单不再给；游客订单认不出是谁，不给。")}</div>
+                                    <div class="form-text" id="promote-trigger-help" data-admin-mobile-text="#{t('只给首单：被推广会员第一笔付款的订单才分成，游客订单不分成。')}">#{t("只给首单：被推广的会员在本站第一笔付款的订单才给分成，之后的订单不再给；游客订单认不出是谁，不给。")}</div>
                                 </div>
                             </div>
 
-                            <h2 class="admin-mobile-settings-section-title" id="mobile-other-currency"
-                                data-admin-mobile-description="设置站点货币、符号与对人民币的汇率，汇率只在提交支付时换算。">#{t("货币")}</h2>
+                            <h2 class="admin-mobile-settings-section-title" data-admin-mobile-section="currency">#{t("货币")}</h2>
 
                             <div class="alert alert-primary d-flex align-items-center mb-5">
                                 <i class="fa-duotone fa-regular fa-circle-info fs-2 me-3"></i>
-                                <div>
+                                <div data-admin-mobile-text="#{t('切换币种只更换符号，不换算金额。汇率只用于支付接口结算。')}">
                                     <b>#{t("切换币种是纯重标注")}</b>
                                     #{t("：不会换算商品价格、余额、历史订单里的任何数字，只是换个符号按新货币理解它们；商品定价请自行按新币种调整。汇率唯一的用途，是在提交给支付接口那一刻把订单金额换算成人民币（支付插件都按 CNY 结算），换算结果会快照到订单上，之后改汇率不影响已下单的订单。")}
                                 </div>
@@ -321,7 +299,7 @@
                                     <input type="text" name="currency_code"
                                            pattern="[A-Za-z0-9]{1,8}"
                                            class="form-control form-control-lg form-control-solid"
-                                           placeholder="#{t('如 CNY、USD、JPY，1-8 位字母或数字')}" value="#{$config.currency_code|escape:'html'}"/>
+                                           placeholder="#{t('如 CNY、USD、JPY，1-8 位字母或数字')}" data-admin-mobile-hint="CNY" value="#{$config.currency_code|escape:'html'}"/>
                                 </div>
                                 <!--end::Col-->
                             </div>
@@ -337,7 +315,7 @@
                                     <input type="text" name="currency_symbol"
                                            maxlength="8"
                                            class="form-control form-control-lg form-control-solid"
-                                           placeholder="#{t('全站显示在金额前的符号，如 ¥、$、€、円')}" value="#{$config.currency_symbol|escape:'html'}"/>
+                                           placeholder="#{t('全站显示在金额前的符号，如 ¥、$、€、円')}" data-admin-mobile-hint="¥" value="#{$config.currency_symbol|escape:'html'}"/>
                                 </div>
                                 <!--end::Col-->
                             </div>
@@ -346,11 +324,11 @@
                             <!--begin::Input group-->
                             <div class="row mb-6">
                                 <!--begin::Label-->
-                                <label class="col-lg-4 col-form-label required fw-bold fs-6">#{t("汇率(1 站点货币 = ? 人民币)")}</label>
+                                <label class="col-lg-4 col-form-label required fw-bold fs-6" data-admin-mobile-label="#{t('汇率')}">#{t("汇率(1 站点货币 = ? 人民币)")}</label>
                                 <!--end::Label-->
                                 <!--begin::Col-->
                                 <div class="col-lg-8 fv-row">
-                                    <input type="text" name="currency_rate"
+                                    <input type="text" name="currency_rate" data-admin-mobile-unit="CNY"
                                            inputmode="decimal"
                                            pattern="(?:0|[1-9][0-9]{0,5})(?:\.[0-9]{1,6})?"
                                            class="form-control form-control-lg form-control-solid"
@@ -390,14 +368,13 @@
                                         <i class="fa-duotone fa-regular fa-arrow-right-arrow-left"></i>
                                         #{t("切换并按汇率换算全站金额")}
                                     </button>
-                                    <div class="form-text mt-2">#{t("把余额、账单、历史订单、商品定价等全站金额按上方汇率一次性换算成新币种，已配置好的站点可直接迁移。不可逆，换算前请先备份数据库。")}</div>
+                                    <div class="form-text mt-2" data-admin-mobile-text="#{t('按上方汇率换算余额、账单、历史订单与商品定价。不可逆，先备份数据库。')}">#{t("把余额、账单、历史订单、商品定价等全站金额按上方汇率一次性换算成新币种，已配置好的站点可直接迁移。不可逆，换算前请先备份数据库。")}</div>
                                 </div>
                                 <!--end::Col-->
                             </div>
                             <!--end::Input group-->
 
-                            <h2 class="admin-mobile-settings-section-title" id="mobile-other-recharge"
-                                data-admin-mobile-description="设置单次充值金额范围和充值赠送规则。">#{t("充值")}</h2>
+                            <h2 class="admin-mobile-settings-section-title" data-admin-mobile-section="recharge">#{t("充值")}</h2>
                             <!--begin::Input group-->
                             <div class="row mb-6">
                                 <!--begin::Label-->
@@ -409,7 +386,7 @@
                                            inputmode="decimal"
                                            pattern="(?:0|[1-9][0-9]{0,8})(?:\.[0-9]{1,2})?"
                                            class="form-control form-control-lg form-control-solid"
-                                           placeholder="#{t('单次最低充值金额，0代表不限制，默认10元')}" value="#{$config.recharge_min|escape:'html'}"/>
+                                           placeholder="#{t('单次最低充值金额，0代表不限制，默认10元')}" data-admin-mobile-hint="" value="#{$config.recharge_min|escape:'html'}"/>
                                 </div>
                                 <!--end::Col-->
                             </div>
@@ -418,7 +395,7 @@
                             <!--begin::Input group-->
                             <div class="row mb-6">
                                 <!--begin::Label-->
-                                <label class="col-lg-4 col-form-label required fw-bold fs-6">#{t("单次最高充值金额")}</label>
+                                <label class="col-lg-4 col-form-label required fw-bold fs-6" data-admin-mobile-note="#{t('0代表不限制')}">#{t("单次最高充值金额")}</label>
                                 <!--end::Label-->
                                 <!--begin::Col-->
                                 <div class="col-lg-8 fv-row">
@@ -426,7 +403,7 @@
                                            inputmode="decimal"
                                            pattern="(?:0|[1-9][0-9]{0,8})(?:\.[0-9]{1,2})?"
                                            class="form-control form-control-lg form-control-solid"
-                                           placeholder="#{t('单次最高充值金额，0代表不限制')}" value="#{$config.recharge_max|escape:'html'}"/>
+                                           placeholder="#{t('单次最高充值金额，0代表不限制')}" data-admin-mobile-hint="" value="#{$config.recharge_max|escape:'html'}"/>
                                 </div>
                                 <!--end::Col-->
                             </div>
@@ -467,12 +444,11 @@
                             </div>
                             <!--end::Input group-->
 
-                            <h2 class="admin-mobile-settings-section-title" id="mobile-other-support"
-                                data-admin-mobile-description="设置主站客服 QQ 和网页客服地址。">#{t("客服")}</h2>
+                            <h2 class="admin-mobile-settings-section-title" data-admin-mobile-section="support">#{t("客服")}</h2>
                             <!--begin::Input group-->
                             <div class="row mb-6">
                                 <!--begin::Label-->
-                                <label class="col-lg-4 col-form-label  fw-bold fs-6">#{t("客服QQ(主站)")}</label>
+                                <label class="col-lg-4 col-form-label  fw-bold fs-6" data-admin-mobile-label="#{t('客服QQ')}">#{t("客服QQ(主站)")}</label>
                                 <!--end::Label-->
                                 <!--begin::Col-->
                                 <div class="col-lg-8 fv-row">
@@ -487,7 +463,7 @@
                             <!--begin::Input group-->
                             <div class="row mb-6">
                                 <!--begin::Label-->
-                                <label class="col-lg-4 col-form-label  fw-bold fs-6">#{t("网页客服地址(主站)")}</label>
+                                <label class="col-lg-4 col-form-label  fw-bold fs-6" data-admin-mobile-label="#{t('网页客服地址')}" data-admin-mobile-note="#{t('仅用于主站')}">#{t("网页客服地址(主站)")}</label>
                                 <!--end::Label-->
                                 <!--begin::Col-->
                                 <div class="col-lg-8 fv-row">
@@ -500,8 +476,7 @@
                             </div>
                             <!--end::Input group-->
 
-                            <h2 class="admin-mobile-settings-section-title" id="mobile-other-cash"
-                                data-admin-mobile-description="设置可用提现方式、单笔手续费和最低提现金额。">#{t("提现")}</h2>
+                            <h2 class="admin-mobile-settings-section-title" data-admin-mobile-section="cash">#{t("提现")}</h2>
                             <!--begin::Input group-->
                             <div class="row mb-6">
                                 <!--begin::Label-->
@@ -549,7 +524,7 @@
                             <!--begin::Input group-->
                             <div class="row mb-6">
                                 <!--begin::Label-->
-                                <label class="col-lg-4 col-form-label required fw-bold fs-6">#{t("提现手续费(单笔固定)")}</label>
+                                <label class="col-lg-4 col-form-label required fw-bold fs-6" data-admin-mobile-label="#{t('单笔手续费')}">#{t("提现手续费(单笔固定)")}</label>
                                 <!--end::Label-->
                                 <!--begin::Col-->
                                 <div class="col-lg-8 fv-row">
@@ -579,8 +554,7 @@
                             </div>
                             <!--end::Input group-->
 
-                            <h2 class="admin-mobile-settings-section-title" id="mobile-other-home"
-                                data-admin-mobile-description="设置默认展开分类、首页商品推荐和推荐分类名称。">#{t("首页展示")}</h2>
+                            <h2 class="admin-mobile-settings-section-title" data-admin-mobile-section="home">#{t("首页展示")}</h2>
                             <!--begin::Input group-->
                             <div class="row mb-6">
                                 <!--begin::Label-->
@@ -656,5 +630,5 @@
 </div>
 <!--end::Content-->
 
-#{ready("/assets/admin/controller/config/other.js")}
+#{ready("/assets/admin/controller/config/other.js?rev=ios27-7")}
 #{include file="../Footer.html"}

@@ -5,9 +5,8 @@
  * 同组其它行实时滑开让位，虚线框标出落点 → 松手后卡片落到目标行的手柄位置淡出，这一行落位高亮，
  * 排序数字原地更新；动画播完再静默刷新一次表格，同步行数据。Esc / 窗口失焦 = 取消。
  *
- * 手机版（后台卡片列表，mobile/fallback.js）：长按卡片任意位置约 0.4 秒 → 卡片浮起、轻振一下，跟着手指上下走，
- * 其它卡片滑开让位；松手后落进空位并保存。等待期间手指移动超过 10px 视为在滑动列表，立刻放弃，不妨碍滚动；
- * 开关、更多、复制、展开这类小按钮照常点。
+ * Phone (the list drawn by mobile/fallback.js): adjusting the order puts a grip at the end of every row. The row follows the
+ * finger by its grip, the others make room, letting go saves. table.mobileSort tells the list that this table can be sorted.
  *
  * 树形表格（分类）只在同一父级下调整，拖的是「这一行 + 全部下级」，拿起时下级平滑收起、放下后展开。
  *
@@ -19,11 +18,10 @@
 window.MdTableDragSort = (() => {
     const STYLE_ID = 'md-drag-sort-style';
     const DRAG_THRESHOLD = 4;
-    const LONG_PRESS_MS = 400;
-    const PRESS_SLOP = 10;
     const reduceMotion = Boolean(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
     const SETTLE_MS = reduceMotion ? 0 : 240;
     const FLIP_MS = reduceMotion ? 0 : 260;
+    const MOBILE_SETTLE_MS = reduceMotion ? 0 : 340;
     const escapeHtml = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
     const cssEscape = value => (window.CSS && typeof window.CSS.escape === 'function') ? window.CSS.escape(value) : String(value).replace(/["\\\]]/g, '\\$&');
     // 手机版后台（AdminMobile）把表格画成卡片列表；布局可能随屏幕宽度实时切换，所以每次交互时现判断
@@ -79,42 +77,11 @@ window.MdTableDragSort = (() => {
         table[data-md-drag]>tbody>tr>td.md-drag-tick{animation:mdDragTickText .45s cubic-bezier(0,0,.2,1);color:var(--md-primary,#1976D2)}
         table[data-md-drag]>tbody>tr.md-drag-landed>td.md-drag-tick{animation:mdDragTickText .45s cubic-bezier(0,0,.2,1),mdDragLanded 1.4s cubic-bezier(0,0,.2,1)}
 
-        /* ── 手机版（卡片列表）：长按整张卡片拖动 ──
-           卡片列表插在表格外壳旁边、同一个父元素里（挂 md-drag-m-scope）。
-           卡片上的文字不给长按选中、iOS 不弹长按菜单，否则会和长按拖动抢手势 */
-        .md-drag-m-scope>.admin-mobile-card-list .admin-mobile-data-card{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
-        .md-drag-m-scope>.admin-mobile-card-list .admin-mobile-data-card img{-webkit-user-drag:none}
-        .md-drag-m-scope>.admin-mobile-card-list .admin-mobile-data-card.md-drag-m-pressing{scale:.985;transition:scale .3s cubic-bezier(.2,.8,.2,1)}
-        body.md-drag-m-dragging{-webkit-user-select:none;user-select:none}
-        /* 分类列表是一整块圆角面板（overflow:hidden），拖动时放开裁切，浮起的卡片和阴影才不会被切掉 */
-        .md-drag-m-active .admin-mobile-card-items{overflow:visible!important}
-        .admin-mobile-card-items.md-drag-m-sorting>.admin-mobile-data-card{transition:transform .26s cubic-bezier(.2,.8,.2,1)}
-        .admin-mobile-card-items.md-drag-m-sorting.md-drag-m-no-anim>.admin-mobile-data-card{transition:none}
-        /* 浮起：跟手指走用独立的 translate 属性（不带过渡），放大和阴影用 scale / box-shadow 过渡，互不干扰；
-           分类行本身是透明底、无圆角的，浮起时补上底色和圆角 */
-        .admin-mobile-data-card.md-drag-m-lifted{position:relative;z-index:6;scale:1.03;will-change:translate;
-            background:var(--admin-mobile-surface,#fff)!important;border-radius:18px!important;border-bottom-color:transparent!important;
-            box-shadow:0 0 0 1px color-mix(in srgb,var(--admin-mobile-primary,#1976D2) 26%,transparent),0 22px 44px -14px rgba(0,0,0,.38),0 6px 14px -6px rgba(0,0,0,.18)!important;
-            transition:scale .22s cubic-bezier(.2,.8,.2,1),box-shadow .22s cubic-bezier(.2,.8,.2,1)!important}
-        .admin-mobile-data-card.md-drag-m-lifted.md-drag-m-settling{scale:1;
-            box-shadow:0 0 0 1px color-mix(in srgb,var(--admin-mobile-primary,#1976D2) 18%,transparent),0 6px 16px -8px rgba(0,0,0,.2)!important;
-            transition:translate .24s cubic-bezier(.2,.8,.2,1),scale .24s cubic-bezier(.2,.8,.2,1),box-shadow .24s cubic-bezier(.2,.8,.2,1)!important}
-        .admin-mobile-data-card.md-drag-m-shake{animation:mdDragMShake .36s cubic-bezier(.36,.07,.19,.97)}
-        @keyframes mdDragMShake{20%,60%{transform:translateX(-5px)}40%,80%{transform:translateX(5px)}}
-        /* 落位高亮用描边淡出：不动卡片自身的底色和阴影，动画结束不会闪 */
-        @keyframes mdDragMLanded{0%{outline-color:color-mix(in srgb,var(--admin-mobile-primary,#1976D2) 70%,transparent)}100%{outline-color:transparent}}
-        .admin-mobile-data-card.md-drag-m-landed{outline:2px solid transparent;outline-offset:-2px;animation:mdDragMLanded 1.2s cubic-bezier(0,0,.2,1)}
-        .admin-mobile-data-card.md-drag-unfold{animation:mdDragUnfold .3s cubic-bezier(0,0,.2,1) both}
-
         @media (prefers-reduced-motion: reduce){
             table[data-md-drag].md-drag-sorting>tbody>tr,.md-drag-ghost,.md-drag-ghost.is-settling,.md-drag-card,.md-drag-slot{transition:none!important}
             .md-drag-ghost.is-lifted .md-drag-card{transform:none}
             table[data-md-drag]>tbody>tr.md-drag-landed>td,table[data-md-drag]>tbody>tr.md-drag-unfold>td,
             table[data-md-drag] input.metadata-text.md-drag-tick,table[data-md-drag]>tbody>tr>td.md-drag-tick,.md-drag-handle.is-nudge{animation:none}
-            .md-drag-m-scope>.admin-mobile-card-list .admin-mobile-data-card.md-drag-m-pressing,.admin-mobile-data-card.md-drag-m-lifted{scale:none!important}
-            .admin-mobile-card-items.md-drag-m-sorting>.admin-mobile-data-card,.admin-mobile-data-card.md-drag-m-lifted,
-            .admin-mobile-data-card.md-drag-m-lifted.md-drag-m-settling{transition:none!important}
-            .admin-mobile-data-card.md-drag-m-shake,.admin-mobile-data-card.md-drag-m-landed,.admin-mobile-data-card.md-drag-unfold{animation:none}
         }`;
 
     const injectStyle = () => {
@@ -158,10 +125,8 @@ window.MdTableDragSort = (() => {
         const blockedReason = typeof options.blockedReason === 'function' ? options.blockedReason : () => '';
         let press = null;      // 电脑版：按下了手柄、还没拖出阈值
         let drag = null;       // 电脑版：拖动中
-        let mpress = null;     // 手机版：按住卡片、长按计时中
-        let mdrag = null;      // 手机版：卡片拖动中
-        let mlatch = null;     // 手机版：长按已触发、手指还没抬起的 pointerId（抬手那一下不能当成点击）
-        let suppressClickUntil = 0;
+        let mdrag = null;      // the drag on the phone
+        const waiting = [];    // orders made on the phone while the last one was still being saved
         let settling = false;  // 落位 / 归位动画中
         let saving = false;
         let syncTimer = 0;
@@ -171,9 +136,6 @@ window.MdTableDragSort = (() => {
         const alive = () => !destroyed && isActive() && table && !table.isDestroyed;
         injectStyle();
         tableElement()?.setAttribute('data-md-drag', '');
-        // 手机版卡片列表每次刷新整块重画（有时还不发任何事件，比如切换布局时的整体重建），但总是插在表格外壳（.bootstrap-table）
-        // 旁边、同一个父元素里。非被动 touchmove 监听必须在触摸开始前就挂好，浏览器才允许拖动时拦住页面滚动——挂在这个稳定的父元素上
-        const scope = (tableElement()?.closest('.bootstrap-table') || tableElement())?.parentElement || null;
 
         // 表头里某个字段是第几列（插件可能往前插列，按字段名找最稳）
         const columnIndex = field => [...(tableElement()?.querySelectorAll(':scope > thead > tr > th') || [])]
@@ -381,7 +343,7 @@ window.MdTableDragSort = (() => {
             if (descendants > 0) {
                 const tag = document.createElement('span');
                 tag.className = 'md-drag-card-badge is-muted';
-                tag.textContent = `${i18n('连同')} ${descendants} ${i18n('个下级')}`;
+                tag.textContent = i18n('连同 {count} 个下级').replace('{count}', descendants);
                 card.appendChild(tag);
             }
             document.body.appendChild(ghost);
@@ -422,7 +384,7 @@ window.MdTableDragSort = (() => {
         };
 
         const updatePositionBadge = state => {
-            state.position.textContent = `${i18n('第')} ${state.to + 1} / ${state.blocks.length} ${i18n('位')}`;
+            state.position.textContent = i18n('第 {index} / {total} 位').replace('{index}', state.to + 1).replace('{total}', state.blocks.length);
         };
 
         // 目标位置变了：夹在中间的块整体滑动「被拖那一块的高度」让出空位，虚线框滑进空位
@@ -472,7 +434,7 @@ window.MdTableDragSort = (() => {
             clearTimeout(syncTimer);
             syncTimer = setTimeout(() => {
                 if (!alive()) return;
-                if (press || drag || mpress || mdrag || settling || saving) {
+                if (press || drag || mdrag || settling || saving) {
                     scheduleSync(600);
                     return;
                 }
@@ -506,7 +468,17 @@ window.MdTableDragSort = (() => {
 
         // message.* 内部会过一遍 i18n，这里一律传原文，别再套 i18n()
         const saveOrder = order => {
+            if (saving) {
+                waiting.push(order);
+                return;
+            }
             saving = true;
+            const failed = text => {
+                saving = false;
+                waiting.length = 0;
+                message.error(text);
+                if (alive()) table.refresh(true);
+            };
             util.post({
                 url: url,
                 data: {list: order},
@@ -515,19 +487,13 @@ window.MdTableDragSort = (() => {
                     saving = false;
                     if (!alive()) return;
                     updateSortNumbers(order, res?.data?.sorts);
-                    message.success(res?.msg || '排序已保存');
-                    scheduleSync();
+                    // On a phone the row lying in its new place says as much
+                    if (!isMobileLayout()) message.success(res?.msg || '排序已保存');
+                    if (waiting.length) saveOrder(waiting.shift());
+                    else scheduleSync();
                 },
-                error: res => {
-                    saving = false;
-                    message.error(res?.msg || '排序保存失败');
-                    if (alive()) table.refresh(true);
-                },
-                fail: () => {
-                    saving = false;
-                    message.error('网络异常，排序未保存');
-                    if (alive()) table.refresh(true);
-                }
+                error: res => failed(res?.msg || '排序保存失败'),
+                fail: () => failed('网络异常，排序未保存')
             });
         };
 
@@ -741,14 +707,14 @@ window.MdTableDragSort = (() => {
             if (drag && event.pointerId === drag.pointerId) finishDrag(event.type === 'pointerup');
         };
 
-        // ─── 手机版：长按整张卡片拖动 ─────────────────────────────────────────
-        // 卡片列表由 mobile/fallback.js 按 getRows() 的顺序画出，每次表格刷新整块重画；卡片上没有行 id，按位置对应。
+        // ─── Phone: a row is dragged by its grip while the order is being adjusted ───
+        // The list knows the record behind each of its rows, and a row stays the same node between two refreshes.
         const mobileHost = () => (table && table.unique != null)
             ? document.querySelector(`[data-admin-mobile-table="${cssEscape(String(table.unique))}"]`)
             : null;
-        const mobileItems = host => host ? host.querySelector(':scope > .admin-mobile-card-items') : null;
+        const mobileItems = host => host ? host.querySelector('.admin-mobile-card-items') : null;
         const mobileCards = items => items ? [...items.querySelectorAll(':scope > .admin-mobile-data-card')] : [];
-        const ownsHost = host => Boolean(host && table && host.getAttribute('data-admin-mobile-table') === String(table.unique));
+        const cardId = card => Number(window.AdminMobile.fallback.rowOf(card)?.id);
 
         const siblingsAfter = element => {
             const list = [];
@@ -770,34 +736,21 @@ window.MdTableDragSort = (() => {
             });
         };
 
-        // 不能拖时整张卡片左右晃一下
-        const shake = card => {
-            if (!card || reduceMotion) return;
-            card.classList.remove('md-drag-m-shake');
-            void card.offsetWidth;
-            card.classList.add('md-drag-m-shake');
-            setTimeout(() => card.classList.remove('md-drag-m-shake'), 400);
-        };
-
-        // 同组的块：卡片 i 对应 getRows()[i]。「筛选当前列表」会少画卡片，位置就对不上了——返回 null，不让拖
+        // Categories arrive depth first (treeOrder in Admin\Api\Category::data), so rows of one parent and depth are siblings and
+        // the deeper ones right after a row belong to it. None of this holds for an answer in flat order
         const mobileBlocks = (items, card) => {
-            const rows = table?.getRows?.() || [];
             const cards = mobileCards(items);
-            if (!cards.length || cards.length !== rows.length) return null;
-            const ids = rows.map(row => Number(row?.id));
-            if (!tree) return cards.map((element, index) => ({id: ids[index], rows: [element]}));
-            // 树形：分类接口按深度优先顺序返回（Admin\Api\Category::data 的 treeOrder），卡片也就按这个顺序画——
-            // 同父级、同深度的是兄弟，紧跟其后更深的卡片都是它的下级。接口若改回扁平顺序，这里就不成立了
+            if (!tree) return cards.map(element => ({id: cardId(element), rows: [element]}));
             const depthOf = element => Number(element.getAttribute('data-admin-mobile-tree-depth')) || 0;
             const parentOf = element => element.getAttribute('data-admin-mobile-tree-parent-key') || '';
             const depth = depthOf(card);
             const parent = parentOf(card);
             const blocks = [];
             let block = null;
-            cards.forEach((element, index) => {
+            cards.forEach(element => {
                 const current = depthOf(element);
                 if (current === depth && parentOf(element) === parent) {
-                    block = {id: ids[index], rows: [element]};
+                    block = {id: cardId(element), rows: [element]};
                     blocks.push(block);
                 } else if (block && current > depth) {
                     block.rows.push(element);
@@ -808,19 +761,12 @@ window.MdTableDragSort = (() => {
             return blocks;
         };
 
-        const mobileReason = (host, items) => {
-            if (host.classList.contains('is-tree-searching') || mobileCards(items).some(card => card.classList.contains('is-hidden-by-search'))) {
+        // With rows left out of the list, saving would scramble the ones nobody sees
+        const mobileReason = () => {
+            if (mobileCards(mobileItems(mobileHost())).length !== (table?.getRows?.() || []).length) {
                 return '正在筛选当前列表，列表不完整，请先清空筛选再拖动排序';
             }
             return reasonNow();
-        };
-
-        const clearPress = () => {
-            if (!mpress) return;
-            clearTimeout(mpress.timer);
-            clearTimeout(mpress.feedback);
-            mpress.card.classList.remove('md-drag-m-pressing');
-            mpress = null;
         };
 
         const applyMobileTarget = (state, target) => {
@@ -843,18 +789,21 @@ window.MdTableDragSort = (() => {
         const mobileFrame = () => {
             const state = mdrag;
             if (!state) return;
+            if (!state.card.isConnected) {
+                abortMobile();
+                return;
+            }
             const currentDy = () => Math.max(state.minDy, Math.min(state.maxDy, state.pointerY - state.startY + window.scrollY - state.startScroll));
             let dy = currentDy();
-            // 手指贴近顶栏 / 底栏时自动滚动，越靠边越快；卡片已经到列表头 / 尾就不再滚
+            // Close to the bars the page scrolls by itself, faster towards the edge, until the group ends
             const y = state.pointerY;
             let step = 0;
             if (y < state.topEdge && dy > state.minDy) step = -Math.min(18, Math.ceil((state.topEdge - y) / 4));
             else if (y > state.bottomEdge && dy < state.maxDy) step = Math.min(18, Math.ceil((y - state.bottomEdge) / 4));
             if (step) {
-                window.scrollBy(0, step);
+                window.scrollBy({top: step, behavior: 'instant'});
                 dy = currentDy();
             }
-            state.dy = dy;
             state.card.style.translate = `0px ${dy.toFixed(1)}px`;
             // 按卡片中线决定插入位置；朝移动方向多留 6px 迟滞，停在分界线上不会来回抖
             const center = state.geometry[state.from].top + dy + state.geometry[state.from].height / 2;
@@ -866,97 +815,63 @@ window.MdTableDragSort = (() => {
             state.frame = requestAnimationFrame(mobileFrame);
         };
 
-        const beginMobileDrag = (current, items, blocks, from) => {
-            const host = current.host;
+        // Picks a row up: its children fold first, the folded layout is measured, then the rows behind slide up
+        const liftCard = (card, pointerId, clientY) => {
+            const host = card.closest('[data-admin-mobile-table]');
+            const items = mobileItems(host);
+            const reason = mobileReason();
+            if (reason) {
+                message.warning(reason);
+                return false;
+            }
+            const blocks = mobileBlocks(items, card);
+            const from = blocks.findIndex(block => block.rows[0] === card);
+            if (from < 0 || blocks.some(block => !Number.isInteger(block.id) || block.id <= 0)) return false;
+            if (blocks.length < 2) {
+                message.info(singleText);
+                return false;
+            }
             const moved = blocks[from];
-            const card = moved.rows[0];
             const foldHeight = measureBlock(moved).height - card.getBoundingClientRect().height;
-            // 拿起父级分类时下级收起，量好收起后的布局，后面的卡片再平滑上移
             const hidden = moved.rows.slice(1).map(row => ({row, display: row.style.display}));
             hidden.forEach(item => {
                 item.row.style.display = 'none';
             });
             host.classList.add('md-drag-m-active');
             items.classList.add('md-drag-m-sorting');
-            document.body.classList.add('md-drag-m-dragging');
             const geometry = blocks.map(measureBlock);
-            const gap = geometry.length > 1 ? Math.max(0, geometry[1].top - geometry[0].top - geometry[0].height) : 0;
             geometry.forEach((item, index) => {
-                item.pitch = index < geometry.length - 1 ? geometry[index + 1].top - item.top : item.height + gap;
+                item.pitch = index < geometry.length - 1 ? geometry[index + 1].top - item.top : item.height;
             });
             slideCards(items, siblingsAfter(card).filter(element => element.style.display !== 'none'), foldHeight);
             const restGeometry = geometry.filter((_, index) => index !== from);
             const last = geometry[geometry.length - 1];
-            const bodyStyle = window.getComputedStyle(document.body);
             mdrag = {
                 blocks, from, to: from, offset: 0, host, items, card, hidden, foldHeight, geometry, restGeometry,
                 rest: blocks.filter((_, index) => index !== from),
                 restMids: restGeometry.map(item => item.top + item.height / 2),
                 pitch: geometry[from].pitch,
-                pointerId: current.pointerId,
-                startY: current.lastY, pointerY: current.lastY,
+                pointerId: pointerId,
+                startY: clientY, pointerY: clientY,
                 startScroll: window.scrollY,
                 // 卡片中线最远拖到列表首尾边缘。按中线算：高卡片越过比它矮的首 / 末张卡片也总能落到首位 / 末位
                 minDy: geometry[0].top - geometry[from].top - geometry[from].height / 2,
                 maxDy: last.top + last.height - geometry[from].top - geometry[from].height / 2,
-                // 顶部应用栏、底部导航是固定定位的（body 用内边距给它们让位）：自动滚动的触发区要让开它们
-                topEdge: (parseFloat(bodyStyle.paddingTop) || 0) + 64,
-                bottomEdge: window.innerHeight - (parseFloat(bodyStyle.paddingBottom) || 0) - 64,
-                dy: 0, frame: 0
+                topEdge: (document.querySelector('.admin-mobile-appbar')?.getBoundingClientRect().bottom || 0) + 44,
+                bottomEdge: window.innerHeight - 96,
+                frame: 0
             };
             card.style.translate = '0px 0px';
             card.classList.add('md-drag-m-lifted');
-            try {
-                if (navigator.vibrate) navigator.vibrate(12);
-            } catch (error) {
-            }
-            mdrag.frame = requestAnimationFrame(mobileFrame);
+            return true;
         };
 
-        const activateLongPress = () => {
-            const current = mpress;
-            if (!current) return;
-            clearTimeout(current.feedback);
-            mpress = null;
-            current.card.classList.remove('md-drag-m-pressing');
-            mlatch = current.pointerId;   // 这次按压抬手时不当作点击，否则会顺手打开详情
-            if (!alive() || !isMobileLayout() || !current.card.isConnected) return;
-            const items = mobileItems(current.host);
-            if (!items || current.card.parentElement !== items) return;
-            if (saving) {
-                shake(current.card);
-                message.warning('上一次排序还在保存，请稍候');
-                return;
-            }
-            const reason = mobileReason(current.host, items);
-            if (reason) {
-                shake(current.card);
-                message.warning(reason);
-                return;
-            }
-            const blocks = mobileBlocks(items, current.card);
-            const from = blocks ? blocks.findIndex(block => block.rows[0] === current.card) : -1;
-            if (!blocks || from < 0 || blocks.some(block => !Number.isInteger(block.id) || block.id <= 0)) {
-                shake(current.card);
-                message.warning('列表正在刷新，请稍后再拖动排序');
-                return;
-            }
-            if (blocks.length < 2) {
-                shake(current.card);
-                message.info(singleText);
-                return;
-            }
-            beginMobileDrag(current, items, blocks, from);
-        };
-
-        // 松手（commit）或取消：卡片滑进空位并缩回，播完再把 DOM 真正挪过去，然后下级展开、落位描边淡出
+        // Let go (commit) or cancelled: the row slides into its gap, only then do the nodes move and its children unfold
         const finishMobileDrag = commit => {
             const state = mdrag;
             if (!state) return;
             mdrag = null;
             cancelAnimationFrame(state.frame);
-            document.body.classList.remove('md-drag-m-dragging');
-            suppressClickUntil = Date.now() + 500;
             const changed = commit && state.to !== state.from;
             if (!changed) applyMobileTarget(state, state.from);   // 取消：其它卡片滑回原处
             settling = true;
@@ -966,6 +881,7 @@ window.MdTableDragSort = (() => {
             setTimeout(() => {
                 const {items, card} = state;
                 const moved = state.blocks[state.from];
+                const focused = card.contains(document.activeElement) ? document.activeElement : null;
                 // 先关过渡、清位移，再挪 DOM：此刻卡片的视觉位置和挪完后的真实位置一致，画面不会跳
                 items.classList.add('md-drag-m-no-anim');
                 state.blocks.forEach(block => block.rows.forEach(element => {
@@ -980,7 +896,9 @@ window.MdTableDragSort = (() => {
                         const last = state.rest[state.rest.length - 1];
                         $(moved.rows).insertAfter(last.rows[last.rows.length - 1]);
                     }
+                    window.AdminMobile.fallback.keepOrder(String(table.unique));
                 }
+                if (focused) focused.focus({preventScroll: true});
                 void items.offsetHeight;
                 items.classList.remove('md-drag-m-no-anim');
 
@@ -988,38 +906,28 @@ window.MdTableDragSort = (() => {
                     item.row.style.display = item.display;
                 });
                 slideCards(items, siblingsAfter(moved.rows[moved.rows.length - 1]).filter(element => element.style.display !== 'none'), -state.foldHeight);
-                if (!reduceMotion) {
-                    state.hidden.map(item => item.row).filter(element => element.style.display !== 'none')
-                        .forEach(element => element.classList.add('md-drag-unfold'));
-                    if (changed) {
-                        card.classList.remove('md-drag-m-landed');
-                        void card.offsetWidth;
-                        card.classList.add('md-drag-m-landed');
-                    }
-                }
+                const unfolding = reduceMotion ? [] : state.hidden.map(item => item.row).filter(element => element.style.display !== 'none');
+                unfolding.forEach(element => element.classList.add('md-drag-m-unfold'));
                 setTimeout(() => {
                     settling = false;
                     items.classList.remove('md-drag-m-sorting');
                     state.host.classList.remove('md-drag-m-active');
-                    moved.rows.forEach(element => element.classList.remove('md-drag-unfold'));
+                    unfolding.forEach(element => element.classList.remove('md-drag-m-unfold'));
                 }, FLIP_MS + 60);
                 if (!changed) return;
 
-                setTimeout(() => card.classList.remove('md-drag-m-landed'), 1300);
                 const order = state.rest.map(block => block.id);
                 order.splice(state.to, 0, moved.id);
                 saveOrder(order);
-            }, SETTLE_MS);
+            }, MOBILE_SETTLE_MS);
         };
 
-        // 卡片列表要被重画 / 页面被切走：不播动画，直接收拾干净
+        // The page is gone: no movement, just tidy up
         const abortMobile = () => {
-            clearPress();
             const state = mdrag;
             if (!state) return;
             mdrag = null;
             cancelAnimationFrame(state.frame);
-            document.body.classList.remove('md-drag-m-dragging');
             state.items.classList.remove('md-drag-m-sorting', 'md-drag-m-no-anim');
             state.host.classList.remove('md-drag-m-active');
             state.card.classList.remove('md-drag-m-lifted', 'md-drag-m-settling');
@@ -1032,72 +940,38 @@ window.MdTableDragSort = (() => {
             }));
         };
 
+        const gripCard = target => {
+            const grip = target instanceof Element ? target.closest('.is-sorting .admin-mobile-card-grip') : null;
+            const card = grip ? grip.closest('.admin-mobile-data-card') : null;
+            return card && card.closest('[data-admin-mobile-table]') === mobileHost() ? card : null;
+        };
+
         const onMobilePointerDown = event => {
-            if (!alive() || !isMobileLayout() || mpress || mdrag || settling) return;
+            if (!alive() || !isMobileLayout() || mdrag || settling) return;
             if (event.isPrimary === false || (event.pointerType === 'mouse' && event.button !== 0)) return;
-            const card = event.target instanceof Element ? event.target.closest('.admin-mobile-data-card') : null;
-            const host = card ? card.closest('[data-admin-mobile-table]') : null;
-            if (!ownsHost(host) || host.classList.contains('is-selecting') || card.parentElement !== mobileItems(host)) return;
-            // 开关、更多、复制、展开这类小控件照常用；标题（点开详情）和图片（点开预览）这两块大区域可以长按
-            const control = event.target.closest('button, [role="button"], [role="switch"], input, select, textarea, a[href], label, [contenteditable="true"]');
-            if (control && card.contains(control) && !control.matches('[data-admin-mobile-card-detail], .admin-mobile-card-heading-detail-control, .admin-mobile-card-media')) return;
-            mlatch = null;
-            mpress = {
-                card, host, pointerId: event.pointerId,
-                x: event.clientX, y: event.clientY, lastY: event.clientY,
-                // 按住一小会儿先轻轻压下去，提示「继续按住就能拖」；普通点击太快，看不到这一下
-                feedback: setTimeout(() => {
-                    if (mpress && mpress.card === card) card.classList.add('md-drag-m-pressing');
-                }, 180),
-                timer: setTimeout(activateLongPress, LONG_PRESS_MS)
-            };
+            const card = gripCard(event.target);
+            if (card && liftCard(card, event.pointerId, event.clientY)) mdrag.frame = requestAnimationFrame(mobileFrame);
         };
 
         const onMobilePointerMove = event => {
-            if (mpress && event.pointerId === mpress.pointerId) {
-                mpress.lastY = event.clientY;
-                // 还没按够时间手指就挪开了：是在滑动列表，放弃长按
-                if (Math.hypot(event.clientX - mpress.x, event.clientY - mpress.y) > PRESS_SLOP) clearPress();
-                return;
-            }
-            if (mdrag && event.pointerId === mdrag.pointerId) {
-                mdrag.pointerY = event.clientY;
-                if (event.cancelable) event.preventDefault();
-            }
+            if (mdrag && event.pointerId === mdrag.pointerId) mdrag.pointerY = event.clientY;
         };
 
+        // The system took the touch away (pointercancel): cancelled, nothing is saved
         const onMobilePointerEnd = event => {
-            if (mpress && event.pointerId === mpress.pointerId) {
-                clearPress();   // 没按够时间：就是一次普通点击，照常打开详情
-                return;
-            }
-            if (mlatch !== null && event.pointerId === mlatch) {
-                mlatch = null;
-                suppressClickUntil = Date.now() + 500;
-            }
-            // 系统抢走了这次触摸（pointercancel）就当取消，不保存
             if (mdrag && event.pointerId === mdrag.pointerId) finishMobileDrag(event.type === 'pointerup');
         };
 
-        // 长按触发后接管这次触摸：阻止页面跟着手指滚动（jQuery 绑不出非被动监听，用原生的）
-        function onTouchMove(event) {
-            if (mdrag && event.cancelable) event.preventDefault();
-        }
-
-        // Android 长按会弹系统菜单 / 选中文字
-        const onContextMenu = event => {
-            if ((mpress || mdrag || mlatch !== null) && event.target instanceof Element && ownsHost(event.target.closest('[data-admin-mobile-table]'))) {
-                event.preventDefault();
-            }
-        };
-
-        // 拖完抬手的那一下不能被当成点击（会打开详情 / 图片预览）
-        const onClickCapture = event => {
-            if (!suppressClickUntil || Date.now() > suppressClickUntil) return;
-            if (!(event.target instanceof Element) || !ownsHost(event.target.closest('[data-admin-mobile-table]'))) return;
-            suppressClickUntil = 0;
+        // With the focus on a grip the arrow keys move its row by one place
+        const onMobileKey = event => {
+            const step = {ArrowUp: -1, ArrowDown: 1}[event.key];
+            if (!step || !alive() || mdrag || settling) return;
+            const card = gripCard(event.target);
+            if (!card) return;
             event.preventDefault();
-            event.stopImmediatePropagation();
+            if (!liftCard(card, null, 0)) return;
+            applyMobileTarget(mdrag, Math.max(0, Math.min(mdrag.rest.length, mdrag.from + step)));
+            finishMobileDrag(true);
         };
 
         const onVisibilityChange = () => {
@@ -1105,7 +979,6 @@ window.MdTableDragSort = (() => {
             if (drag) finishDrag(false);
             press = null;
             if (mdrag) finishMobileDrag(false);
-            clearPress();
         };
 
         $(document)
@@ -1131,35 +1004,27 @@ window.MdTableDragSort = (() => {
                 onMobilePointerEnd(original);
             })
             .on('keydown' + namespace, event => {
+                onMobileKey(event);
                 if (event.key !== 'Escape') return;
                 if (drag) finishDrag(false);
                 press = null;
                 if (mdrag) finishMobileDrag(false);
-                clearPress();
             });
         // 拖到一半切走窗口：当作取消
         $(window).off(namespace).on('blur' + namespace, () => {
             if (drag) finishDrag(false);
             press = null;
             if (mdrag) finishMobileDrag(false);
-            clearPress();
         });
-        document.addEventListener('contextmenu', onContextMenu, true);
-        document.addEventListener('click', onClickCapture, true);
         document.addEventListener('visibilitychange', onVisibilityChange);
-        if (scope) {
-            scope.classList.add('md-drag-m-scope');
-            scope.addEventListener('touchmove', onTouchMove, {passive: false});
-        }
-        // 表格每次出新数据都会触发 admin:table:*，手机版卡片列表随后整块重画：先收拾进行中的长按 / 拖动
-        $(tableElement()).off(namespace).on(`admin:table:ready${namespace} admin:table:update${namespace}`, () => abortMobile());
+        table.mobileSort = {reason: mobileReason};
 
         return {
             // 表格每次渲染完成时调用：中止进行中的拖动（行已被重绘），并同步手柄可用状态
+            // Rows of the phone list survive a refresh, so a drag there goes on
             sync() {
                 if (destroyed) return;
                 abortDrag();
-                abortMobile();
                 tableElement()?.setAttribute('data-md-drag', '');
                 syncHandles();
             },
@@ -1175,15 +1040,8 @@ window.MdTableDragSort = (() => {
                 clearTimeout(syncTimer);
                 $(document).off(namespace);
                 $(window).off(namespace);
-                $(tableElement()).off(namespace);
-                document.removeEventListener('contextmenu', onContextMenu, true);
-                document.removeEventListener('click', onClickCapture, true);
                 document.removeEventListener('visibilitychange', onVisibilityChange);
-                if (scope) {
-                    scope.removeEventListener('touchmove', onTouchMove);
-                    scope.classList.remove('md-drag-m-scope');
-                }
-                mobileHost()?.classList.remove('md-drag-m-active');
+                if (table) delete table.mobileSort;
                 tableElement()?.removeAttribute('data-md-drag');
                 // 样式是公共的：页面上已经没有启用拖动排序的表格时再移除
                 if (!document.querySelector('table[data-md-drag]')) document.getElementById(STYLE_ID)?.remove();

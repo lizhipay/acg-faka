@@ -11,7 +11,19 @@
         .replace(/'/g, '&#039;');
 
     const numberText = value => Number(value || 0).toLocaleString('zh-CN');
-    const drafts = new Map();
+    // A phone locks, reloads or gets discarded halfway through a reply: there the drafts and the open conversation last as long as the tab,
+    // for the administrator who wrote them
+    const KEPT_KEY = 'adminTicketKept';
+    const manager = $drawer.attr('data-manager');
+    const kept = (() => {
+        try {
+            const held = window.AdminMobile?.isEnabled() && JSON.parse(window.sessionStorage.getItem(KEPT_KEY));
+            return held?.by === manager ? held : {};
+        } catch (error) {
+            return {};
+        }
+    })();
+    const drafts = new Map(kept.drafts);
     const seenMessages = new Set();
     const $panel = $drawer.find('.md-ticket-drawer__panel');
     const $messages = $drawer.find('#ticket-message-list');
@@ -34,69 +46,20 @@
     let pollTimer = null;
     let closeTimer = null;
     let listRefreshTimer = null;
-    let composerViewportFrame = 0;
-    let refocusComposerAfterExpand = false;
     let session = 0;
     let previousFocus = null;
     let pageDestroyed = false;
+    // On a phone the ticket is a conversation page (mobile/chat.js) and the drawer stays closed. Both read the same state
+    let phone = null;
+    // The conversation to come back to after a look at the member or the order
+    const RETURN_KEY = 'adminTicket';
+    const interrupted = () => new URL(document.referrer || '/', window.location.origin).pathname === '/admin/authentication/lock'
+        || window.performance.getEntriesByType('navigation')[0]?.type === 'reload';
+    let returnTo = Number(window.history.state?.[RETURN_KEY]) || (interrupted() && Number(kept.open)) || 0;
 
     const isTerminal = status => Number(status) >= 2;
-    const isOpen = () => $drawer.hasClass('is-open') && !$drawer.prop('hidden');
+    const isOpen = () => !!phone || ($drawer.hasClass('is-open') && !$drawer.prop('hidden'));
     const isCurrent = (token, id) => !pageDestroyed && token === session && id === ticketId && isOpen();
-    const statusText = status => ({0: i18n('待客服'), 1: i18n('等待用户'), 2: i18n('已解决'), 3: i18n('已关闭')})[Number(status)] || i18n('处理中');
-
-    const setMobileMenu = open => {
-        const active = !!open && isOpen();
-        $drawer.toggleClass('is-mobile-menu-open', active);
-        $drawer.find('.md-ticket-mobile-menu').attr('aria-hidden', active ? 'false' : 'true');
-        $drawer.find('.md-ticket-mobile-more').attr('aria-expanded', active ? 'true' : 'false');
-    };
-
-    const setContextSheet = open => {
-        const active = !!open && isOpen();
-        $drawer.toggleClass('is-context-open', active);
-        $drawer.find('.md-ticket-context').attr('aria-hidden', active ? 'false' : 'true');
-    };
-
-    const setComposerExpanded = open => {
-        const $composer = $drawer.find('.md-ticket-composer');
-        const active = !!open && !$composer.prop('hidden');
-        $composer.toggleClass('is-expanded', active);
-        $composer.find('.md-ticket-composer-tools')
-            .attr('aria-expanded', active ? 'true' : 'false')
-            .attr('aria-label', active ? i18n('收起回复工具') : i18n('展开回复工具'));
-        requestAnimationFrame(() => {
-            $panel.scrollTop(0);
-            editorApi?.cm?.refresh();
-        });
-        setTimeout(() => $panel.scrollTop(0), 80);
-    };
-
-    const syncComposerViewport = () => {
-        if (composerViewportFrame) return;
-        composerViewportFrame = requestAnimationFrame(() => {
-            composerViewportFrame = 0;
-            if (!isOpen() || !editorApi?.cm) return;
-            if (window.matchMedia && !window.matchMedia('(max-width: 991.98px)').matches) return;
-            const input = typeof editorApi.cm.getInputField === 'function'
-                ? editorApi.cm.getInputField()
-                : null;
-            if (!input || document.activeElement !== input) return;
-            editorApi.cm.refresh();
-            if (typeof editorApi.cm.scrollIntoView === 'function') {
-                editorApi.cm.scrollIntoView(editorApi.cm.getCursor(), 14);
-            }
-            const messages = $messages.get(0);
-            if (messages) messages.scrollTop = messages.scrollHeight;
-        });
-    };
-
-    const resetMobileLayers = () => {
-        setMobileMenu(false);
-        setContextSheet(false);
-        setComposerExpanded(false);
-    };
-
     const safeImageUrl = value => {
         const url = String(value || '').trim();
         try {
@@ -176,6 +139,10 @@
         $('.ticket-stat-resolved').text(numberText(stats.resolved));
         $('.ticket-stat-closed').text(numberText(stats.closed));
         $('.ticket-stat-today').text(numberText(stats.today));
+        // The phone has no figures of its own: its tabs carry the counts
+        const tabs = {pending: stats.pending_admin, user: stats.pending_user, resolved: stats.resolved, closed: stats.closed};
+        const total = Object.values(tabs).reduce((sum, count) => sum + Number(count || 0), 0);
+        Object.entries({...tabs, all: total}).forEach(([name, count]) => $(`.ticket-tab-${name}`).text(` ${numberText(count)}`));
 
         const pending = Number(stats.pending_admin || 0);
         $('.ticket-admin-badge').text(pending > 99 ? '99+' : pending).prop('hidden', pending < 1);
@@ -183,6 +150,8 @@
 
     const refreshList = (delay = 0) => {
         clearTimeout(listRefreshTimer);
+        // Covered by the conversation, the list keeps its place and is read again on the way back
+        if (phone) return;
         listRefreshTimer = setTimeout(() => {
             if (!pageDestroyed && table) table.refresh(true);
         }, delay);
@@ -236,13 +205,13 @@
         $resolveButton.prop('disabled', value || terminal);
         $closeButton.prop('disabled', value || terminal);
         $drawer.toggleClass('md-ticket-is-busy', value).attr('aria-busy', value ? 'true' : 'false');
+        phone?.busy(value || terminal);
     };
 
     const applyStatus = status => {
         if (!ticket) return;
         ticket.status = Number(status);
         $drawer.find('.md-ticket-detail-status').html(_Dict.result('_ticket_status', ticket.status) || '');
-        $drawer.find('.md-ticket-mobile-status').text(statusText(ticket.status));
 
         const terminal = isTerminal(ticket.status);
         $drawer.find('.md-ticket-composer').prop('hidden', terminal);
@@ -258,6 +227,7 @@
             if (editorApi) editorApi.setHTML('');
             setSyncState(i18n('记录已归档'));
         }
+        phone?.status(ticket.status, terminal);
         setBusy(busy);
     };
 
@@ -301,23 +271,23 @@
     const appendMessages = (list, initial = false) => {
         const element = $messages.get(0);
         const wasNearBottom = !element || (element.scrollHeight - element.scrollTop - element.clientHeight < 120);
-        if (initial) {
-            seenMessages.clear();
-            $messages.empty();
-        }
-
-        let added = 0;
-        (Array.isArray(list) ? list : []).forEach(item => {
+        if (initial) seenMessages.clear();
+        const items = (Array.isArray(list) ? list : []).filter(item => {
             const id = Number(item.id || 0);
-            if (id && seenMessages.has(id)) return;
-            if (id) {
-                seenMessages.add(id);
-                lastMessageId = Math.max(lastMessageId, id);
-                minMessageId = minMessageId === 0 ? id : Math.min(minMessageId, id);
-            }
-            $messages.append(messageNode(item));
-            added++;
+            if (!id) return true;
+            if (seenMessages.has(id)) return false;
+            seenMessages.add(id);
+            lastMessageId = Math.max(lastMessageId, id);
+            minMessageId = minMessageId === 0 ? id : Math.min(minMessageId, id);
+            return true;
         });
+        const added = items.length;
+        if (phone) {
+            phone.append(items, initial);
+            return added;
+        }
+        if (initial) $messages.empty();
+        items.forEach(item => $messages.append(messageNode(item)));
 
         if (initial && added === 0) {
             $messages.html('<div class="md-ticket-empty"><i class="fa-duotone fa-regular fa-comment"></i><strong>' + i18n('还没有沟通记录') + '</strong><span>' + i18n('用户提交的内容会显示在这里') + '</span></div>');
@@ -336,7 +306,6 @@
         if (!element) return 0;
         const oldHeight = element.scrollHeight;
         const oldTop = element.scrollTop;
-        let added = 0;
         const boundary = minMessageId;
         const items = (Array.isArray(list) ? list : []).filter(item => {
             const id = Number(item.id || 0);
@@ -345,12 +314,13 @@
             return true;
         });
         if (items.length) minMessageId = Math.min(...items.map(item => Number(item.id)));
-        for (let index = items.length - 1; index >= 0; index--) {
-            $messages.prepend(messageNode(items[index]));
-            added++;
+        if (phone) {
+            phone.prepend(items);
+            return items.length;
         }
-        if (added > 0) element.scrollTop = oldTop + (element.scrollHeight - oldHeight);
-        return added;
+        for (let index = items.length - 1; index >= 0; index--) $messages.prepend(messageNode(items[index]));
+        if (items.length) element.scrollTop = oldTop + (element.scrollHeight - oldHeight);
+        return items.length;
     };
 
     const renderUserContext = user => {
@@ -394,13 +364,9 @@
 
     const renderTicket = current => {
         ticket = current;
-        const user = current.user || {};
-        const memberName = String(user.username || i18n('未知用户')).trim() || i18n('未知用户');
-        const memberId = user.id == null ? '' : String(user.id).trim();
+        phone?.show(current);
         $drawer.find('.md-ticket-number').text(current.ticket_no || `${i18n('工单')} #${current.id}`);
         $drawer.find('.md-ticket-hero__title').text(current.title || i18n('未命名工单'));
-        $drawer.find('.md-ticket-mobile-title').text(current.title || i18n('未命名工单'));
-        $drawer.find('.md-ticket-mobile-member').text(memberName + (memberId ? `#${memberId}` : ''));
         $drawer.find('.md-ticket-detail-type').html(_Dict.result('_ticket_type', Number(current.type)) || '');
         $drawer.find('.md-ticket-detail-priority').html(_Dict.result('_ticket_priority', Number(current.priority)) || '');
         $drawer.find('.md-ticket-detail-time').html(`<i class="fa-duotone fa-regular fa-clock"></i> ${i18n('创建于')} ${esc(current.create_time || '-')}`);
@@ -426,11 +392,29 @@
     };
 
     const saveDraft = () => {
-        if (!ticketId || !editorApi || (ticket && isTerminal(ticket.status))) return;
+        if (!ticketId || !editorApi || !ticket || isTerminal(ticket.status)) return;
         try {
             const content = editorApi.getHTML();
             if (contentIsEmpty(content)) drafts.delete(ticketId); else drafts.set(ticketId, content);
         } catch (error) {}
+    };
+
+    const keep = () => {
+        if (!window.AdminMobile?.isEnabled()) return;
+        try {
+            window.sessionStorage.setItem(KEPT_KEY, JSON.stringify({by: manager, open: phone ? ticketId : 0, drafts: [...drafts]}));
+        } catch (error) {}
+    };
+
+    const forgetDraft = id => {
+        drafts.delete(id);
+        keep();
+    };
+
+    const stash = () => {
+        if (!phone) return;
+        saveDraft();
+        keep();
     };
 
     const initEditor = () => {
@@ -467,12 +451,9 @@
         polling = false;
         historyLoading = false;
         $drawer.removeClass('has-error').addClass('is-loading');
-        resetMobileLayers();
+        phone?.loading();
         $drawer.find('.md-ticket-number').text(i18n('正在读取工单'));
         $drawer.find('.md-ticket-hero__title').text(i18n('请稍候…'));
-        $drawer.find('.md-ticket-mobile-title').text(i18n('工单处理'));
-        $drawer.find('.md-ticket-mobile-member').text(i18n('正在读取…'));
-        $drawer.find('.md-ticket-mobile-status').text(i18n('连接中'));
         $drawer.find('.md-ticket-detail-type, .md-ticket-detail-priority, .md-ticket-detail-status, .md-ticket-detail-time').empty();
         $drawer.find('.md-ticket-live-dot').removeClass('is-terminal');
         $drawer.find('.md-ticket-hero__actions, .md-ticket-context, .md-ticket-composer').prop('hidden', false);
@@ -490,15 +471,13 @@
         $drawer.removeClass('is-loading').addClass('has-error').attr('aria-busy', 'false');
         $drawer.find('.md-ticket-number').text(i18n('读取失败'));
         $drawer.find('.md-ticket-hero__title').text(i18n('无法读取这张工单'));
-        $drawer.find('.md-ticket-mobile-title').text(i18n('读取失败'));
-        $drawer.find('.md-ticket-mobile-member').text(i18n('请返回后重试'));
-        $drawer.find('.md-ticket-mobile-status').text(i18n('连接失败'));
         $drawer.find('.md-ticket-detail-type, .md-ticket-detail-priority, .md-ticket-detail-status, .md-ticket-detail-time').empty();
         $messages.html(`<div class="md-ticket-empty md-ticket-empty--error"><i class="fa-duotone fa-regular fa-circle-exclamation"></i><strong>${esc(text || i18n('工单不存在或已失效'))}</strong><span>${i18n('你可以关闭抽屉后重试')}</span><button type="button" class="btn btn-light-primary md-ticket-fatal-close">${i18n('关闭详情')}</button></div>`);
         $drawer.find('.md-ticket-context, .md-ticket-composer, .md-ticket-terminal, .md-ticket-hero__actions').prop('hidden', true);
         $historyButton.prop('hidden', true);
         busy = false;
         setSyncState(i18n('读取失败'));
+        phone?.failed(String(text || i18n('工单不存在或已失效')));
     };
 
     const pollMessages = () => {
@@ -507,9 +486,10 @@
         const id = ticketId;
         polling = true;
         setSyncState(i18n('同步中'), true);
-        const finishPoll = text => {
+        const finishPoll = (text, failed = false) => {
             if (!isCurrent(token, id)) return;
             polling = false;
+            phone?.trouble(failed ? i18n('网络连接失败，请稍后重试') : '');
             if (ticket && isTerminal(ticket.status)) {
                 setSyncState(i18n('记录已归档'));
                 return;
@@ -520,8 +500,8 @@
             url: '/admin/api/ticket/messages',
             data: {id: id, after_id: lastMessageId},
             loader: false,
-            error: () => finishPoll(i18n('稍后重试')),
-            fail: () => finishPoll(i18n('稍后重试')),
+            error: () => finishPoll(i18n('稍后重试'), true),
+            fail: () => finishPoll(i18n('稍后重试'), true),
             done: response => {
                 if (!isCurrent(token, id)) return;
                 const data = response.data || {};
@@ -561,9 +541,11 @@
                     return;
                 }
                 renderTicket(data.ticket);
+                phone?.history(data.has_more ? 'ready' : 'none');
                 appendMessages(data.messages, true);
                 $historyButton.prop('hidden', !data.has_more);
                 initEditor();
+                phone?.compose();
                 $drawer.removeClass('is-loading').attr('aria-busy', 'false');
                 setBusy(false);
                 setSyncState(isTerminal(ticket.status) ? i18n('记录已归档') : i18n('已同步'));
@@ -576,6 +558,105 @@
         });
     };
 
+    const uploadImage = (file, handlers) => {
+        const body = new FormData();
+        body.append('file', file);
+        const failed = text => {
+            message.error(text);
+            handlers.fail();
+        };
+        return $.ajax({
+            url: '/admin/api/ticket/upload?mime=image',
+            type: 'POST',
+            data: body,
+            processData: false,
+            contentType: false,
+            xhr: () => {
+                const xhr = new XMLHttpRequest();
+                xhr.upload.addEventListener('progress', event => { if (event.lengthComputable) handlers.progress(event.loaded / event.total); });
+                return xhr;
+            },
+            success: response => {
+                if (response?.code === 200 && response.data?.url) handlers.done(response.data.url);
+                else failed(response?.msg || i18n('图片上传失败，文件可能过大'));
+            },
+            error: (xhr, status) => { if (status !== 'abort') failed(i18n('图片上传失败，文件可能过大')); }
+        });
+    };
+
+    const askResolve = () => {
+        if (busy) return;
+        if (editorApi && contentIsEmpty(editorApi.getHTML())) {
+            message.warning('请先填写回复内容');
+            return;
+        }
+        message.ask('这条回复会作为最终答复发送，并把工单标记为“已解决”。', () => sendReply('resolve'), i18n('回复并解决工单？'), i18n('确认发送'));
+    };
+
+    const openPhone = id => {
+        if (!window.AdminMobile || !AdminMobile.isEnabled() || !AdminMobile.chat) return null;
+        const current = phone;
+        phone = null;
+        current?.close();
+        const row = (table?.getData() || []).find(item => Number(item.id) === id);
+        phone = AdminMobile.chat.open({
+            reply: {
+                get: () => editorApi?.cm?.getValue() || '',
+                set: markdown => editorApi?.cm?.setValue(markdown)
+            },
+            editor: {
+                node: $editorHost.get(0),
+                shown: () => {
+                    if (!editorApi) return;
+                    editorApi.getHTML();
+                    editorApi.cm.setOption('viewportMargin', Infinity);
+                    editorApi.cm.refresh();
+                }
+            },
+            sanitize: sanitizeRichHtml,
+            url: safeImageUrl,
+            money: amount => format.currencySymbol() + format.amounts(amount),
+            preview: url => component.previewImage(url),
+            upload: uploadImage,
+            send: () => sendReply('reply'),
+            resolve: askResolve,
+            earlier: loadEarlier,
+            retry: () => {
+                session++;
+                resetDrawerContent();
+                loadDetail(session, id);
+            },
+            menu: () => [
+                {label: i18n('工单资料'), icon: 'info', run: () => phone?.info()},
+                ...(isTerminal(ticket?.status) ? [] : [
+                    {label: i18n('回复并解决'), icon: 'check-circle', run: askResolve},
+                    {label: i18n('直接关闭'), icon: 'lock', run: closeTicket}
+                ]),
+                {label: i18n('删除工单'), icon: 'trash', danger: true, run: () => removeTicket(ticket)}
+            ],
+            visit: href => AdminMobile.dismissAllThen(() => {
+                window.history.replaceState({...(window.history.state || {}), [RETURN_KEY]: id}, '', window.location.href);
+                AdminMobile.navigate(href);
+            }),
+            onClose: () => {
+                closeDrawer();
+                // Turned on its side, a tablet leaves the phone layout and goes on in the drawer
+                if (!pageDestroyed && !AdminMobile.isMounted()) openDrawer(id);
+            }
+        }, row);
+        return phone;
+    };
+
+    const resumePhone = () => {
+        const id = returnTo;
+        returnTo = 0;
+        if (!id) return;
+        const state = {...(window.history.state || {})};
+        delete state[RETURN_KEY];
+        window.history.replaceState(state, '', window.location.href);
+        if (window.AdminMobile?.isEnabled()) setTimeout(() => { if (!pageDestroyed && !isOpen()) openDrawer(id); }, 0);
+    };
+
     const openDrawer = (rawId, trigger = null) => {
         const id = Number(rawId);
         if (!Number.isInteger(id) || id < 1) {
@@ -583,7 +664,7 @@
             return;
         }
         if (isOpen() && ticketId === id) {
-            $panel.trigger('focus');
+            if (!phone) $panel.trigger('focus');
             return;
         }
 
@@ -596,6 +677,11 @@
         session++;
         ticketId = id;
         const token = session;
+        if (openPhone(id)) {
+            resetDrawerContent();
+            loadDetail(token, id);
+            return;
+        }
         if (!alreadyOpen) previousFocus = trigger || document.activeElement;
 
         $drawer.attr({'data-ticket-id': id, 'aria-hidden': 'false'}).prop('hidden', false);
@@ -608,15 +694,26 @@
         loadDetail(token, id);
     };
 
+    // Turned upright it goes on in the conversation page: same ticket, same draft
+    const turnUpright = () => {
+        if (phone || !isOpen()) return;
+        const id = ticketId;
+        closeDrawer(false);
+        $drawer.prop('hidden', true);
+        openDrawer(id);
+    };
+
     const loadEarlier = () => {
         if (historyLoading || !minMessageId || !ticket || !isOpen()) return;
         const token = session;
         const id = ticketId;
         historyLoading = true;
         $historyButton.prop('disabled', true).addClass('is-loading').find('span').text(i18n('正在加载…'));
-        const finish = (hasMore, text = i18n('加载更早的沟通记录')) => {
+        phone?.history('loading');
+        const finish = (hasMore, text = i18n('加载更早的沟通记录'), failed = false) => {
             if (!isCurrent(token, id)) return;
             historyLoading = false;
+            phone?.history(failed ? 'error' : (hasMore ? 'ready' : 'none'), text);
             $historyButton.prop('disabled', false).removeClass('is-loading').prop('hidden', !hasMore).find('span').text(text);
         };
         util.post({
@@ -629,8 +726,8 @@
                 prependMessages(data.list || []);
                 finish(!!data.has_more);
             },
-            error: () => finish(true, i18n('加载失败，点击重试')),
-            fail: () => finish(true, i18n('加载失败，点击重试'))
+            error: () => finish(true, i18n('加载失败，点击重试'), true),
+            fail: () => finish(true, i18n('加载失败，点击重试'), true)
         });
     };
 
@@ -645,33 +742,42 @@
             if (contentIsEmpty(content)) {
                 message.warning('请先填写回复内容');
                 setBusy(false);
-                editorApi.cm?.focus();
+                if (!phone) editorApi.cm?.focus();
                 return;
             }
+            phone?.sending(content);
             util.post({
                 url: '/admin/api/ticket/reply',
                 data: {id: id, content: content, mode: mode},
                 loader: false,
                 done: response => {
-                    drafts.delete(id);
+                    forgetDraft(id);
                     refreshList(0);
                     $(document).trigger('ticket:badge-refresh');
                     if (!isCurrent(token, id)) return;
                     const data = response.data || {};
-                    if (data.message) appendMessages([data.message]);
+                    if (data.message?.create_time) ticket.last_message_time = data.message.create_time;
+                    if (phone) {
+                        seenMessages.add(Number(data.message?.id || 0));
+                        lastMessageId = Math.max(lastMessageId, Number(data.message?.id || 0));
+                        phone.sent(data.message);
+                    } else {
+                        if (data.message) appendMessages([data.message]);
+                        editorApi?.setHTML('');
+                    }
                     if (data.status !== undefined) applyStatus(data.status);
-                    editorApi?.setHTML('');
-                    setComposerExpanded(false);
-                    message.success(mode === 'resolve' ? i18n('回复已发送，工单已解决') : i18n('回复已发送'));
+                    if (!phone || mode === 'resolve') message.success(mode === 'resolve' ? i18n('回复已发送，工单已解决') : i18n('回复已发送'));
                     setBusy(false);
                 },
                 error: response => {
                     if (!isCurrent(token, id)) return;
+                    phone?.unsent();
                     message.error(response?.msg || i18n('回复发送失败'));
                     setBusy(false);
                 },
                 fail: () => {
                     if (!isCurrent(token, id)) return;
+                    phone?.unsent();
                     message.error('网络连接失败，请稍后重试');
                     setBusy(false);
                 }
@@ -691,7 +797,7 @@
                 data: {id: id},
                 loader: false,
                 done: response => {
-                    drafts.delete(id);
+                    forgetDraft(id);
                     refreshList(0);
                     $(document).trigger('ticket:badge-refresh');
                     if (!isCurrent(token, id)) return;
@@ -725,7 +831,17 @@
         previousFocus = null;
         historyLoading = false;
         busy = false;
-        resetMobileLayers();
+        if (phone) {
+            const screen = phone;
+            phone = null;
+            screen.close();
+            clearEditorState();
+            ticket = null;
+            ticketId = 0;
+            keep();
+            if (refresh) refreshList(0);
+            return;
+        }
         $drawer.removeClass('is-open is-loading md-ticket-is-busy').attr({'aria-hidden': 'true', 'aria-busy': 'false'});
         document.body.classList.remove('md-ticket-drawer-open');
         if (refresh) refreshList(0);
@@ -765,6 +881,10 @@
                 util.post('/admin/api/ticket/del', {list: [id]}, response => {
                     if (pageDestroyed) return;
                     message.success(response.msg || i18n('工单已删除'));
+                    if (phone && ticketId === id) {
+                        forgetDraft(id);
+                        closeDrawer(false);
+                    }
                     table.refresh(false);
                 });
             },
@@ -806,7 +926,18 @@
         {title: '创建时间', name: 'between-create_time', type: 'date'}
     ]);
 
-    table.onResponse(response => updateStats(response?.data?.stats));
+    table.onResponse(response => {
+        updateStats(response?.data?.stats);
+        resumePhone();
+    });
+    const initialStatus = util.urlParam('status', /^[0-3]$/);
+    if (initialStatus) {
+        table.setWhere('status', initialStatus);
+        $('.md-ticket-state-tabs button').each(function () {
+            const active = $(this).attr('data-status') === initialStatus;
+            $(this).toggleClass('active', active).attr('aria-selected', active ? 'true' : 'false');
+        });
+    }
     table.render();
 
     $('.md-ticket-state-tabs').off('.mdTicketDrawer').on('click.mdTicketDrawer', 'button', function () {
@@ -828,38 +959,14 @@
         });
 
     $drawer.off('.mdTicketDrawer')
-        .on('focusin.mdTicketDrawer', '#ticket-reply-editor textarea', syncComposerViewport)
-        .on('pointerdown.mdTicketDrawer', '.md-ticket-composer-tools', () => {
-            const input = typeof editorApi?.cm?.getInputField === 'function'
-                ? editorApi.cm.getInputField()
-                : null;
-            refocusComposerAfterExpand = !!input && document.activeElement === input;
-        })
         .on('click.mdTicketDrawer', '.md-ticket-drawer__shade, .md-ticket-drawer__close, .md-ticket-fatal-close', () => closeDrawer())
-        .on('click.mdTicketDrawer', '.md-ticket-mobile-more', () => setMobileMenu(!$drawer.hasClass('is-mobile-menu-open')))
-        .on('click.mdTicketDrawer', '.md-ticket-mobile-menu__shade, .md-ticket-mobile-menu__cancel', () => setMobileMenu(false))
-        .on('click.mdTicketDrawer', '.md-ticket-mobile-context-action', () => {
-            setMobileMenu(false);
-            setContextSheet(true);
-        })
-        .on('click.mdTicketDrawer', '.md-ticket-context-shade, .md-ticket-context-sheet-close', () => setContextSheet(false))
-        .on('click.mdTicketDrawer', '.md-ticket-composer-tools', () => {
-            const expanding = !$drawer.find('.md-ticket-composer').hasClass('is-expanded');
-            setComposerExpanded(expanding);
-            if (expanding && refocusComposerAfterExpand) editorApi?.cm?.focus();
-            refocusComposerAfterExpand = false;
-        })
         .on('click.mdTicketDrawer', '.md-ticket-history-more', loadEarlier)
         .on('click.mdTicketDrawer', '.ticket-reply-action', () => sendReply('reply'))
         .on('click.mdTicketDrawer', '.ticket-resolve-action', () => {
             if (busy) return;
-            setMobileMenu(false);
             message.ask('这条回复会作为最终答复发送，并把工单标记为“已解决”。', () => sendReply('resolve'), i18n('回复并解决工单？'), i18n('确认发送'));
         })
-        .on('click.mdTicketDrawer', '.ticket-close-action', () => {
-            setMobileMenu(false);
-            closeTicket();
-        })
+        .on('click.mdTicketDrawer', '.ticket-close-action', closeTicket)
         .on('click.mdTicketDrawer', '.md-ticket-proof', function () {
             component.previewImage(safeImageUrl($(this).attr('data-proof')));
         })
@@ -873,20 +980,11 @@
         });
 
     $(document).off('.mdTicketDrawer')
-        .on('admin:mobile:viewportchange.mdTicketDrawer', syncComposerViewport)
         .on('keydown.mdTicketDrawer', event => {
-            if (!isOpen()) return;
+            if (!isOpen() || phone) return;
             if (event.key === 'Escape') {
                 if ($('.layui-layer-dialog:visible, .layui-layer-page:visible').length) return;
                 event.preventDefault();
-                if ($drawer.hasClass('is-mobile-menu-open')) {
-                    setMobileMenu(false);
-                    return;
-                }
-                if ($drawer.hasClass('is-context-open')) {
-                    setContextSheet(false);
-                    return;
-                }
                 closeDrawer();
                 return;
             }
@@ -911,7 +1009,8 @@
             }
         })
         .on('visibilitychange.mdTicketDrawer', () => {
-            if (!document.hidden && isOpen()) pollMessages();
+            if (document.hidden) stash();
+            else if (isOpen()) pollMessages();
         });
 
     const destroyPage = () => {
@@ -921,19 +1020,29 @@
         stopPolling();
         clearTimeout(closeTimer);
         clearTimeout(listRefreshTimer);
-        if (composerViewportFrame) cancelAnimationFrame(composerViewportFrame);
-        composerViewportFrame = 0;
-        refocusComposerAfterExpand = false;
+        const screen = phone;
+        phone = null;
+        screen?.close();
         destroyEditor();
         drafts.clear();
         if (typeof Swal !== 'undefined') Swal.close();
         document.body.classList.remove('md-ticket-drawer-open');
-        resetMobileLayers();
         $drawer.removeClass('is-open').attr('aria-hidden', 'true').prop('hidden', true);
         $(document).off('.mdTicketDrawer');
         $(window).off('.mdTicketDrawer');
     };
 
-    $(document).on('pjax:send.mdTicketDrawer pjax:beforeReplace.mdTicketDrawer', destroyPage);
-    $(window).off('beforeunload.mdTicketDrawer').on('beforeunload.mdTicketDrawer', destroyPage);
+    $(document).on('pjax:send.mdTicketDrawer pjax:beforeReplace.mdTicketDrawer', destroyPage)
+        .on('admin:mobile:mount.mdTicketDrawer', turnUpright);
+    $(window).off('.mdTicketDrawer')
+        .on('pagehide.mdTicketDrawer', stash)
+        .on('beforeunload.mdTicketDrawer', () => {
+            stash();
+            // Closing the conversation takes a step back in the history, and that would stop the next page from coming
+            if (phone) return;
+            destroyPage();
+            // Going back to this very document finds it torn down
+            $(window).one('pageshow', event => { if (event.originalEvent.persisted) window.location.reload(); });
+        });
+    keep();
 }();

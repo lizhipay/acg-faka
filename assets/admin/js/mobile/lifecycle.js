@@ -5,9 +5,20 @@
     if (!api) return;
     var mounted = false;
     var routeKey = '';
+    // Of the page on screen, see api.page
+    var address = null;
     var cleanups = [];
     var activeWorkflows = [];
     var refreshFrame = 0;
+    // Mounted in this order, taken down in reverse. Each one is optional
+    var parts = ['trail', 'shell', 'views', 'navigation', 'overlay', 'dialogs', 'fallback'];
+
+    function each(method, order) {
+        (order || parts).forEach(function (name) {
+            var part = api[name];
+            if (part && typeof part[method] === 'function') part[method]();
+        });
+    }
 
     function runCleanups() {
         cleanups.splice(0).reverse().forEach(function (cleanup) {
@@ -32,6 +43,8 @@
             document.documentElement.removeAttribute('data-admin-mobile-recipe');
             if (document.body) document.body.removeAttribute('data-admin-mobile-recipe');
         }
+        // Plugin pages bring their own styles, compat.css brings those in line
+        document.documentElement.toggleAttribute('data-admin-mobile-plugin', /^\/plugin\//i.test(context.route));
         if (previous !== api.activeRecipe) {
             api.emit('admin:mobile:recipechange', {recipe: api.activeRecipe, previous: previous, context: context});
         }
@@ -59,31 +72,33 @@
         });
     }
 
+    function keepAddress() {
+        address = {pathname: window.location.pathname, search: window.location.search, href: window.location.href};
+    }
+
     function mount(reason) {
         if (mounted) {
             var next = window.location.pathname + window.location.search;
-            if (next !== routeKey) routeChanged(reason || 'refresh');
+            // The address changes as soon as a page is asked for, and a resize or focus must not take that for the new page
+            if (next !== routeKey && reason !== 'viewport') routeChanged(reason || 'refresh');
             else {
                 applyLayout(true);
                 if (reason === 'viewport') return;
-                if (api.shell) api.shell.refresh();
-                if (api.navigation) api.navigation.refresh();
-                if (api.fallback) api.fallback.refresh();
+                if (api.views) api.views.sync();
+                each('refresh', ['shell', 'navigation', 'fallback']);
             }
             return;
         }
         mounted = true;
         applyLayout(true);
-        if (api.shell) api.shell.mount();
-        if (api.navigation) api.navigation.mount();
-        if (api.overlay) api.overlay.mount();
-        if (api.fallback) api.fallback.mount();
+        each('mount');
         updateRecipe();
         // The first Shell render happens before the route recipe is known.
         // Refresh once more so mobile pages use their concise APP title.
         if (api.shell) api.shell.refresh();
         mountWorkflows();
         routeKey = window.location.pathname + window.location.search;
+        keepAddress();
         api.emit('admin:mobile:mount', {reason: reason || 'mount', context: api.getContext()});
     }
 
@@ -99,13 +114,11 @@
         mounted = false;
         if (api.overlay) api.overlay.closeAll({silentHistory: true});
         unmountWorkflows();
-        if (api.fallback) api.fallback.unmount();
-        if (api.navigation) api.navigation.unmount();
-        if (api.overlay) api.overlay.unmount();
-        if (api.shell) api.shell.unmount();
+        each('unmount', parts.slice().reverse());
         runCleanups();
         applyLayout(false);
         document.documentElement.removeAttribute('data-admin-mobile-recipe');
+        document.documentElement.removeAttribute('data-admin-mobile-plugin');
         if (document.body) document.body.removeAttribute('data-admin-mobile-recipe');
         api.emit('admin:mobile:unmount', {reason: reason || 'unmount', context: api.getContext()});
     }
@@ -115,13 +128,13 @@
         var next = window.location.pathname + window.location.search;
         var changed = next !== routeKey;
         routeKey = next;
+        keepAddress();
         if (api.overlay) api.overlay.closeAll({silentHistory: true});
+        if (api.views) api.views.sync();
         unmountWorkflows();
         updateRecipe();
         mountWorkflows();
-        if (api.shell) api.shell.refresh();
-        if (api.navigation) api.navigation.refresh();
-        if (api.fallback) api.fallback.refresh();
+        each('refresh', ['shell', 'navigation', 'fallback']);
         api.emit('admin:mobile:routechange', {reason: reason || 'route', changed: changed, context: api.getContext()});
     }
 
@@ -142,28 +155,34 @@
     };
     api.mount = mount;
     api.unmount = unmount;
+    function apply(reason) {
+        if (refreshFrame) window.cancelAnimationFrame(refreshFrame);
+        refreshFrame = 0;
+        if (api.isEnabled()) mount(reason); else unmount(reason);
+    }
     api.refresh = function (reason) {
         if (refreshFrame) window.cancelAnimationFrame(refreshFrame);
-        refreshFrame = window.requestAnimationFrame(function () {
-            refreshFrame = 0;
-            if (api.isEnabled()) mount(reason); else unmount(reason);
-        });
+        refreshFrame = window.requestAnimationFrame(function () { apply(reason); });
     };
 
     if (window.jQuery) {
         window.jQuery(document)
             .off('.adminMobileLifecycle')
-            .on('pjax:complete.adminMobileLifecycle pjax:end.adminMobileLifecycle', function (event) { api.refresh(event.type); })
+            .on('pjax:beforeSend.adminMobileLifecycle', function (event, xhr, settings) { if (settings && settings.push) keepAddress(); })
+            .on('pjax:start.adminMobileLifecycle', function () { api.leaving = address; })
+            // In the same turn as the new content, so the page transition already shows the finished layout
+            .on('pjax:complete.adminMobileLifecycle', function (event, xhr, status) {
+                if (xhr && xhr.adminMobileStay) return;
+                api.leaving = null;
+                if (status !== 'abort') apply(event.type);
+            })
             .on('pjax:beforeReplace.adminMobileLifecycle', function () {
+                api.leaving = null;
+                // New content under the same address is a new page too
+                routeKey = '';
                 if (api.fallback) api.fallback.clear();
+                if (api.shell) api.shell.reset();
             });
-    } else {
-        ['pjax:complete', 'pjax:end'].forEach(function (eventName) {
-            document.addEventListener(eventName, function () { api.refresh(eventName); });
-        });
-        document.addEventListener('pjax:beforeReplace', function () {
-            if (api.fallback) api.fallback.clear();
-        });
     }
     document.addEventListener('DOMContentLoaded', function () { api.refresh('ready'); }, {once: true});
     if (document.readyState !== 'loading') api.refresh('load');

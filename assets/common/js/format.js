@@ -13,6 +13,47 @@ const format = new class Format {
             bold: 'acg-bold',
             underline: 'acg-underline',
         }
+        this.nameTags = ['B', 'STRONG', 'I', 'EM', 'U', 'S', 'DEL', 'BIG', 'SMALL', 'SUB', 'SUP', 'MARK', 'CODE', 'SPAN', 'FONT', 'LABEL', 'BR', 'IMG', 'A', 'P', 'DIV'];
+        this.activeTags = /^(script|style|iframe|frame|object|embed|svg|math|template|noscript|form|input|button|textarea|select|video|audio|link|meta|base|title)$/i;
+    }
+
+    //放进标签属性的文字；& 不动，入库时已经是实体写法
+    attr(value) {
+        return String(value == null ? '' : value).replace(/["'<>`]/g, c => '&#' + c.charCodeAt(0) + ';');
+    }
+
+    //商品、分类、支付方式这些名称由商店自己填，允许带颜色一类的文字格式
+    name(value) {
+        const source = String(i18n(value) ?? '');
+        if (!source.includes('<')) {
+            return source;
+        }
+        const template = document.createElement('template');
+        template.innerHTML = source;
+        const clean = parent => Array.from(parent.childNodes).forEach(node => {
+            if (node.nodeType === Node.TEXT_NODE) {
+                return;
+            }
+            if (node.nodeType !== Node.ELEMENT_NODE || format.activeTags.test(node.tagName)) {
+                node.remove();
+                return;
+            }
+            if (!format.nameTags.includes(node.tagName)) {
+                clean(node);
+                node.replaceWith(...node.childNodes);
+                return;
+            }
+            Array.from(node.attributes).forEach(({name, value}) => {
+                const allowed = ['class', 'color', 'size', 'face', 'title', 'alt', 'width', 'height'].includes(name)
+                    || (name === 'style' && !/url\s*\(|position|expression|@import|\\/i.test(value))
+                    || (['src', 'href'].includes(name) && /^(https?:\/\/|\/(?!\/))/i.test(value))
+                    || (name === 'src' && node.tagName === 'IMG' && /^data:image\//i.test(value));
+                allowed || node.removeAttribute(name);
+            });
+            clean(node);
+        });
+        clean(template.content);
+        return template.innerHTML;
     }
 
     browser(ua = navigator.userAgent) {
@@ -85,7 +126,7 @@ const format = new class Format {
     }
 
     avatar(img) {
-        return '<img style="border-radius:25%;width: 18px;height: 18px;" class="render-image" src="' + img + '"">';
+        return '<img style="border-radius:25%;width: 18px;height: 18px;" class="render-image" src="' + format.attr(img) + '">';
     }
 
     join(symbol, ...arg) {
@@ -151,7 +192,7 @@ const format = new class Format {
     }
 
     item(item) {
-        return `<span class="table-item"><img src="${item?.cover}" class="table-item-icon"><span class="table-item-name">${i18n(item?.name)}</span></span>`;
+        return `<span class="table-item"><img src="${format.attr(item?.cover)}" class="table-item-icon"><span class="table-item-name">${format.name(item?.name)}</span></span>`;
     }
 
     category(item, obj = null) {
@@ -163,14 +204,14 @@ const format = new class Format {
             return "-";
         }
 
-        return `<span class="table-item table-item-cate"><img src="${item?.icon}" class="table-item-icon"><span class="table-item-name">${i18n(item?.name)}</span></span>`;
+        return `<span class="table-item table-item-cate"><img src="${format.attr(item?.icon)}" class="table-item-icon"><span class="table-item-name">${format.name(item?.name)}</span></span>`;
     }
 
     group(group) {
         if (!group) {
             return '-';
         }
-        return `<span class="table-item table-item-cate"><img src="${group.icon}" class="table-item-icon"><span class="table-item-name">${i18n(group.name)}</span></span>`;
+        return `<span class="table-item table-item-cate"><img src="${format.attr(group.icon)}" class="table-item-icon"><span class="table-item-name">${format.name(group.name)}</span></span>`;
     }
 
 
@@ -178,28 +219,28 @@ const format = new class Format {
         if (!item) {
             return '-';
         }
-        return `<span class="table-item table-item-user"><img src="${item.avatar}" class="table-item-icon"><span class="table-item-name">${item.username}</span></span>`;
+        return `<span class="table-item table-item-user"><img src="${format.attr(item.avatar)}" class="table-item-icon"><span class="table-item-name">${format.attr(item.username)}</span></span>`;
     }
 
     owner(item) {
         if (!item) {
             return `<span class="table-item table-item-user"><span class="table-item-name">${util.icon("fa-duotone fa-regular fa-shop")}</span></span>`;
         }
-        return `<span class="table-item table-item-user"><img src="${item.avatar}" class="table-item-icon"><span class="table-item-name">${item.username}</span></span>`;
+        return `<span class="table-item table-item-user"><img src="${format.attr(item.avatar)}" class="table-item-icon"><span class="table-item-name">${format.attr(item.username)}</span></span>`;
     }
 
     shared(item) {
         if (!item) {
             return '-';
         }
-        return `<span class="table-item table-item-user"><img src="${item.domain}/favicon.ico" class="table-item-icon"><span class="table-item-name">${i18n(item.name)}</span></span>`;
+        return `<span class="table-item table-item-user"><img src="${format.attr(item.domain)}/favicon.ico" class="table-item-icon"><span class="table-item-name">${format.name(item.name)}</span></span>`;
     }
 
     bank(item) {
         if (!item) {
             return '-';
         }
-        return `<span class="table-item"><img src="${item.icon}" class="table-item-icon"><span class="table-item-name">${i18n(item.name)}</span></span>`;
+        return `<span class="table-item"><img src="${format.attr(item.icon)}" class="table-item-icon"><span class="table-item-name">${format.name(item.name)}</span></span>`;
     }
 
     link(link) {
@@ -239,40 +280,40 @@ const format = new class Format {
         if (!item) {
             return '-';
         }
-        return `<span class="table-item table-item-user"><img src="${item.avatar}" class="table-item-icon"><span class="table-item-name">${item.username}</span></span>`;
+        return `<span class="table-item table-item-user"><img src="${format.attr(item.avatar)}" class="table-item-icon"><span class="table-item-name">${format.attr(item.username)}</span></span>`;
     }
 
     site(item) {
         if (!item) {
             return '-';
         }
-        return `<span class="table-item"><img src="${item.logo}" class="table-item-icon"><span class="table-item-name">${item.title}</span></span>`;
+        return `<span class="table-item"><img src="${format.attr(item.logo)}" class="table-item-icon"><span class="table-item-name">${format.name(item.title)}</span></span>`;
     }
 
     pay(item) {
         if (!item) {
             return '-';
         }
-        const name = String(i18n(item.name) ?? '');
-        return `<span class="pay-item" title="${name.replace(/"/g, '&quot;')}"><img src="${item.icon}" class="item-icon"><span class="item-name">${name}</span></span>`;
+        const name = format.name(item.name);
+        return `<span class="pay-item" title="${format.attr(name)}"><img src="${format.attr(item.icon)}" class="item-icon"><span class="item-name">${name}</span></span>`;
     }
 
     customer(item, all) {
         if (!item) {
             return `<svg style="height: 21px;width: 40px;" aria-hidden="true"><use xlink:href="#icon-youke"></use></svg>`;
         }
-        return `<span class="table-item table-item-user"><img src="${item.avatar}" class="table-item-icon"><span class="table-item-name">${item.username}</span></span>`;
+        return `<span class="table-item table-item-user"><img src="${format.attr(item.avatar)}" class="table-item-icon"><span class="table-item-name">${format.attr(item.username)}</span></span>`;
     }
 
     bankCard(item) {
         if (!item) {
             return '-';
         }
-        return `<span class="table-item"><img src="${item?.bank?.icon}" class="table-item-icon"><span class="table-item-name">${i18n(item?.bank?.name)}(${item.card_no})</span></span>`;
+        return `<span class="table-item"><img src="${format.attr(item?.bank?.icon)}" class="table-item-icon"><span class="table-item-name">${format.name(item?.bank?.name)}(${format.attr(item.card_no)})</span></span>`;
     }
 
     client(item) {
-        return `<span class="table-item table-item-user"><img src="${item.avatar}" class="table-item-icon"><span class="table-item-name">${item.username}</span></span>`;
+        return `<span class="table-item table-item-user"><img src="${format.attr(item.avatar)}" class="table-item-icon"><span class="table-item-name">${format.attr(item.username)}</span></span>`;
     }
 
     blockItems(items) {
@@ -285,13 +326,13 @@ const format = new class Format {
             return state.text;
         }
         var $state = $(
-            `<span class="select2-item"><img src="${state.element.getAttribute('data-icon')}" class="table-item-icon"><span class="table-item-name">${state.text}</span></span>`
+            `<span class="select2-item"><img src="${format.attr(state.element.getAttribute('data-icon'))}" class="table-item-icon"><span class="table-item-name">${format.attr(state.text)}</span></span>`
         );
         return $state;
     }
 
     plugin(item) {
-        return `<span class="table-item"><img src="${item.icon}" class="table-item-icon"><span class="table-item-name">${i18n(item.name)}</span></span>`;
+        return `<span class="table-item"><img src="${format.attr(item.icon)}" class="table-item-icon"><span class="table-item-name">${format.name(item.name)}</span></span>`;
     }
 
     pastTime(date) {

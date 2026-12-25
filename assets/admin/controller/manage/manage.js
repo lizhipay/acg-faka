@@ -2,6 +2,7 @@
     let table;
     const namespace = '.mdManageController';
     let controllerActive = true;
+    const mobileAdminEnabled = () => Boolean(window.AdminMobile?.isEnabled?.());
     const htmlEntities = {'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#039;'};
     const escapeHtml = value => String(value ?? '').replace(/[&<>"']/g, character => htmlEntities[character]);
     const safeImageUrl = value => {
@@ -134,13 +135,22 @@
                     icon: 'fa-duotone fa-regular fa-trash-can text-danger',
                     show: item => Number(item.type) !== 0,
                     click: (event, value, row, index) => {
-                        message.ask(`<div style="text-align:left;line-height:1.8"><div><b>${i18n('管理员：')}</b>${escapeHtml(row.nickname || row.email || ('ID ' + row.id))}</div><div style="margin-top:8px;color:#d14343">${i18n('删除后该账号将无法登录，此操作不可撤销。')}</div></div>`, () => {
+                        const remove = () => {
                             util.post('/admin/api/manage/del', {list: [row.id]}, res => {
                                 if (!controllerActive) return;
                                 message.success("删除成功");
                                 table.refresh();
                             });
-                        }, i18n('确认删除管理员？'), i18n('确认删除'));
+                        };
+                        if (mobileAdminEnabled()) {
+                            AdminMobile.ask({
+                                title: i18n('删除「{name}」？').replace('{name}', () => row.nickname || row.email || `ID ${row.id}`),
+                                text: i18n('删除后不能登录，不可恢复。'),
+                                action: i18n('删除')
+                            }, remove);
+                            return;
+                        }
+                        message.ask(`<div style="text-align:left;line-height:1.8"><div><b>${i18n('管理员：')}</b>${escapeHtml(row.nickname || row.email || ('ID ' + row.id))}</div><div style="margin-top:8px;color:#d14343">${i18n('删除后该账号将无法登录，此操作不可撤销。')}</div></div>`, remove, i18n('确认删除管理员？'), i18n('确认删除'));
                     }
                 }
             ]

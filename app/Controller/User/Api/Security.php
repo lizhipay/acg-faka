@@ -54,7 +54,18 @@ class Security extends User
     {
         $user = $this->getUser();
         $posted = (array)$this->request->post();
-        $user->avatar = $this->request->post("avatar");
+        //这些栏位只收文字
+        foreach (['avatar', 'qq', 'nicename'] as $scalarField) {
+            if (array_key_exists($scalarField, $posted) && !is_scalar($posted[$scalarField])) {
+                throw new JSONException("资料格式不正确");
+            }
+        }
+        $avatar = trim((string)$this->request->post("avatar"));
+        //头像只能是站内路径或 http(s) 地址
+        if ($avatar !== '' && (strlen($avatar) > 255 || preg_match('/[\x00-\x20\x7F\\\\\'"<>]/', $avatar))) {
+            throw new JSONException("头像地址无效，请重新上传");
+        }
+        $user->avatar = $avatar;
         $user->qq = $this->request->post("qq");
         $user->nicename = $this->request->post("nicename");
 

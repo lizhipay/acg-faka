@@ -1,5 +1,6 @@
 !function () {
     const namespace = '.mdConfigSecurityController';
+    const mobileAdminEnabled = () => window.AdminMobile?.isEnabled?.() === true;
     let controllerActive = true;
     let saveInFlight = false;
 
@@ -10,11 +11,16 @@
     }
 
     function emitFormState(name, revision) {
-        document.dispatchEvent(new CustomEvent(name, {detail: {form: 'security', revision: revision}}));
+        document.dispatchEvent(new CustomEvent(name, {detail: {form: document.getElementById('data-form'), revision: revision}}));
     }
 
     function formRevision() {
-        return $('#data-form').serialize();
+        return window.AdminMobile?.pageWorkflows?.getRevision?.(document.getElementById('data-form')) ?? null;
+    }
+
+    function confirmAction(wide, narrow, run) {
+        if (mobileAdminEnabled()) window.AdminMobile.ask(narrow, run);
+        else message.ask(wide.text, run, wide.title);
     }
 
     function submitSecurity() {
@@ -29,26 +35,29 @@
                 if (!controllerActive) return;
                 saveInFlight = false;
                 setSaveBusy(false);
-                layer.msg(res.msg || i18n('保存成功'));
+                if (mobileAdminEnabled()) message.success(res.msg || i18n('保存成功'));
+                else layer.msg(res.msg || i18n('保存成功'));
                 emitFormState('admin:mobile:form-saved', revision);
             },
             error: res => {
                 if (!controllerActive) return;
                 saveInFlight = false;
                 setSaveBusy(false);
-                if (window.AdminMobile?.isEnabled?.()) {
-                    window.AdminMobile?.pageWorkflows?.focusFormError?.(document.getElementById('data-form'), res?.msg);
-                }
+                if (mobileAdminEnabled()) window.AdminMobile?.settings?.focusError?.(document.getElementById('data-form'), res?.msg);
                 message.error(res?.msg || i18n('安全设置保存失败'));
             },
-            fail: () => {
+            fail: xhr => {
                 if (!controllerActive) return;
                 saveInFlight = false;
                 setSaveBusy(false);
-                message.error(i18n('网络异常，安全设置未保存'));
+                message.error(mobileAdminEnabled() && xhr?.status ? '保存失败，请稍后重试' : i18n('网络异常，安全设置未保存'));
             }
         });
     }
+
+    $('#data-form').off('input' + namespace + ' change' + namespace).on('input' + namespace + ' change' + namespace, 'input, textarea, select', () => {
+        emitFormState('admin:mobile:form-dirty');
+    });
 
     $('#data-form').off('submit' + namespace).on('submit' + namespace, function (e) {
         e.preventDefault();
@@ -56,10 +65,10 @@
         //从「原来有入口」变成「提交时为空」= 关闭保护，这一步值得拦一道
         const entrance = document.getElementById('admin-entrance');
         if (entrance && entrance.defaultValue !== '' && entrance.value.trim() === '') {
-            message.ask(
-                i18n('清空后台安全入口将关闭该保护，后台地址会重新对外可见。确认继续？'),
-                submitSecurity,
-                i18n('危险操作')
+            confirmAction(
+                {text: i18n('清空后台安全入口将关闭该保护，后台地址会重新对外可见。确认继续？'), title: i18n('危险操作')},
+                {title: i18n('关闭后台安全入口？'), text: i18n('后台地址会重新对外可见。'), action: i18n('关闭'), danger: true},
+                submitSecurity
             );
             return;
         }
@@ -73,7 +82,7 @@
     });
 
     $('#csp-clear').off('click' + namespace).on('click' + namespace, function () {
-        message.ask(i18n('确认清空 CSP 违规统计？'), () => {
+        confirmAction({text: i18n('确认清空 CSP 违规统计？')}, {title: i18n('清空违规统计？'), action: i18n('清空')}, () => {
             util.post({
                 url: "/admin/api/config/cspClear",
                 data: {},
@@ -137,7 +146,10 @@
                     {
                         title: '放行范围', name: 'grain', type: 'radio', default: script ? 'dir' : 'host',
                         dict: grains,
-                        tips: script
+                        tips: mobileAdminEnabled() ? (script
+                            ? '该目录：更换文件名后依然有效。整个域名：那台服务器上的任何脚本都能执行。'
+                            : '这类资源不能执行脚本，可放行整个域名，前后台都生效。'
+                        ) : script
                             ? '选「该目录」：厂商换了文件名也不用再来加白，同时不会把该域名下其它脚本一起放行。选「整个域名」等于允许那台服务器上任何脚本在你站上执行，除非必要不要选。'
                             : '框架、样式、字体、音视频和网络请求不能在你站上执行脚本，放行整个域名即可，放行后前后台都生效。'
                     }
@@ -153,7 +165,7 @@
     $('.csp-allow-remove').off('click' + namespace).on('click' + namespace, function () {
         const source = $(this).data('source');
         const kind = String($(this).data('kind') || 'script');
-        message.ask(i18n('移除后该地址会重新被拦下，确认？'), () => {
+        confirmAction({text: i18n('移除后该地址会重新被拦下，确认？')}, {title: i18n('移除放行？'), text: i18n('该地址会重新被拦下。'), action: i18n('移除')}, () => {
             util.post({
                 url: '/admin/api/config/cspAllowRemove',
                 data: {source: source, kind: kind},
@@ -185,7 +197,11 @@
             ? i18n('确认清空全部请求日志？删除不可恢复。')
             : i18n('确认清理 ') + days + i18n(' 天前的请求日志？删除不可恢复。');
 
-        message.ask(label, () => {
+        confirmAction({text: label, title: i18n('危险操作')}, {
+            title: days === '0' ? i18n('清空全部请求日志？') : i18n('清理 {days} 天前的请求日志？').replace('{days}', days),
+            text: i18n('删除后不可恢复，当天的日志保留。'),
+            action: days === '0' ? i18n('清空') : i18n('清理')
+        }, () => {
             util.post({
                 url: "/admin/api/config/requestLogClear",
                 data: {days: days},
@@ -196,7 +212,7 @@
                 error: res => message.error(res?.msg || i18n('清理失败')),
                 fail: () => message.error(i18n('网络异常，清理未执行'))
             });
-        }, i18n('危险操作'));
+        });
     });
 
     window.addEventListener('pagehide', () => {

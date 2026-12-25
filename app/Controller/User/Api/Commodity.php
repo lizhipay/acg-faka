@@ -164,6 +164,10 @@ class Commodity extends User
         // 与后台商品保存、插件/主题配置保存的惯例一致。
         if (isset($map['widget']) && is_string($map['widget'])) {
             $map['widget'] = urldecode($map['widget']);
+            //自定义下单字段只保留纯文字
+            if ($map['widget'] !== '') {
+                $map['widget'] = \App\Util\WidgetText::store($map['widget']);
+            }
         }
 
         //create new

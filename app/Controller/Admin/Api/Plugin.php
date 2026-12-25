@@ -8,6 +8,8 @@ use App\Controller\Base\API\Manage;
 use App\Interceptor\ManageSession;
 use App\Interceptor\Owner;
 use App\Model\ManageLog;
+use App\Util\AdminPassword;
+use App\Util\ConfigSecret;
 use App\Util\Theme;
 use Kernel\Annotation\Interceptor;
 use Kernel\Annotation\Post;
@@ -117,9 +119,38 @@ class Plugin extends Manage
         if (!$plugin) {
             throw new JSONException("插件不存在");
         }
+        $submit = $plugin[\App\Consts\Plugin::PLUGIN_SUBMIT];
+        $config = (array)$plugin[\App\Consts\Plugin::PLUGIN_CONFIG];
+        $fields = ConfigSecret::fields($submit);
         return $this->json(200, 'success', $this->utf8Safe([
-            \App\Consts\Plugin::PLUGIN_SUBMIT => $plugin[\App\Consts\Plugin::PLUGIN_SUBMIT],
-            \App\Consts\Plugin::PLUGIN_CONFIG => $plugin[\App\Consts\Plugin::PLUGIN_CONFIG],
+            //密钥原文不下发浏览器，PLUGIN_SECRETS 只说明哪几个已经设置（字段名 => 表单里的类型）
+            \App\Consts\Plugin::PLUGIN_SUBMIT => ConfigSecret::maskForm($submit, $config, $fields),
+            \App\Consts\Plugin::PLUGIN_CONFIG => ConfigSecret::mask($config, $fields),
+            'PLUGIN_SECRETS' => (object)ConfigSecret::stored($config, $fields),
+        ]));
+    }
+
+    /**
+     * 查看这个插件已设置的密钥：要再输一次后台登录密码
+     * @return array
+     * @throws JSONException
+     */
+    public function getPluginSecrets(): array
+    {
+        $id = $this->request->post("id");
+        if (!is_string($id) || $id === '' || !in_array($id, \Kernel\Util\File::scan(BASE_PATH . "/app/Plugin/"), true)) {
+            throw new JSONException("插件不存在");
+        }
+        $plugin = \Kernel\Util\Plugin::getPlugin($id, false);
+        if (!$plugin) {
+            throw new JSONException("插件不存在");
+        }
+        $manage = AdminPassword::confirm($this->getManage(), $this->request, "查看插件({$id})的密钥");
+        ManageLog::log($manage, "查看了插件({$id})的密钥");
+        $config = (array)$plugin[\App\Consts\Plugin::PLUGIN_CONFIG];
+        $fields = ConfigSecret::fields($plugin[\App\Consts\Plugin::PLUGIN_SUBMIT]);
+        return $this->json(200, 'success', $this->utf8Safe([
+            'secrets' => (object)array_intersect_key($config, ConfigSecret::stored($config, $fields)),
         ]));
     }
 
@@ -189,7 +220,7 @@ class Plugin extends Manage
         if (!$plugin) {
             throw new JSONException("插件不存在");
         }
-        $config = $plugin[\App\Consts\Plugin::PLUGIN_CONFIG];
+        $config = (array)$plugin[\App\Consts\Plugin::PLUGIN_CONFIG];
 
         if (isset($map['STATUS'])) {
             if ((int)$config['STATUS'] == 0 && $map['STATUS'] == 1) {
@@ -203,9 +234,20 @@ class Plugin extends Manage
             }
         }
 
+        $fields = ConfigSecret::fields($plugin[\App\Consts\Plugin::PLUGIN_SUBMIT]);
+        $values = [];
         foreach ($map as $k => $v) {
-            $config[$k] = is_scalar($v) ? urldecode((string)$v) : $v;
+            $values[$k] = is_scalar($v) && !ConfigSecret::isLiteral((string)$k, $fields) ? urldecode((string)$v) : $v;
         }
+        $cleared = $request->get("cleared");
+        $values = ConfigSecret::restore($values, $config, $fields, is_string($cleared) ? explode(',', $cleared) : []);
+        foreach ($values as $k => $v) {
+            if (is_scalar($v) && urldecode((string)$map[$k]) !== (string)$v) {
+                //留空的密钥补回了原值：保存钩子也要拿到它，写法和表单送来的一样（插件会自己再 urldecode 一次）
+                $map[$k] = str_replace(['%', '+'], ['%25', '%2B'], (string)$v);
+            }
+        }
+        $config = array_replace($config, $values);
 
         hook(Hook::ADMIN_API_PLUGIN_SAVE_CONFIG, $id, $map); //12/09-重写HOOK逻辑
         \Kernel\Util\Plugin::runHookState($id, \Kernel\Annotation\Plugin::SAVE_CONFIG, $id, $map);//2022/01/12新增插件保存配置逻辑，无需启用插件也可以hook

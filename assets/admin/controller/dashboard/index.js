@@ -4,6 +4,9 @@
     const generation = {overview: 0, data: 0, trend: 0};
     const teardown = [];
     const locale = document.documentElement.lang || 'zh-CN';
+    // The phone layout (mobile/dashboard.js) draws its own cards from the same answers
+    let phone = null;
+    const tell = (part, state) => phone && phone.update(part, state);
 
     // ---------------------------------------------------------------------------------------------
     // 请求与失败重试
@@ -20,7 +23,8 @@
         host.replaceChildren();
         host.hidden = true;
     };
-    const renderRetryState = (host, text, retry) => {
+    const renderRetryState = (host, text, retry, part) => {
+        if (part) tell(part, {status: 'error', message: String(text || i18n('加载失败，请重试')), retry});
         if (!host) return;
         const state = document.createElement('div');
         const icon = materialIcon('cloud_off');
@@ -181,22 +185,25 @@
         }
     }
 
-    function renderTodo(todo, isOwner) {
-        const host = document.querySelector('[data-dash-todo]');
-        if (!host) return;
+    function todoItems(todo, isOwner) {
         const cashNum = toNumber(todo?.cash_num);
-        const items = [
+        return [
             {
+                key: 'cash',
                 label: i18n('待审核提现'),
                 count: cashNum,
                 // 提现页只对站长开放：子管理员只看数量，不给一个点进去就没有权限的链接
                 href: isOwner ? '/admin/cash/index' : '',
                 sub: cashNum > 0 ? formatMoney(todo.cash_amount) + (isOwner ? '' : ' · ' + i18n('需站长审核')) : ''
             },
-            {label: i18n('待发货订单'), count: toNumber(todo?.delivery_num), href: '/admin/order/index', sub: ''},
-            {label: i18n('待回复工单'), count: toNumber(todo?.ticket_num), href: '/admin/ticket/index', sub: ''}
+            {key: 'delivery', label: i18n('待发货订单'), count: toNumber(todo?.delivery_num), href: '/admin/order/index', sub: ''},
+            {key: 'ticket', label: i18n('待回复工单'), count: toNumber(todo?.ticket_num), href: '/admin/ticket/index', sub: ''}
         ];
+    }
 
+    function renderTodo(items) {
+        const host = document.querySelector('[data-dash-todo]');
+        if (!host) return;
         host.replaceChildren(...items.map(item => {
             const li = document.createElement('li');
             li.className = 'dash-todo__item' + (item.count > 0 ? ' is-pending' : '');
@@ -220,21 +227,24 @@
         const grid = document.querySelector('[data-dash-earn-grid]');
         const feedback = feedbackHost('overview');
         grid?.setAttribute('aria-busy', 'true');
+        tell('overview', {status: 'loading'});
         trackRequest($.get('/admin/api/dashboard/overview', res => {
             if (!controllerActive || current !== generation.overview) return;
             grid?.setAttribute('aria-busy', 'false');
             if (res.code != 200 || !res.data) {
-                renderRetryState(feedback, res.msg || i18n('数据加载失败，请重试'), loadOverview);
+                renderRetryState(feedback, res.msg || i18n('数据加载失败，请重试'), loadOverview, 'overview');
                 return;
             }
             clearRequestState(feedback);
+            const todo = todoItems(res.data.todo, res.data.is_owner === true);
             renderEarnings(res.data.stats);
-            renderTodo(res.data.todo, res.data.is_owner === true);
+            renderTodo(todo);
+            tell('overview', {status: 'ready', stats: res.data.stats, todo, owner: res.data.is_owner === true});
             if (res.data.is_owner === true) loadEnvHealth();
         }).fail((xhr, status) => {
             if (!controllerActive || status === 'abort' || current !== generation.overview) return;
             grid?.setAttribute('aria-busy', 'false');
-            renderRetryState(feedback, i18n('网络异常，数据加载失败'), loadOverview);
+            renderRetryState(feedback, i18n('网络异常，数据加载失败'), loadOverview, 'overview');
         }));
     }
 
@@ -291,6 +301,18 @@
             host.hidden = true;
             return;
         }
+        const remember = () => {
+            try {
+                window.localStorage.setItem(ENV_DISMISS_KEY, envSignature(issues));
+            } catch (error) {}
+        };
+        tell('health', {
+            items: items.map(item => ({label: item.label, meta: item.meta, steps: item.steps.map(step => typeof step === 'string' ? {text: step} : {text: step.textContent, code: true})})),
+            dismiss: () => {
+                remember();
+                host.hidden = true;
+            }
+        });
         list.replaceChildren(...items.map(item => {
             const li = document.createElement('li');
             li.className = 'dash-env__item';
@@ -306,9 +328,7 @@
         if (close && !close.dataset.bound) {
             close.dataset.bound = '1';
             close.addEventListener('click', () => {
-                try {
-                    window.localStorage.setItem(ENV_DISMISS_KEY, envSignature(issues));
-                } catch (error) {}
+                remember();
                 const hadFocus = host.contains(document.activeElement);
                 const hide = () => {
                     host.hidden = true;
@@ -399,7 +419,8 @@
         const root = trendRoot();
         const element = root?.querySelector('[data-trend-chart]');
         const data = trend.data;
-        if (!element || !data || typeof echarts === 'undefined') return;
+        // Nothing to size against while the phone layout is on
+        if (!element || !element.clientWidth || !data || typeof echarts === 'undefined') return;
 
         if (!trend.chart || trend.chart.isDisposed()) {
             trend.chart = echarts.init(element);
@@ -475,22 +496,31 @@
         const root = trendRoot();
         const feedback = feedbackHost('trend');
         root?.setAttribute('aria-busy', 'true');
+        tell('trend', {status: 'loading'});
         trackRequest($.get('/admin/api/dashboard/trend', {days: trend.days}, res => {
             if (!controllerActive || current !== generation.trend) return;
             root?.setAttribute('aria-busy', 'false');
             if (res.code != 200 || !res.data || !Array.isArray(res.data.days)) {
-                renderRetryState(feedback, res.msg || i18n('趋势数据加载失败，请重试'), loadTrend);
+                renderRetryState(feedback, res.msg || i18n('趋势数据加载失败，请重试'), loadTrend, 'trend');
                 return;
             }
             clearRequestState(feedback);
             trend.data = res.data;
             trend.hover = -1;
+            tell('trend', {status: 'ready', data: res.data});
             renderTrendSummary();
             renderChart();
         }).fail((xhr, status) => {
             if (!controllerActive || status === 'abort' || current !== generation.trend) return;
             root?.setAttribute('aria-busy', 'false');
-            renderRetryState(feedback, i18n('网络异常，趋势数据加载失败'), loadTrend);
+            renderRetryState(feedback, i18n('网络异常，趋势数据加载失败'), loadTrend, 'trend');
+        }));
+    }
+
+    /** Another range for the phone's headline chart, without touching the range picked for the trend */
+    function loadSeries(days) {
+        trackRequest($.get('/admin/api/dashboard/trend', {days}, res => {
+            if (controllerActive && res.code == 200 && Array.isArray(res.data?.days)) tell('series', {status: 'ready', data: res.data});
         }));
     }
 
@@ -531,18 +561,18 @@
     };
     const cnyAmount = value => (toCents(value) / 100).toLocaleString('en-US', {minimumFractionDigits: 2, maximumFractionDigits: 2}) + ' CNY';
 
-    function renderRange(range) {
-        const caption = document.querySelector('[data-dash-range]');
-        if (!caption) return;
-        if (!range || !range.start || !range.end) {
-            caption.textContent = i18n('全部时间');
-            return;
-        }
+    function rangeText(range) {
+        if (!range || !range.start || !range.end) return i18n('全部时间');
         const start = String(range.start).slice(0, 10);
         const end = String(range.end).slice(0, 10);
-        caption.textContent = start === end
+        return start === end
             ? fullDate.format(parseDay(start))
             : dayDate.format(parseDay(start)) + ' – ' + dayDate.format(parseDay(end));
+    }
+
+    function renderRange(range) {
+        const caption = document.querySelector('[data-dash-range]');
+        if (caption) caption.textContent = rangeText(range);
     }
 
     function renderKpis(data) {
@@ -774,19 +804,21 @@
         const detail = document.querySelector('[data-dash-detail]');
         const feedback = feedbackHost('data');
         detail?.setAttribute('aria-busy', 'true');
+        tell('data', {status: 'loading'});
         trackRequest($.post('/admin/api/dashboard/data', {type: type}, res => {
             if (!controllerActive || current !== generation.data) return;
             detail?.setAttribute('aria-busy', 'false');
             if (res.code == 200 && res.data) {
                 clearRequestState(feedback);
                 renderDetail(res.data);
+                tell('data', {status: 'ready', data: res.data, range: rangeText(res.data.range)});
                 return;
             }
-            renderRetryState(feedback, res.msg || i18n('经营数据加载失败，请重试'), () => loadDashboardData(type));
+            renderRetryState(feedback, res.msg || i18n('经营数据加载失败，请重试'), () => loadDashboardData(type), 'data');
         }).fail((xhr, status) => {
             if (!controllerActive || status === 'abort' || current !== generation.data) return;
             detail?.setAttribute('aria-busy', 'false');
-            renderRetryState(feedback, i18n('网络异常，经营数据加载失败'), () => loadDashboardData(type));
+            renderRetryState(feedback, i18n('网络异常，经营数据加载失败'), () => loadDashboardData(type), 'data');
         }));
     }
 
@@ -873,12 +905,14 @@
 
     function loadNews() {
         const host = document.querySelector('[data-dash-news]');
+        tell('news', {status: 'loading'});
         trackRequest($.get('/admin/api/app/ad', res => {
             if (!controllerActive || !host) return;
             if (res.code != 200) {
-                renderRetryState(host, res.msg || i18n('公告加载失败，请重试'), loadNews);
+                renderRetryState(host, res.msg || i18n('公告加载失败，请重试'), loadNews, 'news');
                 return;
             }
+            tell('news', {status: 'ready', data: Array.isArray(res.data) ? res.data : []});
             if (!Array.isArray(res.data) || res.data.length === 0) {
                 host.replaceChildren(span('dash-news__empty', i18n('暂无公告')));
                 return;
@@ -886,37 +920,8 @@
             host.replaceChildren(...res.data.map(buildNewsItem));
         }).fail((xhr, status) => {
             if (!controllerActive || status === 'abort' || !host) return;
-            renderRetryState(host, i18n('网络异常，公告加载失败'), loadNews);
+            renderRetryState(host, i18n('网络异常，公告加载失败'), loadNews, 'news');
         }));
-    }
-
-    /** 手机上公告很长：允许收起，记住选择 */
-    function initNewsDisclosure() {
-        const card = document.querySelector('.dash-news');
-        const button = card?.querySelector('.dash-news__toggle');
-        const icon = button?.querySelector('.material-icons-outlined');
-        if (!card || !button || !icon) return;
-
-        const storageKey = 'admin-dashboard-announcements-collapsed';
-        let collapsed = false;
-        try {
-            collapsed = window.localStorage.getItem(storageKey) === '1';
-        } catch (error) {}
-
-        const render = () => {
-            card.classList.toggle('is-collapsed', collapsed);
-            button.setAttribute('aria-expanded', String(!collapsed));
-            button.setAttribute('aria-label', collapsed ? i18n('展开官方公告') : i18n('收起官方公告'));
-            icon.textContent = collapsed ? 'expand_more' : 'expand_less';
-        };
-        button.addEventListener('click', () => {
-            collapsed = !collapsed;
-            render();
-            try {
-                window.localStorage.setItem(storageKey, collapsed ? '1' : '0');
-            } catch (error) {}
-        });
-        render();
     }
 
     // ---------------------------------------------------------------------------------------------
@@ -973,9 +978,41 @@
         }
     };
 
-    function buildRecLead(enterprise) {
+    /** Both layouts say the same thing: names, descriptions and the price rule are settled here */
+    const leadFacts = enterprise => {
         const mode = Object.prototype.hasOwnProperty.call(ENTERPRISE_COPY, enterprise?.mode) ? enterprise.mode : 'new';
         const [title, description] = ENTERPRISE_COPY[mode];
+        const discount = toCents(enterprise?.discount);
+        return {
+            title: i18n(title),
+            description: i18n(description),
+            price: storePrice(enterprise?.price),
+            perk: discount > 0 ? i18n('已抵扣 {amount}').replace('{amount}', () => storePrice(discount / 100)) : i18n('终身可用')
+        };
+    };
+    const recFacts = plugin => {
+        const theme = Number(plugin.type) === 2;
+        const name = plainText(plugin.plugin_name) || String(plugin.plugin_key || '');
+        const description = plainText(plugin.description);
+        //「企业版专享」：标价超过 9999、企业版能用的插件不显示价格（主人 12-16 定，和应用商店页同一条件）
+        const exclusive = Number(plugin.price) > 9999 && [1, 2].includes(Number(plugin.group));
+        return {
+            theme, name, description, exclusive,
+            kind: theme ? i18n('主题') : i18n('插件'),
+            icon: safeHttpUrl(plugin.icon),
+            fresh: plugin.fresh === true,
+            price: exclusive ? i18n('企业版专享') : storePrice(plugin.price),
+            perk: !exclusive && Number(plugin.group) > 0 ? i18n('企业版免费') : ''
+        };
+    };
+    const rememberIntent = intent => {
+        try {
+            window.sessionStorage.setItem(STORE_INTENT_KEY, JSON.stringify({...intent, at: Date.now()}));
+        } catch (error) {}
+    };
+
+    function buildRecLead(enterprise) {
+        const facts = leadFacts(enterprise);
         const node = document.createElement('a');
         node.className = 'dash-rec__item dash-rec__item--lead';
         node.href = '/admin/store/home';
@@ -985,24 +1022,16 @@
         icon.append(materialIcon('workspace_premium'));
         const body = span('dash-rec__body');
         const name = span('dash-rec__name');
-        name.append(span('dash-rec__label', i18n(title)));
-        body.append(name, span('dash-rec__desc', i18n(description)));
+        name.append(span('dash-rec__label', facts.title));
+        body.append(name, span('dash-rec__desc', facts.description));
         const side = span('dash-rec__side');
-        const discount = toCents(enterprise?.discount);
-        side.append(
-            span('dash-rec__price dash-num', storePrice(enterprise?.price)),
-            span('dash-rec__perk', discount > 0
-                ? i18n('已抵扣 {amount}').replace('{amount}', () => storePrice(discount / 100))
-                : i18n('终身可用'))
-        );
+        side.append(span('dash-rec__price dash-num', facts.price), span('dash-rec__perk', facts.perk));
         node.append(icon, body, side);
         return node;
     }
 
     function buildRecItem(plugin) {
-        const theme = Number(plugin.type) === 2;
-        const name = plainText(plugin.plugin_name) || String(plugin.plugin_key || '');
-        const description = plainText(plugin.description);
+        const {theme, name, description, icon: src, kind, exclusive, price, perk, fresh} = recFacts(plugin);
         const node = document.createElement('a');
         node.className = 'dash-rec__item';
         node.href = '/admin/store/home';
@@ -1011,7 +1040,6 @@
 
         const icon = span('dash-rec__icon');
         const fallback = () => icon.replaceChildren(materialIcon(theme ? 'palette' : 'extension'));
-        const src = safeHttpUrl(plugin.icon);
         if (src) {
             const image = document.createElement('img');
             image.alt = '';
@@ -1028,8 +1056,8 @@
         const label = span('dash-rec__label');
         label.append(plainText(plugin.plugin_name) ? storeInline(plugin.plugin_name) : name);
         const title = span('dash-rec__name');
-        title.append(label, span(`dash-rec__tag dash-rec__tag--${theme ? 'theme' : 'plugin'}`, theme ? i18n('主题') : i18n('插件')));
-        if (plugin.fresh === true) title.append(span('dash-rec__tag dash-rec__tag--new', i18n('新上架')));
+        title.append(label, span(`dash-rec__tag dash-rec__tag--${theme ? 'theme' : 'plugin'}`, kind));
+        if (fresh) title.append(span('dash-rec__tag dash-rec__tag--new', i18n('新上架')));
         const body = span('dash-rec__body');
         body.append(title);
         if (description) {
@@ -1039,13 +1067,8 @@
         }
 
         const side = span('dash-rec__side');
-        //「企业版专享」：标价超过 9999、企业版能用的插件不显示价格（主人 12-16 定，和应用商店页同一条件）
-        if (Number(plugin.price) > 9999 && [1, 2].includes(Number(plugin.group))) {
-            side.append(span('dash-rec__price dash-rec__price--exclusive', i18n('企业版专享')));
-        } else {
-            side.append(span('dash-rec__price dash-num', storePrice(plugin.price)));
-            if (Number(plugin.group) > 0) side.append(span('dash-rec__perk', i18n('企业版免费')));
-        }
+        side.append(span('dash-rec__price ' + (exclusive ? 'dash-rec__price--exclusive' : 'dash-num'), price));
+        if (perk) side.append(span('dash-rec__perk', perk));
         node.append(icon, body, side);
         return node;
     }
@@ -1069,6 +1092,23 @@
             hint.hidden = false;
         }
         card.setAttribute('aria-busy', 'false');
+
+        const lead = leadFacts(data.enterprise);
+        tell('recommend', {
+            status: 'ready',
+            date: formatRecDate(data.date),
+            login: data.login === true,
+            items: [{lead: true, name: lead.title, description: lead.description, price: lead.price, perk: lead.perk, open: () => rememberIntent({kind: 'enterprise'})}]
+                .concat(items.map(plugin => {
+                    const facts = recFacts(plugin);
+                    return Object.assign(facts, {
+                        name: plainText(plugin.plugin_name) ? storeInline(plugin.plugin_name) : facts.name,
+                        title: facts.name,
+                        description: facts.description ? storeInline(plugin.description) : '',
+                        open: () => rememberIntent({kind: 'plugin', plugin})
+                    });
+                }))
+        });
     }
 
     function loadRecommend() {
@@ -1077,6 +1117,7 @@
         const hide = () => {
             card.hidden = true;
             card.setAttribute('aria-busy', 'false');
+            tell('recommend', {status: 'hidden'});
         };
         trackRequest($.post('/admin/api/app/recommend', res => {
             if (!controllerActive) return;
@@ -1096,40 +1137,8 @@
             if (!item || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
             const plugin = recommended.get(item.dataset.recId || '');
             const intent = item.dataset.recIntent === 'enterprise' ? {kind: 'enterprise'} : (plugin ? {kind: 'plugin', plugin} : null);
-            if (!intent) return;
-            try {
-                window.sessionStorage.setItem(STORE_INTENT_KEY, JSON.stringify({...intent, at: Date.now()}));
-            } catch (error) {}
+            if (intent) rememberIntent(intent);
         });
-    }
-
-    /** 手机上可以收起每日推荐：默认展开，记住选择（同官方公告） */
-    function initRecDisclosure() {
-        const card = document.querySelector('.dash-rec');
-        const button = card?.querySelector('.dash-rec__toggle');
-        const icon = button?.querySelector('.material-icons-outlined');
-        if (!card || !button || !icon) return;
-
-        const storageKey = 'admin-dashboard-recommend-collapsed';
-        let collapsed = false;
-        try {
-            collapsed = window.localStorage.getItem(storageKey) === '1';
-        } catch (error) {}
-
-        const render = () => {
-            card.classList.toggle('is-collapsed', collapsed);
-            button.setAttribute('aria-expanded', String(!collapsed));
-            button.setAttribute('aria-label', collapsed ? i18n('展开每日推荐') : i18n('收起每日推荐'));
-            icon.textContent = collapsed ? 'expand_more' : 'expand_less';
-        };
-        button.addEventListener('click', () => {
-            collapsed = !collapsed;
-            render();
-            try {
-                window.localStorage.setItem(storageKey, collapsed ? '1' : '0');
-            } catch (error) {}
-        });
-        render();
     }
 
     // ---------------------------------------------------------------------------------------------
@@ -1177,7 +1186,7 @@
 
         // 切换明暗主题时重新取色
         trend.themeObserver = new MutationObserver(() => renderChart());
-        trend.themeObserver.observe(document.documentElement, {attributes: true, attributeFilter: ['data-theme']});
+        trend.themeObserver.observe(document.documentElement, {attributes: true, attributeFilter: ['data-theme', 'data-admin-layout']});
     }
 
     function destroyDashboard() {
@@ -1194,10 +1203,28 @@
         if (trend.chart && !trend.chart.isDisposed()) trend.chart.dispose();
         trend.chart = null;
         trend.data = null;
+        if (phone) phone.destroy();
+        phone = null;
     }
 
-    initNewsDisclosure();
-    initRecDisclosure();
+    if (window.AdminMobile && AdminMobile.dashboard) {
+        phone = AdminMobile.dashboard.attach(document.querySelector('.dash'), {
+            money: formatMoney,
+            count: formatCount,
+            percent: formatPercent,
+            cny: cnyAmount,
+            symbol: () => format.currencySymbol(),
+            day: value => dayDate.format(parseDay(value)),
+            fullDay: value => fullDate.format(parseDay(value)),
+            shortDay: value => shortDate.format(parseDay(value)),
+            date: formatRecDate,
+            url: safeHttpUrl,
+            announcement: sanitizeAnnouncement,
+            period: selectPeriod,
+            days: selectDays,
+            series: loadSeries
+        });
+    }
     bindInteractions();
     loadOverview();
     loadTrend();

@@ -1,6 +1,8 @@
 !function () {
     const $SwitchCategory = $(`.switch-category`), $ItemList = $(`.item-list`), categoryId = getVar("CAT_ID");
 
+    //封面放进 style 的 url() 里的写法
+    const coverUrl = v => String(v == null ? '' : v).replace(/[\\'"()<>\x00-\x20]/g, c => '%' + c.charCodeAt(0).toString(16).padStart(2, '0'));
 
     function _PushCommodityList(data) {
         $ItemList.html("");
@@ -15,7 +17,7 @@
             const isSoldOut = item.stock == 0;
             $ItemList.append(`<a href="${!isSoldOut ? `/item/${item.id}` : `javascript:void(0);`}" class="item-card-cell" data-id="${item.id}">
           <div class="acg-card ${isSoldOut ? `soldout` : ``}">
-            <div class="acg-thumb" style="background: url('${item.cover}') center/cover no-repeat;"></div>
+            <div class="acg-thumb" style="background: url('${coverUrl(item.cover)}') center/cover no-repeat;"></div>
             <div class="acg-body">
               <div class="tags">
               ${_CommodityTags(item)}
@@ -38,7 +40,7 @@
     function _CommodityTags(item) {
         const tags = Array.isArray(item && item.tags) ? item.tags : [];
         if (!tags.length) return '';
-        const esc = v => $('<i>').text(String(v == null ? '' : v)).html();
+        const esc = v => format.attr(v);
         return tags.map(t => {
             const text = String((t && t.text) || '').trim();
             if (!text) return '';

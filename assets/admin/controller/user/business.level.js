@@ -25,13 +25,21 @@
 
     if (typeof window.__mdBusinessLevelDestroy === 'function') window.__mdBusinessLevelDestroy();
 
+    const PHONE_WORDS = {
+        cost: {placeholder: '0.1', tips: '每笔成交扣除的比例，0.1 即 10%'},
+        supplier: {tips: '可发布自己的商品'},
+        substation: {tips: '可开通分站'},
+        top_domain: {tips: '关闭时只能用子域名'},
+        price: {placeholder: ''}
+    };
+    const phoneWords = fields => mobileAdminEnabled() ? fields.map(field => ({...field, ...PHONE_WORDS[field.name]})) : fields;
     const modal = (title, assign = {}) => {
         component.popup({
             submit: '/admin/api/businessLevel/save',
             tab: [
                 {
                     name: title,
-                    form: [
+                    form: phoneWords([
                         {
                             title: "等级图标",
                             name: "icon",
@@ -91,7 +99,7 @@
                             enterkeyhint: "done",
                             required: true
                         },
-                    ]
+                    ])
                 }
             ],
             assign: assign,
@@ -157,21 +165,18 @@
                 {
                     icon: 'fa-duotone fa-regular fa-trash-can text-danger',
                     click: (event, value, row, index) => {
-                        const mobile = mobileAdminEnabled();
-                        const prompt = mobile
-                            ? '<div style="text-align:left;line-height:1.8">' +
-                              '<p style="margin:0 0 8px">' + i18n('删除后该商户等级将永久消失，请先确认没有商户仍在使用此等级。') + '</p>' +
-                              '<div><b>' + i18n('等级：') + '</b>' + escapeHtml(row.name) + '</div>' +
-                              '<div><b>' + i18n('购买价格：') + '</b>' + format.currencySymbol() + escapeHtml(row.price) + '</div>' +
-                              '<p style="margin:8px 0 0;color:#d63b3b;font-weight:700">' + i18n('该操作不可撤销。') + '</p></div>'
-                            : i18n('是否删除该等级？');
-                        message.ask(prompt, () => {
+                        const remove = () => {
                             util.post("/admin/api/businessLevel/del", {list: [row.id]}, () => {
                                 if (!controllerActive) return;
                                 table.refresh();
                                 message.success("删除成功");
                             })
-                        }, mobile ? i18n('确认删除商户等级') : i18n('您确定吗？'), mobile ? i18n('确认删除') : i18n('确定'));
+                        };
+                        if (mobileAdminEnabled()) {
+                            AdminMobile.ask({title: i18n('删除「{name}」？').replace('{name}', () => row.name), text: i18n('请先确认没有商户使用此等级，删除后不可恢复。'), action: i18n('删除')}, remove);
+                            return;
+                        }
+                        message.ask(i18n('是否删除该等级？'), remove, i18n('您确定吗？'), i18n('确定'));
                     }
                 }
             ]

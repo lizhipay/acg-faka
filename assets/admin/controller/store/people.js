@@ -107,6 +107,10 @@
         if (!SIZES.includes(size)) node.style.setProperty('--pf-size', size + 'px');
         node.style.setProperty('--h', String(hueOf(data)));
         if (official) {
+            if (window.AdminMobile && AdminMobile.isEnabled()) {
+                node.append(AdminMobile.iconNode(OFFICIAL_ICON));
+                return node;
+            }
             const icon = document.createElement('span');
             icon.className = 'material-icons-outlined pf__mark';
             node.append(icon);

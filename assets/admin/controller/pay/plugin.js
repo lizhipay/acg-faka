@@ -82,7 +82,7 @@
             return;
         }
         const updateContent = escapeHtml(plugin?.update_content || i18n('该更新没有提供说明')).replace(/\n/g, '<br>');
-        message.ask(updateContent, () => {
+        const upgrade = () => {
             if (!controllerActive) return;
             util.post('/admin/api/app/upgrade', {
                 plugin_key: row.id,
@@ -93,7 +93,16 @@
                 message.info(res.msg);
                 if (res.code == 200) window.location.reload();
             });
-        }, `<b class="text-primary"><i class="fa-duotone fa-regular fa-sparkles"></i> ${escapeHtml(row?.info?.name)}</b> <span class="text-primary" style="font-size:14px;">${escapeHtml(row?.info?.version)}</span> <i class="fa-duotone fa-regular fa-right-long text-danger"></i> <span class="text-success" style="font-size:14px;">${escapeHtml(plugin.version)}</span>`, i18n("立即更新"));
+        };
+        if (mobileAdminEnabled()) {
+            AdminMobile.ask({
+                title: i18n('更新「{name}」？').replace('{name}', () => row?.info?.name || row.id),
+                text: [`${row?.info?.version} → ${plugin.version}`].concat(String(plugin.update_content || '').split(/\r?\n/)),
+                action: i18n('更新')
+            }, upgrade);
+            return;
+        }
+        message.ask(updateContent, upgrade, `<b class="text-primary"><i class="fa-duotone fa-regular fa-sparkles"></i> ${escapeHtml(row?.info?.name)}</b> <span class="text-primary" style="font-size:14px;">${escapeHtml(row?.info?.version)}</span> <i class="fa-duotone fa-regular fa-right-long text-danger"></i> <span class="text-success" style="font-size:14px;">${escapeHtml(plugin.version)}</span>`, i18n("立即更新"));
     };
 
     //这几个插件的验签密钥归属于 app/Plugin 那一侧的通用插件（手机App配对、自己的表和队列都在那边），
@@ -136,7 +145,7 @@
             : `<span class="md-payprofile__usage-label md-payprofile__usage-label--free"><i class="fa-duotone fa-regular fa-circle-check"></i>${i18n('还没有支付接口在用，可以放心修改')}</span>`;
 
         const note = SHARED_KEY_PLUGINS.includes(row.id)
-            ? `<div class="md-payprofile__note">${i18n('注意：该插件的收款设备由「插件管理」里的同名插件统一提供，多套配置只能区分验签密钥，换不了收款设备。')}</div>`
+            ? `<div class="md-payprofile__note">${mobileAdminEnabled() ? i18n('收款设备由通用插件里的同名插件提供，多套配置只区分验签密钥。') : i18n('注意：该插件的收款设备由「插件管理」里的同名插件统一提供，多套配置只能区分验签密钥，换不了收款设备。')}</div>`
             : '';
 
         //默认配置是这个插件的兜底，删掉之后新建支付接口就没得选了，所以只给改名不给删。
@@ -235,7 +244,10 @@
      */
     const renderConfigForm = (row, profiles, active, keepPlace = null) => {
         let submit = [];
-        const values = active.config || {};
+        //config 会在切换配置时重复使用，查看密钥后的原文只留在这一次打开的表单里
+        const values = Object.assign({}, active.config);
+        const secrets = active.secrets ?? {};
+        const assign = Object.assign({}, row, component.markSecrets(values, secrets));
         const source = active.submit ?? row.submit;
         const title = util.icon("fa-duotone fa-regular fa-gear") + " " + escapeHtml(row?.info?.name);
 
@@ -243,7 +255,6 @@
             submit = [{name: title, form: source}];
         } else if (typeof source === "string" && source.trim() !== "") {
             try {
-                const assign = Object.assign({}, row, values);
                 submit = eval(source);
             } catch (error) {
                 message.error('支付插件配置定义无法解析，请联系插件作者');
@@ -260,8 +271,15 @@
             submit: `/admin/api/pay/setPluginConfig?id=${enc(row.id)}&config_id=${enc(active.id)}`,
             //第三方插件的 HACK_SUBMIT_* 钩子按 URL 字符串匹配，给它老地址，别因为多了个参数就失配
             submitRoute: `/admin/api/pay/setPluginConfig?id=${enc(row.id)}`,
+            mobileTitle: row?.info?.name || row.id,
             tab: submit,
             assign: values,
+            secrets: {
+                names: secrets,
+                url: '/admin/api/pay/getPluginSecrets',
+                data: {handle: row.id, config_id: active.id},
+                reveal: shown => Object.assign(assign, shown)
+            },
             autoPosition: true,
             height: "auto",
             width: "680px",
@@ -270,7 +288,7 @@
                 //切换配置是重建表单（这样每套配置的字段可见性、必填、密钥脱敏状态才一定是对的，
                 //不会出现"看到的是B、存进去的是A的值"这种把钱打错商户的事）。
                 //但重建不该让人看见——把入场动画去掉、位置钉在原处，看起来就只是内容换了。
-                if (keepPlace) {
+                if (keepPlace && !mobileAdminEnabled()) {
                     const $lay = $('.' + unique);
                     //layui 的入场动画（layer-anim-04 是一段旋转+淡入）是靠 class 加上去的，
                     //而它加 class 的时机不一定早于这里，光 removeClass 抢不稳。
@@ -321,7 +339,7 @@
 
         //注意 .{unique} 拿到的是 layer 的最外层，直接 prepend 会插到标题栏之前，
         //跟右上角的最小化/关闭按钮叠在一起。要放进内容区。
-        const $body = $root.find('.layui-layer-content').first();
+        const $body = $root.find(mobileAdminEnabled() ? '.admin-mobile-popup-form' : '.layui-layer-content').first();
         ($body.length ? $body : $root).prepend(profileBarHtml(row, profiles, active));
 
         /**
@@ -382,17 +400,26 @@
             const warn = used.length
                 ? `<div class="mt-2 text-danger">${i18n('该配置正被')} ${used.length} ${i18n('个支付接口使用，需要先把它们改用其他配置。')}</div>`
                 : '';
+            const remove = () => util.post({
+                url: '/admin/api/pay/delPluginConfig',
+                data: {handle: row.id, config_id: active.id},
+                done: r => {
+                    message.success(r?.msg || i18n('删除成功'));
+                    reopen(null);
+                },
+                error: r => message.error(r?.msg || i18n('删除失败'))
+            });
+            if (mobileAdminEnabled()) {
+                AdminMobile.ask({
+                    title: i18n('删除「{name}」？').replace('{name}', () => active.name),
+                    text: [used.length ? i18n('{count} 个支付接口正在使用，需先改用其他配置。').replace('{count}', used.length) : '', i18n('删除后不可恢复。')],
+                    action: i18n('删除')
+                }, remove);
+                return;
+            }
             message.ask(
                 `${i18n('删除后不可恢复，确定删除配置「')}${escapeHtml(active.name)}${i18n('」吗？')}${warn}`,
-                () => util.post({
-                    url: '/admin/api/pay/delPluginConfig',
-                    data: {handle: row.id, config_id: active.id},
-                    done: r => {
-                        message.success(r?.msg || i18n('删除成功'));
-                        reopen(null);
-                    },
-                    error: r => message.error(r?.msg || i18n('删除失败'))
-                }),
+                remove,
                 i18n('确认删除配置？'),
                 i18n('确认删除')
             );
@@ -442,14 +469,16 @@
                                 resize: !mobile,
                                 move: !mobile,
                                 yes: (index, layero) => {
-                                    message.ask('清空后，当前支付插件的全部日志将被永久删除，且无法恢复。确认继续吗？', () => {
+                                    const clearLog = () => {
                                         if (!controllerActive || _LogPid !== logPid) return;
                                         util.post('/admin/api/pay/ClearPluginLog', {handle: mapItem.id}, res => {
                                             if (!controllerActive || _LogPid !== logPid || !$logText) return;
                                             $logText.val('');
                                             layer.msg(i18n("日志已清空"));
                                         });
-                                    }, i18n('确认清空日志？'), i18n('确认清空'));
+                                    };
+                                    if (mobile) AdminMobile.ask({title: i18n('清空日志？'), text: i18n('清空后不可恢复。'), action: i18n('清空')}, clearLog);
+                                    else message.ask('清空后，当前支付插件的全部日志将被永久删除，且无法恢复。确认继续吗？', clearLog, i18n('确认清空日志？'), i18n('确认清空'));
                                     return false;
                                 },
                                 success: (layero, index) => {
@@ -572,7 +601,7 @@
                 {
                     icon: 'fa-duotone fa-regular fa-trash-can text-danger',
                     click: (event, value, row, index) => {
-                        message.ask(`${i18n('你想要卸载')} <b class="text-danger">${escapeHtml(row?.info?.name ?? row.id)}</b> ${i18n('吗，该操作会清空插件所有数据，且无法恢复，请慎重操作！')}`, () => {
+                        const uninstall = () => {
                             if (!controllerActive) return;
                             util.post('/admin/api/app/uninstall', {
                                 plugin_key: row.id,
@@ -582,7 +611,16 @@
                                 message.success("卸载成功");
                                 table.refresh();
                             });
-                        });
+                        };
+                        if (mobileAdminEnabled()) {
+                            AdminMobile.ask({
+                                title: i18n('卸载「{name}」？').replace('{name}', () => row?.info?.name || row.id),
+                                text: i18n('插件数据一并清空，不可恢复。'),
+                                action: i18n('卸载')
+                            }, uninstall);
+                            return;
+                        }
+                        message.ask(`${i18n('你想要卸载')} <b class="text-danger">${escapeHtml(row?.info?.name ?? row.id)}</b> ${i18n('吗，该操作会清空插件所有数据，且无法恢复，请慎重操作！')}`, uninstall);
                     }
                 }
             ]

@@ -41,6 +41,18 @@
             const impact = res.data || {};
             const groupNames = (Array.isArray(impact.group_names) ? impact.group_names : []).map(escapeHtml).join(i18n('、')) || i18n('所选商品分组');
             const levelNames = (Array.isArray(impact.affected_level_names) ? impact.affected_level_names : []).map(escapeHtml).join(i18n('、'));
+            if (mobileAdminEnabled()) {
+                const levels = Number(impact.affected_level_count || 0);
+                const names = Array.isArray(impact.group_names) ? impact.group_names : [];
+                AdminMobile.ask({
+                    title: names.length === 1
+                        ? i18n('删除「{name}」？').replace('{name}', () => names[0])
+                        : i18n('删除 {count} 个商品分组？').replace('{count}', Number(impact.group_count || list.length)),
+                    text: [levels > 0 ? i18n('{count} 个会员等级的对应折扣会一并清除。').replace('{count}', levels) : '', i18n('商品不受影响。')],
+                    action: i18n('删除')
+                }, () => controllerActive && done());
+                return;
+            }
             const levelText = Number(impact.affected_level_count || 0) > 0
                 ? `<br><br>${i18n('同时会从')} <b>${Number(impact.affected_level_count)} ${i18n('个会员等级')}</b>${i18n('中清除对应折扣：')}${levelNames}`
                 : '<br><br>' + i18n('没有会员等级使用这些分组折扣。');
@@ -84,7 +96,9 @@
                             name: "recharge",
                             type: "input",
                             placeholder: "请输入累计元气",
-                            tips: "当会员元气累计达到这个数量时，将会自动升级为该会员等级，元气=充值/消费1:1获得",
+                            tips: mobileAdminEnabled()
+                                ? "达到后自动升级，充值或消费 1 元得 1 点元气"
+                                : "当会员元气累计达到这个数量时，将会自动升级为该会员等级，元气=充值/消费1:1获得",
                             inputmode: "decimal",
                             enterkeyhint: "done",
                             required: true
@@ -116,7 +130,7 @@
                                             },
                                             {
                                                 field: 'value',
-                                                title: '折扣(百分比,如填写50,则商品价格×0.5)',
+                                                title: mobileAdminEnabled() ? i18n('折扣') + ' %' : '折扣(百分比,如填写50,则商品价格×0.5)',
                                                 type: "input",
                                                 inputmode: "decimal",
                                                 enterkeyhint: "done"
@@ -215,21 +229,16 @@
                                 complete: (form, dom) => {
                                     if (assign.id > 0) {
                                         const useMobileTree = mobileAdminEnabled();
-                                        const mobileSearchId = `commodity-group-mobile-keyword-${form.unique}`;
                                         const initialSelection = JSON.stringify(normalizeCommodityIds(assign.commodity_list));
-                                        const mobileSearch = useMobileTree ? `<div data-commodity-group-mobile-search style="display:grid;gap:8px;margin:0 0 14px;">
-                                            <label for="${mobileSearchId}" style="font-weight:700;">${i18n('搜索商品')}</label>
-                                            <input id="${mobileSearchId}" class="layui-input" type="search" inputmode="search" enterkeyhint="search" autocomplete="off" placeholder="${i18n('输入商品名称')}">
-                                            <small role="status" aria-live="polite" style="color:var(--admin-mobile-muted,#7a7f86);"></small>
-                                        </div>` : '';
-                                        dom.html(`<input type="hidden" name="commodity_list1" value="${escapeHtml(initialSelection)}">${mobileSearch}<div class="mcy-card"><table id="commodity-table"></table></div>`);
+                                        dom.html(`<input type="hidden" name="commodity_list1" value="${escapeHtml(initialSelection)}"><div class="mcy-card"><table id="commodity-table"></table></div>`);
                                         CommodityListTable = new Table(`/admin/api/commodityGroup/list?id=${assign.id}${useMobileTree ? '&mobile=1' : ''}`, dom.find("#commodity-table"));
                                         form.registerDisposable(CommodityListTable, instance => {
                                             if (instance && typeof instance.destroy === 'function') instance.destroy();
                                             if (CommodityListTable === instance) CommodityListTable = null;
                                         });
                                         CommodityListTable.setTree(1);
-                                        CommodityListTable.setSearch([
+                                        // The phone list filters what it shows by itself
+                                        if (!useMobileTree) CommodityListTable.setSearch([
                                             {
                                                 title: "商品关键词搜索",
                                                 name: "keyword",
@@ -303,74 +312,6 @@
                                         form.registerDisposable(null, () => {
                                             if (CommodityListTable && CommodityListTable.$table) CommodityListTable.$table.off(selectionNamespace);
                                         });
-
-                                        const $mobileSearch = dom.find('[data-commodity-group-mobile-search]');
-                                        if ($mobileSearch.length) {
-                                            const $input = $mobileSearch.find('input');
-                                            const $status = $mobileSearch.find('[role="status"]');
-                                            const eventNamespace = `.mdCommodityGroupSearch${CommodityListTable.unique}`;
-                                            let frame = 0;
-                                            let query = '';
-                                            const applyMobileSearch = () => {
-                                                frame = 0;
-                                                if (!controllerActive || form.isDestroyed || !CommodityListTable || CommodityListTable.isDestroyed) return;
-                                                const host = document.querySelector(`[data-admin-mobile-table="${CommodityListTable.unique}"]`);
-                                                if (!host) {
-                                                    $status.text(i18n('正在加载商品列表…'));
-                                                    return;
-                                                }
-                                                const cards = Array.from(host.querySelectorAll('.admin-mobile-data-card'));
-                                                const cardsByKey = new Map();
-                                                cards.forEach(card => {
-                                                    const key = String(card.getAttribute('data-admin-mobile-tree-key') || '');
-                                                    if (key) cardsByKey.set(key, card);
-                                                    card.hidden = false;
-                                                });
-                                                const directMatches = query ? cards.filter(card => {
-                                                    const heading = card.querySelector('.admin-mobile-card-heading strong');
-                                                    return String(heading?.textContent || '').toLocaleLowerCase().includes(query);
-                                                }) : cards;
-                                                const visibleKeys = new Set();
-                                                directMatches.forEach(card => {
-                                                    let current = card;
-                                                    const visited = new Set();
-                                                    while (current) {
-                                                        const key = String(current.getAttribute('data-admin-mobile-tree-key') || '');
-                                                        if (!key || visited.has(key)) break;
-                                                        visited.add(key);
-                                                        visibleKeys.add(key);
-                                                        const parentKey = String(current.getAttribute('data-admin-mobile-tree-parent-key') || '');
-                                                        current = parentKey ? cardsByKey.get(parentKey) : null;
-                                                    }
-                                                });
-                                                host.classList.toggle('is-tree-searching', Boolean(query));
-                                                cards.forEach(card => {
-                                                    const key = String(card.getAttribute('data-admin-mobile-tree-key') || '');
-                                                    card.classList.toggle('is-hidden-by-search', Boolean(query) && !visibleKeys.has(key));
-                                                });
-                                                host.querySelectorAll('[data-admin-mobile-tree-toggle]').forEach(button => {
-                                                    button.disabled = Boolean(query);
-                                                    button.setAttribute('aria-disabled', query ? 'true' : 'false');
-                                                });
-                                                $status.text(query ? `${i18n('找到')} ${directMatches.length} ${i18n('个匹配项')}` : `${i18n('共')} ${cards.length} ${i18n('项')}`);
-                                            };
-                                            const scheduleMobileSearch = () => {
-                                                if (frame) cancelAnimationFrame(frame);
-                                                frame = requestAnimationFrame(applyMobileSearch);
-                                            };
-                                            $input.on('input' + eventNamespace, function () {
-                                                query = String(this.value || '').trim().toLocaleLowerCase();
-                                                CommodityListTable.fullTextSearch(query);
-                                                scheduleMobileSearch();
-                                            });
-                                            CommodityListTable.$table.on(`admin:table:ready${eventNamespace} admin:table:update${eventNamespace}`, scheduleMobileSearch);
-                                            form.registerDisposable(null, () => {
-                                                if (frame) cancelAnimationFrame(frame);
-                                                $input.off(eventNamespace);
-                                                if (CommodityListTable && CommodityListTable.$table) CommodityListTable.$table.off(eventNamespace);
-                                            });
-                                            scheduleMobileSearch();
-                                        }
                                     }
                                 }
                             }
@@ -418,13 +359,18 @@
                     class: "text-danger",
                     title: "删除",
                     click: (event, value, row, index) => {
-                        message.ask("是否删除该等级？", () => {
+                        const remove = () => {
                             util.post("/admin/api/group/del", {id: row.id}, () => {
                                 if (!controllerActive) return;
                                 table.refresh();
                                 layer.msg(i18n("删除成功"));
                             })
-                        });
+                        };
+                        if (mobileAdminEnabled()) {
+                            AdminMobile.ask({title: i18n('删除「{name}」？').replace('{name}', () => row.name), text: i18n('删除后不可恢复。'), action: i18n('删除')}, remove);
+                            return;
+                        }
+                        message.ask("是否删除该等级？", remove);
                     }
                 }
             ]

@@ -439,6 +439,8 @@ class Search {
                     return {name: String(option), value: option};
                 });
                 control.setValue(selected, null, notify);
+                // The box writes its hidden input a tick later, too late for a search sent right away
+                this.#field(name).val(selected.map(option => option.value).join(','));
                 notifiedByControl = notify;
             } else {
                 this.#field(name).val(normalized);

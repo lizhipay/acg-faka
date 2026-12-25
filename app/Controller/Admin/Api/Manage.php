@@ -77,7 +77,8 @@ class Manage extends \App\Controller\Base\API\Manage
             'search-nickname',
             'equal-type',
             'search-login_ip',
-            'between-create_time',
+            'betweenStart-create_time',
+            'betweenEnd-create_time',
             'equal-status',
         ]));
         $page = max(1, (int)$this->request->post('page'));

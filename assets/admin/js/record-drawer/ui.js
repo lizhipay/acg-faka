@@ -1,6 +1,7 @@
 /**
  * 记录抽屉的界面组件（RecordDrawer.ui）。全部用 DOM 构造、文字一律走 textContent，
- * 只有明确传 html 的地方才插 HTML（仅限后台现成的格式化函数输出）。电脑版与手机 App 版共用同一份结构，长相由 record-drawer.css 决定。
+ * 只有明确传 html 的地方才插 HTML（仅限后台现成的格式化函数输出）。这里是电脑版；手机版由 phone.js 用同名同参数的组件替换，
+ * 所以要用时再取 RecordDrawer.ui.xxx，不要先解构存起来。只有手机版会读的参数（hero 的 amount、meta 的 minor，清单行的 brief／state／when／unread／words）这里忽略。
  */
 window.RecordDrawer = window.RecordDrawer || {};
 (function (RD) {
@@ -257,26 +258,8 @@ window.RecordDrawer = window.RecordDrawer || {};
         first && first.focus({preventScroll: true});
     }
 
-    /** 手机版底部操作面板（沿用手机外壳的 AdminMobile.openActions） */
-    function sheet(items, title = i18n('全部操作')) {
-        const list = items.filter(item => item && !item.hidden && !item.divider);
-        if (!(window.AdminMobile && typeof AdminMobile.openActions === 'function')) return false;
-        AdminMobile.openActions({
-            title: title,
-            actions: list.map(item => ({
-                label: item.label,
-                icon: item.mdIcon || '',
-                danger: item.tone === 'danger',
-                disabled: item.disabled === true,
-                description: item.hint || '',
-                run: () => runAction(item)
-            }))
-        });
-        return true;
-    }
-
     /**
-     * 操作列：主要操作是带文字的按钮，其余收进「更多」；手机版变成一排圆形按钮，「更多」打开底部操作面板
+     * 操作列：主要操作是带文字的按钮，其余收进「更多」
      * @param {Array} primary [{label, icon, mdIcon, tone, run, href, hidden, disabled}]
      * @param {Array} more 同上，另可放 {divider: true}
      */
@@ -289,7 +272,6 @@ window.RecordDrawer = window.RecordDrawer || {};
                 icon('ellipsis'), h('span', {class: 'md-rd-btn__label'}, i18n('更多')));
             trigger.addEventListener('click', () => {
                 if (typeof onMore === 'function') onMore(rest);
-                else if (RD.isMobile && RD.isMobile()) sheet(rest);
                 else menu(trigger, rest);
             });
             bar.appendChild(trigger);
@@ -303,6 +285,8 @@ window.RecordDrawer = window.RecordDrawer || {};
             h('div', {class: 'md-rd-alert__body'}, title ? h('strong', null, title) : null, body ? h('span', null, body) : null),
             action ? button(Object.assign({tone: 'neutral'}, action), 'md-rd-btn--sm') : null);
     }
+
+    const alerts = list => h('div', {class: 'md-rd-alerts'}, list);
 
     function stats(tiles) {
         return h('div', {class: 'md-rd-stats'}, tiles.filter(Boolean).map(tile => h('div', {class: ['md-rd-stat', tile.tone && `is-${tile.tone}`, (tile.run || tile.href) && 'is-link'], ...(tile.run || tile.href ? {role: 'button', tabindex: '0'} : {}),
@@ -533,16 +517,6 @@ window.RecordDrawer = window.RecordDrawer || {};
             line('100%'), line('88%'), line('94%'), line('70%'));
     }
 
-    /** 手机版页面底部的危险操作组（红字），电脑版这些在「更多」里 */
-    function dangerZone(items) {
-        const visible = items.filter(item => item && !item.hidden);
-        if (!visible.length) return null;
-        return h('div', {class: 'md-rd-danger'}, visible.map(item => h('button', {
-            type: 'button', class: 'md-rd-danger__item', disabled: item.disabled === true,
-            on: {click: event => runAction(item, event)}
-        }, icon(item.icon), h('span', null, item.label))));
-    }
-
     /** 二次确认（与 message.ask 同款的 SweetAlert，但用纯文字，不把会员名等内容当 HTML），返回 Promise<boolean> */
     function confirm(textValue, title, confirmText, {danger = true} = {}) {
         if (typeof Swal === 'undefined') return Promise.resolve(window.confirm(textValue));
@@ -559,7 +533,10 @@ window.RecordDrawer = window.RecordDrawer || {};
 
     RD.ui = {
         h, icon, text, blank, money, formatMoney, number, parseTime, time, relative, chip, copyButton, copyText, avatar, hero,
-        button, actions, menu, closeMenu, sheet, alert, stats, quick, footLink, tabs, section, kv, empty, rows, error, skeleton,
-        dangerZone, confirm, runAction, DASH
+        button, actions, menu, closeMenu, alert, alerts, stats, quick, footLink, tabs, section, kv, empty, rows, error, skeleton,
+        confirm, runAction, DASH,
+        //只有手机版才有：底部操作面板、页面最后的危险操作组
+        sheet: () => false,
+        dangerZone: () => null
     };
 })(window.RecordDrawer);

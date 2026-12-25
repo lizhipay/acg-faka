@@ -24,7 +24,8 @@ const message = new class Message {
             "hideMethod": "fadeOut"
         };
 
-        const safe = this.escape(i18n(text));
+        const words = i18n(text);
+        const safe = this.escape(window.AdminMobile?.toastText?.(words) ?? words);
 
         switch (type) {
             case "success":
@@ -112,6 +113,8 @@ const message = new class Message {
         text = i18n(text);
         switch (type) {
             case 'success':
+                //手机版后台：成功只是知会，顶部提示带过，不必再点一次确定
+                if (window.AdminMobile?.toast?.(text)) return;
                 Swal.fire(i18n("成功"), text, type);
                 break;
             case 'error':

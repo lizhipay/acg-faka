@@ -4,7 +4,7 @@
        状态胶囊（带数量）、卡片／列表切换、卡片网格。卡片和表格共用同一份数据、筛选和分页，
        卡片上的按钮一律调表格现成的操作（table.runAction），提交流程和接口都不变。
        概况和胶囊上的数量来自同一个列表接口（一次取 200 条在本机计数），点赞、评论来自作者汇总。
-       手机端用后台自己的卡片列表，这里只出概况。pjax 每次进开发者中心都会重新执行本文件。 */
+       手机端的概况、胶囊和清单在 js/mobile/developer.js，这里只把数量交过去。pjax 每次进开发者中心都会重新执行本文件。 */
 
     const previous = window.StoreDevFront;
     if (previous && typeof previous.dispose === 'function') {
@@ -16,7 +16,7 @@
     }
 
     const STYLE_ID = 'store-dev-front-style';
-    const STYLE_REV = 'devfront-1';
+    const STYLE_REV = 'devfront-2';
     const VIEW_KEY = 'acg_dev_view';
     const COUNT_LIMIT = 200;
     const COUNT_PAGES = 10;
@@ -381,6 +381,7 @@
             });
             headCount.textContent = counts ? number(counts.all) : '';
             syncChips();
+            if (opts.phone) opts.phone.counts(counts);
         };
         //点赞、评论数来自作者汇总；商店不支持互动时这一组不出现
         const paintTotals = () => {
@@ -821,10 +822,6 @@
  --dv-warn-ink:color-mix(in srgb,var(--dv-warn) 80%,var(--dv-text));--dv-ease:cubic-bezier(.2,.8,.2,1);--dv-lift:0 14px 32px -22px rgba(15,23,42,.42)}
 :root[data-theme="dark"] .dv-head,:root[data-theme="dark"] .dv-grid,:root[data-theme="dark"] .dv-view,:root[data-theme="dark"] .dv-chips{
  --dv-soft:color-mix(in srgb,var(--dv-text) 7%,var(--dv-surface));--dv-exclusive:#f4c269;--dv-warn-ink:var(--dv-warn);--dv-lift:0 16px 34px -22px rgba(0,0,0,.75)}
-html[data-admin-layout="mobile"] .dv-head{
- --dv-surface:var(--admin-mobile-surface,#fff);--dv-text:var(--admin-mobile-text,#111315);--dv-muted:var(--admin-mobile-muted,#626970);
- --dv-line:var(--admin-mobile-line,rgba(17,19,21,.06));--dv-primary:var(--admin-mobile-primary-ink,#006b45);--dv-soft:var(--admin-mobile-surface-2,#e9eef1);
- --dv-danger:var(--admin-mobile-danger-ink,#a92035)}
 .dv-head *,.dv-grid *,.dv-view *{box-sizing:border-box}
 .dv-head [hidden],.dv-grid [hidden],.dv-chips [hidden]{display:none!important}
 #mcp-card{scroll-margin-top:96px}
@@ -898,7 +895,6 @@ html[data-admin-layout][data-theme] .bootstrap-table .dv-chips button{gap:7px}
 .dv-chips button[data-dv-chip="rejected"]:not(.active) .dv-chip__num,.dv-chips button[data-dv-chip="update-rejected"]:not(.active) .dv-chip__num{color:var(--dv-danger)}
 html[data-admin-layout="desktop"] .bootstrap-table.dv-on .table-search :is(.e-status,.e-audit_review_status){display:none!important}
 html[data-admin-layout="desktop"] .card.dv-host>.card-header{display:none!important}
-html[data-admin-layout="mobile"] .dv-chips,html[data-admin-layout="mobile"] .dv-view{display:none!important}
 
 /* 显示方式：浮在状态胶囊那一行的最右边 */
 .dv-view{float:right;display:inline-flex;gap:2px;margin:5px 0 0 16px;padding:3px;border-radius:12px;background:color-mix(in srgb,var(--dv-text) 6%,var(--dv-surface))}
@@ -912,7 +908,6 @@ html[data-admin-layout="mobile"] .dv-chips,html[data-admin-layout="mobile"] .dv-
 .dv-grid{display:none}
 .bootstrap-table.dv-cards>.fixed-table-container{display:none}
 .bootstrap-table.dv-cards>.dv-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:16px;margin:4px 0 16px}
-html[data-admin-layout="mobile"] .dv-grid{display:none!important}
 .dv-card{position:relative;display:flex;flex-direction:column;gap:12px;min-width:0;padding:18px 18px 14px;border:1px solid var(--dv-line);border-radius:20px;
  background:var(--dv-surface);color:var(--dv-text);cursor:pointer}
 .dv-card:not(.is-static):not(.dv-card--skeleton){transition:border-color .18s ease,box-shadow .18s ease,transform .18s var(--dv-ease)}
@@ -986,19 +981,6 @@ button.dv-card__open{cursor:pointer}
 .dv-skel--btn{width:96px;height:36px;margin-left:auto;border-radius:999px}
 @keyframes dv-shimmer{0%{background-position:100% 0}100%{background-position:-100% 0}}
 @media (max-width:640px){.bootstrap-table.dv-cards>.dv-grid{grid-template-columns:minmax(0,1fr)}}
-
-/* 手机：页头只留概况（标题、创建插件用后台自己的） */
-html[data-admin-layout="mobile"] .dv-head{display:block;margin:0 0 16px;padding:16px;border:0;border-radius:20px;background:var(--dv-surface);box-shadow:var(--admin-mobile-card-shadow,none)}
-html[data-admin-layout="mobile"] .dv-head__top{display:none}
-html[data-admin-layout="mobile"] .dv-stats{display:grid;grid-template-columns:minmax(0,1fr);gap:14px;margin:0;padding:0;border:0}
-html[data-admin-layout="mobile"] .dv-stats__group{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
-html[data-admin-layout="mobile"] .dv-stats__group--engage{grid-template-columns:repeat(2,minmax(0,1fr));padding-top:14px;border-top:1px solid var(--dv-line)}
-html[data-admin-layout="mobile"] .dv-stat,html[data-admin-layout="mobile"] .dv-stats__group>.dv-stat:not(:has(~ .dv-stat:not([hidden]))){margin:0;padding:0;border:0;gap:3px}
-html[data-admin-layout="mobile"] .dv-stat__num{font-size:21px}
-html[data-admin-layout="mobile"] .dv-stat__label{font-size:12px}
-/* 手机卡片列表：商店列表默认藏起状态，开发者中心要一眼看出哪个审核中、被驳回 */
-html[data-admin-layout="mobile"][data-theme][data-admin-mobile-recipe="admin-store-developer"] .admin-mobile-data-card .admin-mobile-card-status:not([hidden]){
- display:flex;flex-wrap:wrap;gap:6px;margin:8px 0 0 calc(clamp(60px,17vw,72px) + clamp(9px,2.6vw,12px))}
 
 @media (prefers-reduced-motion:reduce){
  .dv-card:hover{transform:none!important}

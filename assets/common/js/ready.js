@@ -5,10 +5,11 @@ const __cspNonce = document.currentScript ? (document.currentScript.nonce || '')
 //后台手机版样式表只在窄屏生效：宽屏时整份不参与样式计算（其中的 :has() 规则会让每次 DOM 变动多重算一大片样式）。
 //本脚本排在样式表之后、<body> 之前执行；窗口变窄时浏览器按 media 自动启用。电脑版要用的几条隐藏规则在 material.css 另有一份
 (function () {
-    const sheet = document.querySelector('link[rel="stylesheet"][href*="/assets/admin/css/_mobile.css"], link[rel="stylesheet"][href*="/assets/admin/css/mobile.css"]');
-    if (sheet && !sheet.media) {
-        sheet.media = '(max-width: 991.98px)';
-    }
+    document.querySelectorAll('link[rel="stylesheet"][href*="/assets/admin/css/_mobile.css"], link[rel="stylesheet"][href*="/assets/admin/css/mobile/"]').forEach(sheet => {
+        if (!sheet.media) {
+            sheet.media = '(max-width: 991.98px)';
+        }
+    });
 })();
 
 function documentReady(callback) {

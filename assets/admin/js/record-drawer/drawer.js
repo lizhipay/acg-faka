@@ -1,5 +1,5 @@
 /**
- * 记录抽屉（会员、商品详情）：电脑版从右侧滑出，手机版（AdminMobile 启用时）是整页推入的 App 式详情页。
+ * 记录抽屉（会员、商品详情）：电脑版从右侧滑出；手机版（AdminMobile 启用时）由 phone.js 换成整页推入的详情页。
  * 页面控制器用 RecordDrawer.create() 建一个实例，attach() 到表格：单击行打开、↑/↓ 切换上下一条、Esc 关闭；
  * 打开时往历史里压一条（网址带 ?view=ID，可以直接分享或刷新还原），浏览器/手势返回就是关闭。
  * 内容由页面的 render(ctx, data) 用 RecordDrawer.ui（ui.js）的组件拼出来。
@@ -10,15 +10,19 @@ window.RecordDrawer = window.RecordDrawer || {};
     if (RD.create) return;
 
     const STYLE_HREF = '/assets/admin/css/record-drawer.css';
-    const STYLE_REV = 'rd-4';
+    const STYLE_REV = 'rd-7';
+    const PHONE_SRC = '/assets/admin/js/record-drawer/phone.js';
+    const PHONE_REV = 'rp-2';
     const PARAM = 'view';
     //行里这些元素有自己的交互（勾选、开关、复制、拖动、放大图片、链接），点它们不打开抽屉
     const ROW_IGNORE = 'a, button, input, label, select, textarea, [role="button"], [contenteditable], .layui-form-switch, .layui-form-checkbox, .layui-form-radio, .md-drag-handle, [data-preview], .bs-checkbox, .detail-icon, [data-no-drawer], .layui-table-tips';
     let styleReady = null;
+    let phoneReady = null;
     let instanceSeq = 0;
 
     const reducedMotion = () => !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
     const isMobile = () => !!(window.AdminMobile && typeof window.AdminMobile.isEnabled === 'function' && window.AdminMobile.isEnabled());
+    const versioned = (path, rev) => `${path}?${(typeof util !== 'undefined' && util.assetQuery) ? util.assetQuery + '&' : ''}rev=${rev}`;
 
     function ensureStyle() {
         if (styleReady) return styleReady;
@@ -30,15 +34,31 @@ window.RecordDrawer = window.RecordDrawer || {};
             link.addEventListener('load', done, {once: true});
             link.addEventListener('error', done, {once: true});
             if (!existing) {
-                const query = (typeof util !== 'undefined' && util.assetQuery) ? util.assetQuery + '&' : '';
                 link.rel = 'stylesheet';
-                link.href = `${STYLE_HREF}?${query}rev=${STYLE_REV}`;
+                link.href = versioned(STYLE_HREF, STYLE_REV);
                 link.setAttribute('data-record-drawer-style', '');
                 document.head.appendChild(link);
             }
             setTimeout(done, 1200);
         });
         return styleReady;
+    }
+
+    /** The pages and components of the phone; a desktop never asks for them */
+    function ensurePhone() {
+        if (RD.phone) return Promise.resolve();
+        if (!phoneReady) phoneReady = new Promise((resolve, reject) => {
+            const script = document.createElement('script');
+            script.src = versioned(PHONE_SRC, PHONE_REV);
+            script.addEventListener('load', () => resolve(), {once: true});
+            script.addEventListener('error', () => {
+                phoneReady = null;
+                script.remove();
+                reject(new Error('phone.js'));
+            }, {once: true});
+            document.head.appendChild(script);
+        });
+        return phoneReady;
     }
 
     function urlWithView(id) {
@@ -58,9 +78,9 @@ window.RecordDrawer = window.RecordDrawer || {};
             .filter(element => element.offsetParent !== null || element === document.activeElement);
     }
 
-    //抽屉上面又开了 layui 弹层、SweetAlert 或手机版的底部面板时，键盘交给它们
+    //抽屉上面又开了 layui 弹层或 SweetAlert 时，键盘交给它们
     function overlayAbove() {
-        return !!document.querySelector('.layui-layer:not(.layui-layer-tips):not(.layui-layer-msg):not(.layui-layer-loading), .swal2-container, .admin-mobile-overlay-host .admin-mobile-overlay');
+        return !!document.querySelector('.layui-layer:not(.layui-layer-tips):not(.layui-layer-msg):not(.layui-layer-loading), .swal2-container');
     }
 
     function typingTarget(target) {
@@ -73,12 +93,12 @@ window.RecordDrawer = window.RecordDrawer || {};
 
     /**
      * @param {object} options
-     *   key: 实例名（会员 user / 商品 commodity）；title: 载入时的标题；backLabel: 手机版返回按钮上的上一页名称
+     *   key: 实例名（会员 user / 商品 commodity）；title: 载入时的标题
      *   load(id): Promise<data>；render(ctx, data)：把 data 画进 ctx.body
      *   rowId(row)：行 → 记录 ID；rows()：当前页的行（上一条 / 下一条用）
      */
     RD.create = function (options) {
-        const opts = Object.assign({key: 'record', title: '', backLabel: '', rowId: row => row && row.id, rows: () => []}, options || {});
+        const opts = Object.assign({key: 'record', title: '', rowId: row => row && row.id, rows: () => []}, options || {});
         const seq = ++instanceSeq;
         const token = `${opts.key}-${seq}-${Date.now().toString(36)}`;
         const namespace = `.recordDrawer${seq}`;
@@ -101,21 +121,28 @@ window.RecordDrawer = window.RecordDrawer || {};
         let returnFocus = null;
         let tableEl = null;
         let destroyed = false;
-        let condenseObserver = null;
+        let phone = null;
+        const memory = {};
 
         const ui = () => RD.ui;
 
+        function onPhone(run) {
+            ensurePhone().then(() => {
+                if (destroyed) return;
+                phone = phone || RD.phone(opts);
+                run(phone);
+            }).catch(() => message.error(i18n('加载失败')));
+        }
+
         function build() {
-            const mobile = isMobile();
             root = document.createElement('div');
-            root.className = `md-rd md-rd--${opts.key}` + (mobile ? ' md-rd--app' : '');
+            root.className = `md-rd md-rd--${opts.key}`;
             root.setAttribute('data-record-drawer', opts.key);
             const titleId = `md-rd-title-${seq}`;
             root.innerHTML = `
                 <div class="md-rd__scrim" data-rd-close></div>
                 <section class="md-rd__panel" role="dialog" aria-modal="true" aria-labelledby="${titleId}" tabindex="-1">
                     <header class="md-rd__head">
-                        <button type="button" class="md-rd__back" data-rd-close aria-label=""><i class="fa-duotone fa-regular fa-chevron-left" aria-hidden="true"></i><span></span></button>
                         <div class="md-rd__titles"><h2 class="md-rd__title" id="${titleId}"></h2><div class="md-rd__sub"></div></div>
                         <div class="md-rd__tools">
                             <span class="md-rd__custom-tools"></span>
@@ -135,9 +162,6 @@ window.RecordDrawer = window.RecordDrawer || {};
             menuButton = root.querySelector('[data-rd-menu]');
             prevButton = root.querySelector('[data-rd-step="-1"]');
             nextButton = root.querySelector('[data-rd-step="1"]');
-            const back = root.querySelector('.md-rd__back');
-            back.querySelector('span').textContent = opts.backLabel || i18n('返回');
-            back.setAttribute('aria-label', i18n('返回') + (opts.backLabel ? ' ' + opts.backLabel : ''));
             prevButton.setAttribute('aria-label', i18n('上一条') + '（↑）');
             prevButton.title = i18n('上一条') + '（↑）';
             nextButton.setAttribute('aria-label', i18n('下一条') + '（↓）');
@@ -166,95 +190,19 @@ window.RecordDrawer = window.RecordDrawer || {};
                     openMenu();
                 }
             });
-            if (mobile) setupSwipeBack();
             document.body.appendChild(root);
-        }
-
-        function setupCondense() {
-            if (condenseObserver) condenseObserver.disconnect();
-            condenseObserver = null;
-            if (!root || !root.classList.contains('md-rd--app') || typeof IntersectionObserver !== 'function') return;
-            const anchor = body.querySelector('.md-rd-hero__name');
-            if (!anchor) return;
-            condenseObserver = new IntersectionObserver(entries => {
-                const visible = entries.some(entry => entry.isIntersecting);
-                root.classList.toggle('is-condensed', !visible);
-            }, {root: body, threshold: 0});
-            condenseObserver.observe(anchor);
-        }
-
-        //手机版：从左边缘往右拖，页面跟着手指走，放开时过三分之一或甩得够快就返回
-        function setupSwipeBack() {
-            let startX = 0;
-            let startY = 0;
-            let startTime = 0;
-            let tracking = false;
-            let dragging = false;
-            let width = 1;
-            panel.addEventListener('touchstart', event => {
-                if (event.touches.length !== 1) return;
-                const touch = event.touches[0];
-                if (touch.clientX > 28) return;
-                tracking = true;
-                dragging = false;
-                startX = touch.clientX;
-                startY = touch.clientY;
-                startTime = performance.now();
-                width = panel.offsetWidth || window.innerWidth;
-            }, {passive: true});
-            panel.addEventListener('touchmove', event => {
-                if (!tracking) return;
-                const touch = event.touches[0];
-                const dx = touch.clientX - startX;
-                const dy = touch.clientY - startY;
-                if (!dragging) {
-                    if (Math.abs(dy) > 12 && Math.abs(dy) > Math.abs(dx)) {
-                        tracking = false;
-                        return;
-                    }
-                    if (dx < 8) return;
-                    dragging = true;
-                    root.classList.add('is-dragging');
-                }
-                const offset = Math.max(0, dx);
-                panel.style.transform = `translateX(${offset}px)`;
-                root.style.setProperty('--md-rd-drag', String(Math.max(0, 1 - offset / width)));
-            }, {passive: true});
-            const finish = event => {
-                if (!tracking) return;
-                tracking = false;
-                if (!dragging) return;
-                dragging = false;
-                const touch = event.changedTouches && event.changedTouches[0];
-                const dx = touch ? touch.clientX - startX : 0;
-                const velocity = dx / Math.max(1, performance.now() - startTime);
-                root.classList.remove('is-dragging');
-                if (dx > width * 0.33 || velocity > 0.55) {
-                    panel.style.transform = '';
-                    root.style.removeProperty('--md-rd-drag');
-                    api.close({swiped: true});
-                } else {
-                    panel.style.transform = '';
-                    root.style.removeProperty('--md-rd-drag');
-                }
-            };
-            panel.addEventListener('touchend', finish);
-            panel.addEventListener('touchcancel', finish);
         }
 
         function openMenu() {
             const actions = menuActions.filter(action => action && !action.hidden);
-            if (!actions.length) return;
-            if (isMobile() && ui().sheet(actions)) return;
-            ui().menu(menuButton, actions);
+            if (actions.length) ui().menu(menuButton, actions);
         }
 
         function syncNav() {
             const rows = safeRows();
             const index = rows.findIndex(row => String(opts.rowId(row)) === String(currentId));
-            const mobile = root && root.classList.contains('md-rd--app');
-            prevButton.hidden = mobile || index < 0;
-            nextButton.hidden = mobile || index < 0;
+            prevButton.hidden = index < 0;
+            nextButton.hidden = index < 0;
             prevButton.disabled = index <= 0;
             nextButton.disabled = index < 0 || index >= rows.length - 1;
             markActiveRow();
@@ -294,7 +242,6 @@ window.RecordDrawer = window.RecordDrawer || {};
                 menuButton.hidden = true;
                 body.replaceChildren(ui().skeleton());
                 body.scrollTop = 0;
-                root.classList.remove('is-condensed');
             } else {
                 body.classList.add('is-refreshing');
             }
@@ -318,7 +265,6 @@ window.RecordDrawer = window.RecordDrawer || {};
                 body.replaceChildren();
                 opts.render(ctx, data);
                 if (keep) body.scrollTop = scroll;
-                setupCondense();
                 syncNav();
             }).catch(error => {
                 if (destroyed || seqNow !== loadSeq || String(id) !== String(currentId)) return;
@@ -336,7 +282,8 @@ window.RecordDrawer = window.RecordDrawer || {};
             return {
                 id: id,
                 data: data,
-                mobile: root.classList.contains('md-rd--app'),
+                mobile: false,
+                memory: memory,
                 body: body,
                 root: root,
                 setTitle: value => {
@@ -393,7 +340,6 @@ window.RecordDrawer = window.RecordDrawer || {};
                 return;
             }
             if (typingTarget(event.target) || event.altKey || event.ctrlKey || event.metaKey) return;
-            if (root.classList.contains('md-rd--app')) return;
             if (event.key === 'ArrowUp' || event.key === 'k') {
                 if (!prevButton.disabled && !prevButton.hidden) {
                     event.preventDefault();
@@ -424,13 +370,24 @@ window.RecordDrawer = window.RecordDrawer || {};
             }
         }
 
+        /** A tablet turned upright: the record goes on as a page of the phone, over the same step of the history */
+        function onLayout() {
+            if (!open || !isMobile()) return;
+            const id = currentId;
+            const again = () => api.open(id);
+            if (api.close()) window.addEventListener('popstate', again, {once: true});
+            else again();
+        }
+
         function bindGlobal() {
             document.addEventListener('keydown', onKeydown, true);
+            document.addEventListener('admin:mobile:mount', onLayout);
             window.addEventListener('popstate', onPopstate);
         }
 
         function unbindGlobal() {
             document.removeEventListener('keydown', onKeydown, true);
+            document.removeEventListener('admin:mobile:mount', onLayout);
             window.removeEventListener('popstate', onPopstate);
         }
 
@@ -442,7 +399,6 @@ window.RecordDrawer = window.RecordDrawer || {};
             if (!wasOpen) {
                 returnFocus = document.activeElement;
                 open = true;
-                root.classList.toggle('md-rd--app', isMobile());
                 document.documentElement.classList.add('md-rd-open');
                 root.classList.remove('is-closing');
                 if (reducedMotion()) root.classList.add('is-static');
@@ -472,8 +428,6 @@ window.RecordDrawer = window.RecordDrawer || {};
             open = false;
             loadSeq++;
             document.documentElement.classList.remove('md-rd-open');
-            if (condenseObserver) condenseObserver.disconnect();
-            condenseObserver = null;
             const node = root;
             node.classList.remove('is-open');
             node.classList.add('is-closing');
@@ -494,16 +448,20 @@ window.RecordDrawer = window.RecordDrawer || {};
 
         const api = {
             get isOpen() {
-                return open;
+                return open || !!(phone && phone.isOpen);
             },
             get current() {
-                return currentId;
+                return phone && phone.isOpen ? phone.current : currentId;
             },
             get data() {
-                return lastData;
+                return phone && phone.isOpen ? phone.data : lastData;
             },
             open(id, extra = {}) {
                 if (destroyed || id === null || id === undefined || id === '') return;
+                if (isMobile()) {
+                    onPhone(pages => pages.open(id));
+                    return;
+                }
                 ensureStyle().then(() => {
                     if (destroyed) return;
                     if (open && String(id) === String(currentId)) return;
@@ -513,6 +471,10 @@ window.RecordDrawer = window.RecordDrawer || {};
             //打开页面时网址带了 ?view=ID：直接还原（这一条历史不是我们压的，关闭时只把参数去掉）
             openFromUrl() {
                 const id = viewFromUrl();
+                if (isMobile()) {
+                    onPhone(pages => pages.openFromUrl());
+                    return !!id;
+                }
                 if (!id) return false;
                 ensureStyle().then(() => {
                     if (destroyed || open) return;
@@ -538,17 +500,20 @@ window.RecordDrawer = window.RecordDrawer || {};
                 if (tr && typeof tr.scrollIntoView === 'function') tr.scrollIntoView({block: 'nearest', behavior: reducedMotion() ? 'auto' : 'smooth'});
             },
             refresh() {
+                if (phone) phone.refresh();
                 if (open && currentId) fill(currentId, {keep: true});
             },
+            /** Whether it takes a step back in the history, which is done at the next popstate */
             close() {
-                if (!open) return;
+                if (phone) phone.close();
+                if (!open) return false;
                 const state = window.history.state || {};
                 if (pushed && state.recordDrawer === token) {
                     pushed = false;
                     ignorePop++;
                     hide();
                     window.history.back();
-                    return;
+                    return true;
                 }
                 pushed = false;
                 hide();
@@ -556,6 +521,7 @@ window.RecordDrawer = window.RecordDrawer || {};
                 delete clean.recordDrawer;
                 delete clean.recordDrawerRoot;
                 window.history.replaceState(clean, '', urlWithView(null));
+                return false;
             },
             /**
              * 单击表格行打开；Ctrl/⌘ + 单击在新分页打开这条记录
@@ -589,7 +555,7 @@ window.RecordDrawer = window.RecordDrawer || {};
                 destroyed = true;
                 open = false;
                 unbindGlobal();
-                if (condenseObserver) condenseObserver.disconnect();
+                if (phone) phone.destroy();
                 document.documentElement.classList.remove('md-rd-open');
                 if (tableEl) {
                     $(tableEl).off(namespace);
@@ -601,7 +567,8 @@ window.RecordDrawer = window.RecordDrawer || {};
         };
 
         bindGlobal();
-        ensureStyle();
+        if (isMobile()) ensurePhone().catch(() => {});
+        else ensureStyle();
         $(document).one(`pjax:beforeReplace${namespace}`, () => api.destroy());
         return api;
     };

@@ -347,6 +347,57 @@
 
         return groups;
     };
+    /** On the phone the form keeps one row for the products. Their list opens as a sheet and goes back into the form afterwards, so it is submitted with it */
+    const mountPickerSheet = ({host, root, search, list, total, actions}) => {
+        const {ui, iconNode, openSheet} = window.AdminMobile;
+        const store = ui.element('div', '', root);
+        const searchInput = search.querySelector('input');
+        const clearSearch = search.querySelector('button');
+        const field = ui.element('label', 'admin-mobile-search', [iconNode('search'), searchInput, clearSearch]);
+        store.hidden = true;
+        root.appendChild(list);
+        searchInput.className = '';
+        searchInput.setAttribute('enterkeyhint', 'search');
+        clearSearch.className = 'admin-mobile-pick__clear';
+        clearSearch.replaceChildren(iconNode('close'));
+        actions.forEach(action => {
+            action.className = '';
+            action.querySelector('.material-icons-outlined')?.remove();
+        });
+        const dock = ui.element('div', 'admin-mobile-toolbar admin-mobile-glass', actions);
+
+        const row = ui.row({
+            label: i18n('远程商品'),
+            value: i18n('请选择'),
+            next: true,
+            run: () => {
+                const sheet = openSheet({
+                    id: 'remote-products',
+                    title: i18n('远程商品'),
+                    subtitle: `${i18n('共')} ${total} ${i18n('件')}`,
+                    content: root,
+                    fullScreen: true,
+                    className: 'admin-mobile-overlay--pick has-search admin-mobile-overlay--products',
+                    primary: {label: i18n('完成'), run: handle => handle.close()},
+                    onClose: () => {
+                        store.appendChild(root);
+                        if (searchInput.value !== '') clearSearch.click();
+                    }
+                });
+                if (!sheet) return;
+                sheet.element.querySelector('.admin-mobile-overlay__head').appendChild(field);
+                sheet.element.appendChild(dock);
+            }
+        });
+        const required = ui.element('span', 'admin-mobile-field__required');
+        required.setAttribute('aria-hidden', 'true');
+        row.querySelector('strong').appendChild(required);
+        host.replaceChildren(ui.element('div', 'admin-mobile-group', row), store);
+        return {
+            surfaces: [root, field, dock],
+            setValue: text => { row.querySelector('.admin-mobile-row__value').textContent = text; }
+        };
+    };
     const mountRemoteProductPicker = (_formInstance, $container, groups) => {
         const host = $container?.get?.(0) || $container?.[0];
         if (!host) return null;
@@ -362,6 +413,7 @@
             icon.setAttribute('aria-hidden', 'true');
             return icon;
         };
+        const phone = mobileAdminEnabled();
         const pickerId = `md-remote-product-picker-${++remoteProductPickerSequence}`;
         const total = groups.reduce((count, group) => count + group.children.length, 0);
         const root = createElement('section', 'md-remote-product-picker');
@@ -508,8 +560,12 @@
         );
         empty.hidden = total > 0;
         list.appendChild(empty);
-        root.append(header, toolbar, list);
-        host.replaceChildren(root);
+        const sheet = phone ? mountPickerSheet({host, root, search, list, total, actions: [selectionButton, selectedCounter, expandButton]}) : null;
+        const surfaces = sheet ? sheet.surfaces : [root];
+        if (!sheet) {
+            root.append(header, toolbar, list);
+            host.replaceChildren(root);
+        }
 
         const applyExpanded = (record, expanded) => {
             record.node.classList.toggle('is-expanded', expanded);
@@ -544,6 +600,7 @@
             const allSelected = total > 0 && selected === total;
             selectedCounter.textContent = `${i18n('已选')} ${selected} ${i18n('件')}`;
             selectedCounter.classList.toggle('is-active', selected > 0);
+            if (sheet) sheet.setValue(selected > 0 ? selectedCounter.textContent : i18n('请选择'));
             selectionButton.disabled = total === 0;
             selectionButton.setAttribute('aria-label', allSelected ? i18n('清空全部已选商品') : i18n('选择全部商品'));
             selectionButton.setAttribute('aria-pressed', allSelected ? 'true' : 'false');
@@ -619,13 +676,13 @@
         };
         const onClick = event => {
             const button = event.target.closest?.('[data-action]');
-            if (!button || !root.contains(button)) return;
+            if (!button || !surfaces.some(surface => surface.contains(button))) return;
             const action = button.dataset.action;
 
             if (action === 'clear-search') {
                 searchInput.value = '';
                 applySearch();
-                searchInput.focus();
+                if (searchInput.isConnected) searchInput.focus();
                 return;
             }
             if (action === 'toggle-group') {
@@ -692,9 +749,11 @@
         };
         root.addEventListener('pointerdown', onPointerDown, true);
         root.addEventListener('focusin', onFocusIn, true);
-        root.addEventListener('input', onInput);
         root.addEventListener('change', onChange);
-        root.addEventListener('click', onClick);
+        surfaces.forEach(surface => {
+            surface.addEventListener('input', onInput);
+            surface.addEventListener('click', onClick);
+        });
         updateSelection();
         updateExpandButton();
 
@@ -702,9 +761,11 @@
             if (searchFrame) cancelFrame(searchFrame);
             root.removeEventListener('pointerdown', onPointerDown, true);
             root.removeEventListener('focusin', onFocusIn, true);
-            root.removeEventListener('input', onInput);
             root.removeEventListener('change', onChange);
-            root.removeEventListener('click', onClick);
+            surfaces.forEach(surface => {
+                surface.removeEventListener('input', onInput);
+                surface.removeEventListener('click', onClick);
+            });
         };
     };
     const normalizeImportTaskItem = value => {
@@ -1196,7 +1257,7 @@
         runImportTask(task);
         return true;
     };
-    const createImportTask = (taskStoreId, storeName, request, queue) => {
+    const createImportTask = (taskStoreId, storeName, request, queue, beforeOpen) => {
         const normalizedRequest = normalizeImportRequest(request);
         if (!normalizedRequest || !Array.isArray(queue) || queue.length === 0 || queue.length > 10000) return null;
         const task = normalizeImportTask({
@@ -1216,6 +1277,7 @@
             persistImportTasks();
             return null;
         }
+        if (beforeOpen) beforeOpen();
         openImportTaskLog(task);
         runImportTask(task);
         return task;
@@ -1631,7 +1693,7 @@
                                 btn: [util.icon("fa-duotone fa-regular fa-arrows-rotate") + "<span class='sync-item-btn'>" + i18n("开始同步") + "</span>", util.icon(`fa-duotone fa-regular fa-broom-wide`) + i18n("清空日志"), util.icon("fa-duotone fa-regular fa-xmark") + i18n("关闭")],
                                 content: '<textarea class="log-textarea form-control" style="width:100%;height:100%;resize:none;"></textarea>',
                                 area: mobile ? ["100%", "100%"] : ["860px", "660px"],
-                                skin: mobile ? 'admin-mobile-layer-popup admin-mobile-layer-popup--task admin-mobile-layer-popup--danger-action md-store-sync-log-layer' : 'md-store-sync-log-layer',
+                                skin: mobile ? 'admin-mobile-layer-popup admin-mobile-layer-popup--task md-store-sync-log-layer' : 'md-store-sync-log-layer',
                                 maxmin: !mobile,
                                 resize: !mobile,
                                 move: !mobile,
@@ -1779,6 +1841,14 @@
                                 $importPopupLayer = null;
                             };
 
+                            const productField = {
+                                title: false,
+                                name: "auth",
+                                type: "custom",
+                                complete: (form, dom) => mountRemoteProductPicker(form, dom, remoteGroups)
+                            };
+                            const phone = mobileAdminEnabled();
+
                             component.popup({
                                 submit: (result, index) => {
                                     if (!controllerActive) return;
@@ -1825,7 +1895,9 @@
                                         id,
                                         compactLogText(row?.name, 128) || `${i18n('店铺')} ${id}`,
                                         result,
-                                        queue
+                                        queue,
+                                        // The log takes the place of the form on the phone: left open, it would start the same import again
+                                        phone ? () => layer.close(index) : null
                                     );
                                     if (!task) {
                                         creatingImportTask = false;
@@ -1835,13 +1907,14 @@
                                     window.setTimeout(() => {
                                         creatingImportTask = false;
                                     }, 800);
-                                    bindLayerFocus($(`#layui-layer${index}`), true);
+                                    if (!phone) bindLayerFocus($(`#layui-layer${index}`), true);
                                     layer.msg(`${i18n('已创建入库任务，共')} ${queue.length} ${i18n('个商品')}`);
                                 },
                                 tab: [
                                     {
                                         name: util.icon("fa-duotone fa-regular fa-link") + i18n(" 接入货源"),
                                         form: [
+                                            ...(phone ? [productField] : []),
                                             {
                                                 title: "分类导入模式",
                                                 name: "category_mode",
@@ -1926,12 +1999,7 @@
                                                 placeholder: "请选择加价模板",
                                                 tips: "在【店铺共享 - 加价模板】里维护。模板可以一次配好游客价、会员价、每个会员等级的价格，还能对价格取整。模板选「成本价」且这家店铺开了「成本价基准用账号拿货价」时，按上游给你的拿货价加价，其余情况按上游商品价加价。后续远端价变动时也会按同一个模板重算"
                                             },
-                                            {
-                                                title: false,
-                                                name: "auth",
-                                                type: "custom",
-                                                complete: (form, dom) => mountRemoteProductPicker(form, dom, remoteGroups)
-                                            }
+                                            ...(phone ? [] : [productField])
                                         ]
                                     }
                                 ],
@@ -1982,7 +2050,7 @@
                     icon: 'fa-duotone fa-regular fa-trash-can',
                     class: "text-danger",
                     click: (event, value, row, index) => {
-                        message.ask("您确定要移除此远端店铺吗，此操作无法恢复", () => {
+                        const remove = () => {
                             if (!controllerActive) return;
                             const id = storeId(row?.id);
                             if (!id) {
@@ -1994,7 +2062,9 @@
                                 message.success("删除成功");
                                 table.refresh();
                             });
-                        });
+                        };
+                        if (mobileAdminEnabled()) AdminMobile.ask({title: i18n('删除「{name}」？').replace('{name}', () => row.name), text: i18n('删除后不可恢复。'), action: i18n('删除')}, remove);
+                        else message.ask("您确定要移除此远端店铺吗，此操作无法恢复", remove);
                     }
                 },
                 {

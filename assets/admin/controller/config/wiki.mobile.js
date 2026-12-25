@@ -1,367 +1,189 @@
 (function (window, document) {
     'use strict';
 
-    var previousController = window.AdminWikiMobileController;
-    if (previousController && typeof previousController.destroy === 'function') previousController.destroy();
-
+    // A plugin's documents on the phone: the text is the page, the list of documents and the search over them open as a sheet
     var api = window.AdminMobile;
     var body = document.body;
     if (!api || !body || !body.classList.contains('admin-wiki-page')) return;
 
-    var destroyed = false;
-    var menuPromise = null;
-    var menuAbort = null;
-    var installedMenu = null;
-    var installedHeader = null;
-    var docsSheet = null;
-    var docsPlaceholder = null;
-    var docsSidebar = null;
-    var shell = null;
-    var shellClickHandler = null;
-    var sidebarClickHandler = null;
-    var readyObserver = null;
-    var pageInertRecord = null;
-    var clearButtonBindings = [];
-    var docsifyPlugin = null;
-    var resourceRewrite = window.AdminWikiResourceRewrite;
-    var controller = null;
-    var pluginName = (document.title || '').split(' - ')[0].trim() || i18n('插件');
+    var root = document.documentElement;
+    var SOURCE = 'wiki';
+    var FIRST = 'adminWikiFirst';
+    var name = (document.title || '').split(' - ')[0].trim() || i18n('插件');
+    var title = name;
+    var menuRequest = null;
+    var closeDocs = null;
 
-    function adminMenu() {
-        return document.getElementById('kt_aside_menu');
+    /* Side menu: the page has none of its own, so 「全部」 reads the one of the dashboard */
+
+    function hasMenu() {
+        return !!document.getElementById('kt_aside_menu');
     }
 
-    function installAccountLinks(page) {
-        if (destroyed || document.getElementById('kt_header') || !page) return;
-        var source = page.getElementById('kt_header');
-        if (!source) return;
+    function installMenu(html) {
+        var page = new window.DOMParser().parseFromString(html, 'text/html');
+        var menu = page.getElementById('kt_aside_menu');
+        if (!menu) throw new Error(i18n('后台菜单不可用'));
+        if (hasMenu()) return;
+        // The version window belongs to the dashboard
+        menu.querySelectorAll('.latest-update').forEach(function (node) { node.classList.remove('latest-update'); });
         var header = document.createElement('div');
         header.id = 'kt_header';
-        header.hidden = true;
-        header.className = 'admin-wiki-menu-source';
-        header.setAttribute('aria-hidden', 'true');
-        ['/admin/store/home', '/admin/manage/set'].forEach(function (href) {
-            var link = source.querySelector('a[href="' + href + '"]');
-            if (link) header.appendChild(document.importNode(link, true));
+        ['a[href="/admin/store/home"]', 'a[href="/admin/manage/set"]', '#md-lang-menu'].forEach(function (selector) {
+            var node = page.querySelector('#kt_header ' + selector);
+            if (node) header.appendChild(document.importNode(node, true));
         });
-        if (header.children.length) {
-            body.appendChild(header);
-            installedHeader = header;
+        [document.importNode(menu, true), header].forEach(function (node) {
+            node.hidden = true;
+            node.classList.add('admin-wiki-menu-source');
+            body.appendChild(node);
+        });
+        api.navigation.rebuild();
+    }
+
+    function loadMenu() {
+        if (hasMenu()) return Promise.resolve();
+        if (!menuRequest) {
+            menuRequest = window.fetch('/admin/dashboard/index', {credentials: 'same-origin', headers: {'Accept': 'text/html'}}).then(function (response) {
+                if (!response.ok) throw new Error(i18n('后台菜单加载失败'));
+                return response.text();
+            }).then(installMenu).finally(function () { menuRequest = null; });
         }
+        return menuRequest;
     }
 
-    function installAdminMenu(source, page) {
-        if (destroyed || adminMenu() || !source) return adminMenu();
-        var clone = document.importNode(source, true);
-        clone.hidden = true;
-        clone.classList.add('admin-wiki-menu-source');
-        clone.setAttribute('aria-hidden', 'true');
-        body.appendChild(clone);
-        installedMenu = clone;
-        installAccountLinks(page);
-        if (api.navigation && typeof api.navigation.refresh === 'function') api.navigation.refresh();
-        return clone;
-    }
-
-    function loadAdminMenu() {
-        if (destroyed) return Promise.reject(new Error(i18n('Wiki 页面已销毁')));
-        if (adminMenu()) return Promise.resolve(adminMenu());
-        if (menuPromise) return menuPromise;
-        var abort = window.AbortController ? new window.AbortController() : null;
-        menuAbort = abort;
-        var request = {
-            credentials: 'same-origin',
-            headers: {'Accept': 'text/html'}
-        };
-        if (abort) request.signal = abort.signal;
-        menuPromise = window.fetch('/admin/dashboard/index', request).then(function (response) {
-            if (!response.ok) throw new Error(i18n('后台菜单加载失败'));
-            return response.text();
-        }).then(function (html) {
-            if (destroyed) throw new Error(i18n('Wiki 页面已销毁'));
-            var page = new window.DOMParser().parseFromString(html, 'text/html');
-            var source = page.getElementById('kt_aside_menu');
-            if (!source) throw new Error(i18n('后台菜单不可用'));
-            return installAdminMenu(source, page);
-        }).catch(function (error) {
-            menuPromise = null;
-            throw error;
-        }).finally(function () {
-            if (menuAbort === abort) menuAbort = null;
+    function menuFailed() {
+        if (!api.isEnabled()) return;
+        api.openSheet({
+            id: 'wiki-menu-error',
+            title: i18n('全部'),
+            content: api.ui.empty({
+                icon: 'cloud',
+                title: i18n('暂时无法读取后台菜单'),
+                action: {label: i18n('返回后台'), run: function () { window.location.href = '/admin/dashboard/index'; }}
+            })
         });
-        return menuPromise;
     }
 
-    function menuError() {
-        if (destroyed || !api.isEnabled()) return;
-        if (!api.openSheet) {
-            window.location.href = '/admin/dashboard/index';
+    /* Documents */
+
+    /** docsify scrolls to a heading only after a link it saw being pressed, and not at all to the address it is on */
+    function visit(href, hash) {
+        if (href === window.location.href) {
+            var heading = document.getElementById(decodeURIComponent(hash.split('?id=')[1] || ''));
+            window.scrollTo({top: heading ? window.scrollY + heading.getBoundingClientRect().top - window.$docsify.topMargin : 0, behavior: 'smooth'});
             return;
         }
-        var content = document.createElement('div');
-        content.className = 'admin-wiki-menu-error';
-        content.innerHTML = '<span class="material-icons-outlined" aria-hidden="true">cloud_off</span>' +
-            '<strong>' + i18n('暂时无法读取后台菜单') + '</strong><small>' + i18n('可以返回后台后继续操作') + '</small>' +
-            '<a href="/admin/dashboard/index">' + i18n('返回后台') + '</a>';
-        api.openSheet({id: 'wiki-menu-error', title: '全部功能', content: content});
+        var step = document.createElement('a');
+        step.href = href;
+        body.appendChild(step);
+        step.click();
+        step.remove();
     }
 
-    function setPageInert(inert) {
-        if (destroyed && inert) return;
-        var main = document.querySelector('.admin-wiki-page > main');
-        if (inert) {
-            if (!main || pageInertRecord) return;
-            pageInertRecord = {
-                element: main,
-                hadInert: main.hasAttribute('inert'),
-                ariaHidden: main.getAttribute('aria-hidden')
-            };
-            main.setAttribute('inert', '');
-            main.setAttribute('aria-hidden', 'true');
-            return;
-        }
-        if (!pageInertRecord) return;
-        if (!pageInertRecord.hadInert) pageInertRecord.element.removeAttribute('inert');
-        if (pageInertRecord.ariaHidden === null) pageInertRecord.element.removeAttribute('aria-hidden');
-        else pageInertRecord.element.setAttribute('aria-hidden', pageInertRecord.ariaHidden);
-        pageInertRecord = null;
-    }
-
-    function restoreDocsSidebar() {
-        if (docsPlaceholder && docsPlaceholder.parentNode && docsSidebar) {
-            docsPlaceholder.parentNode.replaceChild(docsSidebar, docsPlaceholder);
-        }
-        if (docsSidebar && sidebarClickHandler) docsSidebar.removeEventListener('click', sidebarClickHandler, true);
-        docsPlaceholder = null;
-        docsSidebar = null;
-        sidebarClickHandler = null;
-        docsSheet = null;
-    }
-
-    function navigateFromDocs(link, event) {
-        if (destroyed) return;
-        var raw = link.getAttribute('href') || '';
-        if (!raw || /^javascript:/i.test(raw) || link.target === '_blank' || link.hasAttribute('download')) return;
-        var target;
-        try { target = new URL(link.href, window.location.href); } catch (error) { return; }
-        if (target.origin !== window.location.origin || target.pathname !== window.location.pathname) return;
+    function follow(event) {
+        var link = event.target.closest('a[href]');
+        if (!link || link.target === '_blank') return;
+        if (link.origin !== window.location.origin || link.pathname !== window.location.pathname) return;
         event.preventDefault();
         event.stopImmediatePropagation();
-        var navigate = function () { window.location.href = target.href; };
-        if (typeof api.dismissAllThen === 'function') api.dismissAllThen(navigate);
-        else {
-            if (docsSheet && typeof docsSheet.close === 'function') docsSheet.close();
-            navigate();
-        }
+        api.dismissAllThen(visit.bind(null, link.href, link.hash));
     }
 
     function openDocs() {
-        if (destroyed || docsSheet || !api.isEnabled() || typeof api.openSheet !== 'function') return;
         var sidebar = document.querySelector('main > aside.sidebar');
-        if (!sidebar || !sidebar.parentNode) return;
-        docsSidebar = sidebar;
-        docsPlaceholder = document.createComment('admin-wiki-sidebar');
-        sidebar.parentNode.insertBefore(docsPlaceholder, sidebar);
-        sidebarClickHandler = function (event) {
-            var link = event.target.closest && event.target.closest('a[href]');
-            if (link) navigateFromDocs(link, event);
+        if (closeDocs || !sidebar) return;
+        var place = document.createComment('sidebar');
+        sidebar.replaceWith(place);
+        sidebar.addEventListener('click', follow, true);
+        closeDocs = function () {
+            closeDocs = null;
+            sidebar.removeEventListener('click', follow, true);
+            place.replaceWith(sidebar);
         };
-        sidebar.addEventListener('click', sidebarClickHandler, true);
-        docsSheet = api.openSheet({
+        var sheet = api.openSheet({
             id: 'wiki-documents',
-            title: pluginName + i18n(' 文档'),
-            subtitle: i18n('搜索或选择帮助主题'),
+            title: i18n('文档'),
             content: sidebar,
             fullScreen: true,
             className: 'admin-wiki-docs-sheet',
-            onClose: restoreDocsSidebar
+            onClose: function () { if (closeDocs) closeDocs(); }
         });
-        if (!docsSheet) {
-            restoreDocsSidebar();
-            return;
-        }
-        window.requestAnimationFrame(function () {
-            if (destroyed || !api.isEnabled() || !sidebar.isConnected) return;
-            var search = sidebar.querySelector('.search input[type="search"]');
-            if (search) search.focus({preventScroll: true});
-        });
+        if (!sheet) closeDocs();
     }
 
-    function configureShell() {
-        if (destroyed || !api.isEnabled()) return;
-        shell = api.shell && api.shell.ensure ? api.shell.ensure() : document.getElementById('admin-mobile-shell');
-        if (!shell) return;
-        if (api.shell) {
-            api.shell.setTitle(pluginName);
-            api.shell.setSearch({
-                source: 'wiki-document',
-                priority: 100,
-                placeholder: '搜索或浏览文档',
-                run: openDocs
-            });
-        }
-        if (!shellClickHandler) {
-            shellClickHandler = function (event) {
-                var all = event.target.closest && event.target.closest('[data-admin-mobile-all]');
-                if (!all || adminMenu()) return;
-                event.preventDefault();
-                event.stopImmediatePropagation();
-                all.setAttribute('aria-busy', 'true');
-                loadAdminMenu().then(function () {
-                    if (destroyed || !api.isEnabled() || !all.isConnected) return;
-                    all.removeAttribute('aria-busy');
-                    if (api.navigation && typeof api.navigation.openAll === 'function') api.navigation.openAll();
-                }).catch(function () {
-                    if (all.isConnected) all.removeAttribute('aria-busy');
-                    if (destroyed || !api.isEnabled()) return;
-                    menuError();
-                });
-            };
-            shell.addEventListener('click', shellClickHandler, true);
-        }
-        if (api.isEnabled()) loadAdminMenu().catch(function () {});
-    }
-
-    function configureHomeLink() {
-        if (destroyed) return;
-        var link = document.querySelector('main > aside.sidebar .app-name-link');
-        if (!link) return;
-        link.href = window.location.pathname + window.location.search + '#/';
-        link.removeAttribute('target');
-        link.setAttribute('aria-label', pluginName + i18n(' 文档首页'));
-    }
-
-    function configureSearchClear() {
-        if (destroyed) return;
-        var clear = document.querySelector('main > aside.sidebar .search .clear-button');
-        if (!clear || clear.hasAttribute('data-admin-wiki-clear-ready')) return;
-        clear.setAttribute('data-admin-wiki-clear-ready', '');
+    /** docsify draws the clear button as a plain box */
+    function nameClearButton() {
+        var clear = document.querySelector('.sidebar .search .clear-button');
+        if (!clear || clear.hasAttribute('role')) return;
         clear.setAttribute('role', 'button');
         clear.setAttribute('tabindex', '0');
         clear.setAttribute('aria-label', i18n('清除文档搜索'));
-        var handler = function (event) {
+        clear.addEventListener('keydown', function (event) {
             if (event.key !== 'Enter' && event.key !== ' ') return;
             event.preventDefault();
             clear.click();
-        };
-        clear.addEventListener('keydown', handler);
-        clearButtonBindings.push({element: clear, handler: handler});
-    }
-
-    function neutralizeNavigationButtons() {
-        if (destroyed) return;
-        document.querySelectorAll('main > button.sidebar-toggle:not([type]), main > aside.sidebar button:not([type])').forEach(function (button) {
-            button.type = 'button';
         });
     }
 
-    function docsReady() {
-        if (destroyed || !document.querySelector('main > aside.sidebar')) return false;
-        configureHomeLink();
-        configureSearchClear();
-        neutralizeNavigationButtons();
-        configureShell();
-        return true;
+    /* Page */
+
+    /** The heading of the document is the title of the page; the one in the text stays for the wide layout */
+    function readTitle() {
+        var heading = document.querySelector('.markdown-section > h1:first-child');
+        title = heading ? heading.textContent.trim() || name : name;
+        if (api.isEnabled()) api.shell.setTitle(title);
     }
 
-    function watchDocs() {
-        if (destroyed || docsReady() || !window.MutationObserver) return;
-        readyObserver = new MutationObserver(function () {
-            if (destroyed || !docsReady()) return;
-            readyObserver.disconnect();
-            readyObserver = null;
-        });
-        readyObserver.observe(document.getElementById('app') || body, {childList: true, subtree: true});
+    /** The page opens in a tab of its own, where nothing lies behind the first document */
+    function markFirst() {
+        if (window.history.length > 1) return;
+        var state = Object.assign({}, window.history.state || {});
+        state[FIRST] = true;
+        window.history.replaceState(state, '', window.location.href);
     }
 
-    function cancelMenuLoad() {
-        if (menuAbort) menuAbort.abort();
-        menuAbort = null;
-        menuPromise = null;
+    function back() {
+        if (window.history.state && window.history.state[FIRST]) window.location.href = '/admin/plugin/index';
+        else window.history.back();
     }
 
-    function detachShellHandler() {
-        if (shell && shellClickHandler) shell.removeEventListener('click', shellClickHandler, true);
-        if (shell) shell.querySelectorAll('[data-admin-mobile-all][aria-busy="true"]').forEach(function (button) {
-            button.removeAttribute('aria-busy');
-        });
-        shellClickHandler = null;
+    function configure() {
+        if (!api.isEnabled()) return;
+        api.shell.setTitle(title);
+        api.shell.setBack(SOURCE, back);
+        api.shell.setActions(SOURCE, [{id: 'documents', icon: 'list', label: i18n('文档'), run: openDocs}]);
+        loadMenu().catch(function () {});
     }
 
-    function handleMobileMount() {
-        configureShell();
-    }
-
-    function handleMobileUnmount() {
-        cancelMenuLoad();
-        detachShellHandler();
-        restoreDocsSidebar();
-        setPageInert(false);
-        if (api.shell && typeof api.shell.clearSearch === 'function') api.shell.clearSearch('wiki-document');
-    }
-
-    function handleOverlayOpen() {
-        setPageInert(true);
-    }
-
-    function handleOverlayClose(event) {
-        if (!event.detail || Number(event.detail.remaining || 0) < 1) setPageInert(false);
-    }
-
-    function destroy() {
-        if (destroyed) return;
-        destroyed = true;
-        cancelMenuLoad();
-        if (readyObserver) readyObserver.disconnect();
-        readyObserver = null;
-        detachShellHandler();
-        restoreDocsSidebar();
-        setPageInert(false);
-        clearButtonBindings.splice(0).forEach(function (binding) {
-            binding.element.removeEventListener('keydown', binding.handler);
-            binding.element.removeAttribute('data-admin-wiki-clear-ready');
-        });
-        document.removeEventListener('admin:mobile:mount', handleMobileMount);
-        document.removeEventListener('admin:mobile:unmount', handleMobileUnmount);
-        document.removeEventListener('admin:mobile:overlayopen', handleOverlayOpen);
-        document.removeEventListener('admin:mobile:overlayclose', handleOverlayClose);
-        window.removeEventListener('pagehide', destroy);
-        if (window.jQuery) window.jQuery(document).off('pjax:beforeReplace.adminWikiMobile');
-        else document.removeEventListener('pjax:beforeReplace', destroy);
-        if (window.$docsify && Array.isArray(window.$docsify.plugins) && docsifyPlugin) {
-            var pluginIndex = window.$docsify.plugins.indexOf(docsifyPlugin);
-            if (pluginIndex >= 0) window.$docsify.plugins.splice(pluginIndex, 1);
-        }
-        if (installedMenu && installedMenu.parentNode) installedMenu.remove();
-        if (installedHeader && installedHeader.parentNode) installedHeader.remove();
-        installedMenu = null;
-        installedHeader = null;
-        if (api.shell && typeof api.shell.clearSearch === 'function') api.shell.clearSearch('wiki-document');
-        if (resourceRewrite && typeof resourceRewrite.destroy === 'function') resourceRewrite.destroy();
-        if (window.AdminWikiMobileController === controller) window.AdminWikiMobileController = null;
+    function setPageInert(inert) {
+        var main = document.querySelector('.admin-wiki-page > main');
+        if (main) main.inert = inert;
     }
 
     window.$docsify = window.$docsify || {};
-    docsifyPlugin = function (hook) {
-        hook.mounted(function () { if (!destroyed) docsReady(); });
-        hook.doneEach(function () {
-            if (destroyed) return;
-            configureHomeLink();
-            configureSearchClear();
-            neutralizeNavigationButtons();
-            if (api.isEnabled() && api.shell) api.shell.setTitle(pluginName);
-        });
-    };
-    window.$docsify.plugins = (window.$docsify.plugins || []).concat(docsifyPlugin);
+    if (api.isEnabled()) {
+        window.$docsify.topMargin = document.querySelector('[data-admin-mobile-appbar]').offsetHeight + 12;
+        // By its own address the first document is marked in the list and shows its headings there
+        if (/^(?:#\/?)?$/.test(window.location.hash)) window.history.replaceState(window.history.state, '', '#/' + String(window.$docsify.homepage || 'README.md').replace(/\.md$/i, ''));
+    }
+    window.$docsify.plugins = (window.$docsify.plugins || []).concat(function (hook) {
+        hook.mounted(nameClearButton);
+        hook.ready(markFirst);
+        hook.doneEach(readTitle);
+    });
 
-    controller = {destroy: destroy};
-    window.AdminWikiMobileController = controller;
-    document.addEventListener('admin:mobile:mount', handleMobileMount);
-    document.addEventListener('admin:mobile:unmount', handleMobileUnmount);
-    document.addEventListener('admin:mobile:overlayopen', handleOverlayOpen);
-    document.addEventListener('admin:mobile:overlayclose', handleOverlayClose);
-    window.addEventListener('pagehide', destroy, {once: true});
-    if (window.jQuery) window.jQuery(document).off('pjax:beforeReplace.adminWikiMobile').on('pjax:beforeReplace.adminWikiMobile', destroy);
-    else document.addEventListener('pjax:beforeReplace', destroy);
-    watchDocs();
+    document.addEventListener('admin:mobile:mount', configure);
+    document.addEventListener('admin:mobile:unmount', function () {
+        if (closeDocs) closeDocs();
+        setPageInert(false);
+    });
+    document.addEventListener('admin:mobile:overlayopen', function () { setPageInert(true); });
+    document.addEventListener('admin:mobile:overlayclose', function (event) {
+        if (!event.detail || !event.detail.remaining) setPageInert(false);
+    });
+    new MutationObserver(function () {
+        if (root.hasAttribute('data-admin-mobile-view') && !hasMenu()) loadMenu().catch(menuFailed);
+    }).observe(root, {attributes: true, attributeFilter: ['data-admin-mobile-view']});
+    configure();
 }(window, document));

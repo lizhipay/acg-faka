@@ -47,7 +47,10 @@
         });
         return node;
     };
-    const mi = (name, cls) => h('span', {class: 'material-icons-outlined' + (cls ? ' ' + cls : ''), 'aria-hidden': 'true', text: name});
+    const phone = () => (window.AdminMobile && AdminMobile.isEnabled() ? AdminMobile : null);
+    const mi = (name, cls) => (phone()
+        ? phone().iconNode(name, cls)
+        : h('span', {class: 'material-icons-outlined' + (cls ? ' ' + cls : ''), 'aria-hidden': 'true', text: name}));
     const reducedMotion = () => typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
     const int = value => Math.max(0, Math.trunc(Number(value) || 0));
@@ -731,7 +734,7 @@
 
     /* ---------- lightbox ---------- */
 
-    const lb = {root: null};
+    const lb = {root: null, sheet: null};
 
     const lightbox = options => {
         ensureStyle();
@@ -1084,7 +1087,17 @@
         document.addEventListener('keydown', onKey, true);
         document.addEventListener('focusin', onFocusIn);
         window.addEventListener('resize', onResize);
-        document.body.appendChild(root);
+        //On the phone the viewer is a page of its own, so the back gesture closes it and nothing else
+        if (phone()) {
+            lb.sheet = phone().openSheet({
+                id: 'store-photo', title: i18n('图片预览'), fullScreen: true, className: 'admin-mobile-overlay--photo', content: root,
+                onClose: () => {
+                    if (lb.root === root) closeLightbox(true);
+                }
+            });
+        } else {
+            document.body.appendChild(root);
+        }
         show(state.index, 0);
         window.requestAnimationFrame(() => root.classList.add('is-open'));
         window.setTimeout(() => lb.root === root && root.classList.add('is-open'), 40);
@@ -1094,15 +1107,17 @@
     function closeLightbox(immediate) {
         const root = lb.root;
         if (!root) return;
-        const state = lb.state;
+        const {state, sheet} = lb;
         if (lb.cleanup) lb.cleanup();
         lb.root = null;
         lb.state = null;
         lb.cleanup = null;
+        lb.sheet = null;
         root.classList.remove('is-open');
         root.classList.add('is-closing');
         if (immediate || reducedMotion()) root.remove();
         else window.setTimeout(() => root.remove(), 180);
+        if (sheet) sheet.commit();
         if (immediate || !state) return;
         //The tile that opened the viewer may be gone (image removed): fall back to a nearby control
         let target = state.opener && state.opener.isConnected ? state.opener : null;

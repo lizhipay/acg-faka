@@ -1,5 +1,5 @@
 /*
- * 记录抽屉（会员、商品详情）。电脑版：右侧抽屉；手机版（.md-rd--app）：整页推入的 App 式详情页。
+ * 记录抽屉（会员、商品详情）：电脑版的右侧抽屉。手机版是推入的整页，样式在 mobile/detail.css。
  * 颜色、圆角、阴影全部走 md-tokens.css 的令牌，深色模式自动跟随。由 assets/admin/js/record-drawer/drawer.js 按需载入。
  */
 
@@ -71,7 +71,6 @@ table.md-rd-clickable > tbody > tr[data-index] { cursor: pointer; }
   border-bottom: 1px solid var(--md-divider);
   flex-shrink: 0;
 }
-.md-rd__back { display: none; }
 .md-rd__titles { flex: 1; min-width: 0; }
 .md-rd__title {
   display: flex;
@@ -630,207 +629,11 @@ table.md-rd-clickable > tbody > tr[data-index] { cursor: pointer; }
 .md-rd-skel--tile { height: 74px; border-radius: 12px; }
 @keyframes md-rd-breathe { 0%, 100% { opacity: 1; } 50% { opacity: .5; } }
 
-.md-rd-danger { display: none; }
-
 @media (max-width: 720px) {
   .md-rd { --md-rd-pad: 18px; }
   .md-rd-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .md-rd-kv { grid-template-columns: minmax(0, 1fr); }
 }
-
-/* =====================================================================
- * 手机版：整页推入的 App 式详情页
- * ===================================================================== */
-html.md-rd-open[data-admin-layout="mobile"], html.md-rd-open[data-admin-layout="mobile"] body { overflow: hidden !important; }
-.md-rd.md-rd--app { --md-rd-pad: 16px; --md-rd-gap: 20px; --md-rd-radius: 14px; z-index: 11500; }
-.md-rd--app .md-rd__scrim { background: rgba(0, 0, 0, .18); opacity: 0; }
-.md-rd--app.is-open .md-rd__scrim { opacity: 0; }
-.md-rd--app.is-dragging .md-rd__scrim { opacity: calc(var(--md-rd-drag, 1) * 1); transition: none; }
-.md-rd--app .md-rd__panel {
-  inset: 0;
-  width: 100%;
-  border-left: 0;
-  box-shadow: -18px 0 40px -18px rgba(0, 0, 0, .35);
-  background: var(--md-bg);
-  opacity: 1;
-  transform: translateX(100%);
-  transition: transform .38s cubic-bezier(.32, .72, 0, 1);
-}
-.md-rd--app.is-open .md-rd__panel { transform: none; }
-.md-rd--app.is-closing .md-rd__panel { opacity: 1; transform: translateX(100%); transition: transform .28s cubic-bezier(.4, 0, 1, 1); }
-.md-rd--app.is-dragging .md-rd__panel { transition: none; }
-.md-rd--app .md-rd__head {
-  display: grid;
-  grid-template-columns: minmax(88px, 1fr) minmax(0, auto) minmax(88px, 1fr);
-  gap: 4px;
-  min-height: calc(52px + env(safe-area-inset-top, 0px));
-  padding: env(safe-area-inset-top, 0px) 6px 0;
-  border-bottom: .5px solid transparent;
-  background: var(--md-bg);
-  transition: background-color .2s ease, border-color .2s ease;
-}
-.md-rd--app.is-condensed .md-rd__head { background: var(--md-surface); border-bottom-color: var(--md-divider); }
-.md-rd--app .md-rd__back {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  justify-self: start;
-  max-width: 100%;
-  height: 44px;
-  padding: 0 8px 0 6px;
-  border: 0;
-  background: transparent;
-  color: var(--md-primary);
-  font: inherit;
-  font-size: 16px;
-  cursor: pointer;
-  -webkit-tap-highlight-color: transparent;
-}
-.md-rd--app .md-rd__back i { font-size: 18px; }
-.md-rd--app .md-rd__back span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.md-rd--app .md-rd__back:active { opacity: .5; }
-.md-rd--app .md-rd__titles { text-align: center; opacity: 0; transition: opacity .2s ease; }
-.md-rd--app.is-condensed .md-rd__titles { opacity: 1; }
-.md-rd--app .md-rd__title { justify-content: center; font-size: 16px; font-weight: 600; }
-.md-rd--app .md-rd__sub { display: none; }
-.md-rd--app .md-rd__tools { justify-self: end; }
-.md-rd--app .md-rd__close, .md-rd--app .md-rd__nav, .md-rd--app .md-rd__custom-tools { display: none !important; }
-.md-rd--app .md-rd__menu-btn { display: inline-grid; width: 44px; height: 44px; color: var(--md-primary); font-size: 18px; }
-.md-rd--app .md-rd__menu-btn[hidden] { display: none; }
-.md-rd--app .md-rd__body { padding: 6px 16px calc(36px + env(safe-area-inset-bottom, 0px)); -webkit-overflow-scrolling: touch; }
-
-.md-rd--app .md-rd-hero { flex-direction: column; gap: 10px; padding: 4px 0 2px; text-align: center; }
-.md-rd--app .md-rd-avatar.is-xl { width: 84px; height: 84px; font-size: 30px; }
-.md-rd--app .md-rd-avatar.is-xl.is-rounded { border-radius: 22px; }
-.md-rd--app .md-rd-hero__name { justify-content: center; }
-.md-rd--app .md-rd-hero__title { font-size: 22px; font-weight: 700; white-space: normal; text-align: center; overflow-wrap: anywhere; }
-.md-rd--app .md-rd-hero__chips, .md-rd--app .md-rd-hero__meta { justify-content: center; }
-
-/* 操作：一排圆角方块按钮（图标在上、字在下），像系统通讯录 */
-.md-rd--app .md-rd-actions { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
-.md-rd--app .md-rd-btn {
-  flex-direction: column;
-  gap: 6px;
-  height: auto;
-  min-height: 62px;
-  padding: 10px 4px 9px;
-  border: 0;
-  border-radius: 14px;
-  background: var(--md-surface);
-  color: var(--md-primary);
-  font-size: 11.5px;
-  font-weight: 550;
-  box-shadow: none;
-  -webkit-tap-highlight-color: transparent;
-}
-.md-rd--app .md-rd-btn i { font-size: 19px; }
-.md-rd--app .md-rd-btn.is-primary { background: var(--md-primary); color: var(--md-on-primary); }
-.md-rd--app .md-rd-btn.is-danger { color: var(--md-error); }
-.md-rd--app .md-rd-btn.is-success { color: var(--md-success); }
-.md-rd--app .md-rd-btn.is-warning { color: var(--md-warning); }
-.md-rd--app .md-rd-btn:active:not(:disabled) { transform: scale(.96); opacity: .85; }
-.md-rd--app .md-rd-btn__label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
-
-.md-rd--app .md-rd-alerts { border: 0; border-radius: 14px; }
-.md-rd--app .md-rd-alerts > * + * { border-top: .5px solid var(--md-divider); }
-.md-rd--app .md-rd-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); border: 0; border-radius: 14px; }
-.md-rd--app .md-rd-stat { padding: 13px 14px; border-left: 0; }
-.md-rd--app .md-rd-stat:nth-child(2n) { border-left: .5px solid var(--md-divider); }
-.md-rd--app .md-rd-stat:nth-child(n+3) { border-top: .5px solid var(--md-divider); }
-
-/* 快捷功能：分组清单（iOS 设置的样子），即时信息靠右 */
-.md-rd--app .md-rd-quick { display: block; overflow: hidden; border: 0; border-radius: 14px; background: var(--md-surface); }
-.md-rd--app .md-rd-quick__item {
-  width: 100%;
-  min-height: 54px;
-  padding: 10px 14px;
-  border: 0;
-  border-radius: 0;
-  background: transparent;
-  box-shadow: none;
-  transform: none;
-}
-.md-rd--app .md-rd-quick__item:hover:not(:disabled) { box-shadow: none; transform: none; }
-.md-rd--app .md-rd-quick__item:active:not(:disabled) { background: var(--md-hover-overlay); transform: none; }
-.md-rd--app .md-rd-quick__item + .md-rd-quick__item::before {
-  content: '';
-  position: absolute;
-  top: 0;
-  left: 58px;
-  right: 0;
-  height: .5px;
-  background: var(--md-divider);
-}
-.md-rd--app .md-rd-quick__icon { width: 32px; height: 32px; border-radius: 9px; font-size: 15px; }
-.md-rd--app .md-rd-quick__text { flex-direction: row; align-items: baseline; justify-content: space-between; gap: 12px; }
-.md-rd--app .md-rd-quick__text strong { flex-shrink: 0; font-size: 15.5px; font-weight: 500; }
-.md-rd--app .md-rd-quick__detail { min-width: 0; font-size: 14px; text-align: right; }
-.md-rd--app .md-rd-quick__go { font-size: 13px; color: var(--md-on-surface-dis); opacity: 1; }
-.md-rd--app .md-rd-footlink { margin-top: 8px; padding: 13px; border-radius: 14px; background: var(--md-surface); font-size: 15px; }
-
-/* 分页签：可横滑的胶囊 */
-.md-rd--app .md-rd-tabs {
-  top: -6px;
-  gap: 6px;
-  margin: var(--md-rd-gap) -16px 0;
-  padding: 8px 16px;
-  border-bottom: 0;
-  background: var(--md-bg);
-}
-.md-rd--app .md-rd-tab {
-  height: 34px;
-  padding: 0 14px;
-  border-radius: var(--md-radius-pill);
-  background: var(--md-surface);
-  color: var(--md-on-surface-med);
-  font-size: 14px;
-  -webkit-tap-highlight-color: transparent;
-}
-.md-rd--app .md-rd-tab.is-active { background: var(--md-on-surface); color: var(--md-surface); }
-.md-rd--app .md-rd-tab.is-active::after { display: none; }
-.md-rd--app .md-rd-tab.is-active .md-rd-tab__count { background: rgba(255, 255, 255, .2); color: inherit; }
-:root[data-theme="dark"] .md-rd--app .md-rd-tab.is-active .md-rd-tab__count { background: rgba(0, 0, 0, .18); }
-.md-rd--app .md-rd-pane { padding-top: 6px; }
-
-/* 键值：一行一项，左标签右值 */
-.md-rd--app .md-rd-section__title { padding-left: 14px; font-size: 13px; font-weight: 500; }
-.md-rd--app .md-rd-kv { display: block; padding: 0 14px; border-radius: 14px; background: var(--md-surface); }
-.md-rd--app .md-rd-kv__item { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; min-height: 46px; padding: 12px 0; }
-.md-rd--app .md-rd-kv__item + .md-rd-kv__item { border-top: .5px solid var(--md-divider); }
-.md-rd--app .md-rd-kv dt { flex-shrink: 0; margin: 0; font-size: 15px; font-weight: 400; color: var(--md-on-surface); }
-.md-rd--app .md-rd-kv dd { min-width: 0; font-size: 15px; color: var(--md-on-surface-med); text-align: right; }
-.md-rd--app .md-rd-copy { opacity: 1; }
-
-.md-rd--app .md-rd-rows__list { border: 0; border-radius: 14px; }
-.md-rd--app .md-rd-row { min-height: 62px; padding: 11px 14px; border-top: 0; }
-.md-rd--app .md-rd-row + .md-rd-row { box-shadow: inset 0 .5px 0 0 var(--md-divider); }
-.md-rd--app .md-rd-row.is-link:active { background: var(--md-hover-overlay); }
-.md-rd--app .md-rd-row__title { font-size: 15px; font-weight: 500; }
-.md-rd--app .md-rd-row__sub { font-size: 13px; }
-.md-rd--app .md-rd-row__value { font-size: 15px; }
-.md-rd--app .md-rd-more { border-style: solid; border-color: transparent; background: var(--md-surface); height: 46px; border-radius: 14px; color: var(--md-primary); font-size: 15px; }
-.md-rd--app .md-rd-empty { border: 0; background: var(--md-surface); }
-.md-rd--app .md-rd-trend { height: 64px; }
-
-/* 危险操作：页面最下方一组红字 */
-.md-rd--app .md-rd-danger { display: block; overflow: hidden; border-radius: 14px; background: var(--md-surface); }
-.md-rd-danger__item {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  width: 100%;
-  min-height: 50px;
-  border: 0;
-  background: transparent;
-  color: var(--md-error);
-  font: inherit;
-  font-size: 16px;
-  -webkit-tap-highlight-color: transparent;
-}
-.md-rd-danger__item + .md-rd-danger__item { box-shadow: inset 0 .5px 0 0 var(--md-divider); }
-.md-rd-danger__item:active { background: var(--md-hover-overlay); }
-.md-rd-danger__item:disabled { opacity: .45; }
 
 @media (prefers-reduced-motion: reduce) {
   .md-rd__panel, .md-rd__scrim, .md-rd-menu, .md-rd-pane.is-entering { transition: none !important; animation: none !important; }
@@ -853,20 +656,6 @@ html.md-rd-open[data-admin-layout="mobile"], html.md-rd-open[data-admin-layout="
 .md-rd-compose-to { padding: 8px 12px; border-radius: 8px; background: var(--md-rd-fill); font-weight: 550; }
 
 .md-rd__panel:focus, .md-rd__panel:focus-visible { outline: none; }
-/* 手机版：提醒条与区块标题里的小按钮保持横排文字按钮，不套用底部那排方块按钮的样子 */
-.md-rd--app .md-rd-alert .md-rd-btn, .md-rd--app .md-rd-btn--sm {
-  flex-direction: row;
-  gap: 5px;
-  min-height: 0;
-  height: 32px;
-  padding: 0 10px;
-  border-radius: 9px;
-  background: transparent;
-  font-size: 14px;
-}
-.md-rd--app .md-rd-alert .md-rd-btn i, .md-rd--app .md-rd-btn--sm i { font-size: 13px; }
-.md-rd--app .md-rd-section__head .md-rd-btn--sm.is-danger { background: rgba(var(--md-error-rgb), .08); }
-.md-rd--app .md-rd-empty .md-rd-btn { flex-direction: row; min-height: 0; height: 36px; padding: 0 14px; }
 .md-rd-mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12.5px; }
 .md-rd-hero__meta .md-rd-link { color: var(--md-on-surface-med); }
 .md-rd-hero__meta .md-rd-link:hover { color: var(--md-primary); }

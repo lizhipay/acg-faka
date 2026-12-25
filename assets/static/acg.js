@@ -11,6 +11,16 @@ function acgT(text) {
     return typeof i18n === 'function' ? i18n(text) : text;
 }
 
+//放进标签属性的文字；& 不动，入库时已经是实体写法
+function acgAttr(value) {
+    return String(value == null ? '' : value).replace(/["'<>`]/g, c => '&#' + c.charCodeAt(0) + ';');
+}
+
+//放进 [data-sku="…"] 这类选择器里的文字
+function acgSelector(value) {
+    return String(value == null ? '' : value).replace(/["\\]/g, '\\$&');
+}
+
 //请求没拿到正常响应（服务器出错、断网）时的统一结果（#1196）：服务端回了 JSON 就用它的提示
 function acgHttpFailure(xhr) {
     var status = xhr && xhr.status ? xhr.status : 0;
@@ -259,18 +269,44 @@ function acgWatchCheckout() {
     acgResumeCheckout();
 }
 
+//清掉分类、商品清单的本地缓存：过期的、剩余时间比 limit 秒还长的（时间填 0 曾经会存成「永不过期」）；limit = 0 时全部清掉
+function acgSweepCache(limit) {
+    try {
+        Object.keys(localStorage).filter(key => key.startsWith('cache_/user/api/')).forEach(key => {
+            let item = null;
+            try {
+                item = JSON.parse(localStorage.getItem(key));
+            } catch (e) {
+            }
+            const left = item ? item.time + item.expire - Math.round(Date.now() / 1000) : 0;
+            if (!(left > 0 && left <= limit)) {
+                localStorage.removeItem(key);
+            }
+        });
+    } catch (e) {
+    }
+}
+
 let acg = {
+    //缓存只是让清单出得快：空间写满、浏览器禁用存储时当作没有缓存，不能连带让清单出不来
     setCache(key, value, expire = 0) {
-        localStorage.setItem("cache_" + key, JSON.stringify({
-            data: value, expire: expire, time: Math.round(new Date().getTime() / 1000)
-        }));
+        try {
+            localStorage.setItem("cache_" + key, JSON.stringify({
+                data: value, expire: expire, time: Math.round(new Date().getTime() / 1000)
+            }));
+        } catch (e) {
+            acgSweepCache(0);
+        }
     }, getCache(key) {
         key = "cache_" + key;
-        let item = localStorage.getItem(key);
+        let item = null;
+        try {
+            item = JSON.parse(localStorage.getItem(key));
+        } catch (e) {
+        }
         if (!item) {
             return null;
         }
-        item = JSON.parse(item);
         if (item.expire != 0 && Math.round(new Date().getTime() / 1000) > item.time + item.expire) {
             localStorage.removeItem(key);
             return null;
@@ -350,7 +386,10 @@ let acg = {
     }, ready(fromId, callback) {
         let from = parseInt(fromId);
         if (from !== 0) {
-            localStorage.setItem("from_id", from);
+            try {
+                localStorage.setItem("from_id", from);
+            } catch (e) {
+            }
         }
 
         if (typeof cache_status != "undefined") {
@@ -358,7 +397,13 @@ let acg = {
         }
 
         if (typeof cache_expire != "undefined") {
-            acg.property.setting.cache_expire = cache_expire;
+            //留空按 60 秒；getCache 把 0 当成「永不过期」，访客会一直停在第一次看到的清单，所以填 0 直接不缓存
+            const expire = parseInt(cache_expire);
+            acg.property.setting.cache_expire = expire > 0 ? expire : 60;
+            if (expire <= 0) {
+                acg.property.setting.cache = 0;
+            }
+            acgSweepCache(acg.property.setting.cache == 1 ? acg.property.setting.cache_expire : 0);
         }
 
         // acg.loadScript("/assets/static/jquery.min.js", () => {
@@ -649,7 +694,7 @@ let acg = {
             //获取SKU
             if (!this.isEmptyOrNotJson(_item?.config?.sku)) {
                 for (const name in _item?.config?.sku) {
-                    const $sku = $(`.sku[data-sku="${name}"].checked`);
+                    const $sku = $(`.sku[data-sku="${acgSelector(name)}"].checked`);
                     post["sku"] = post["sku"] || {};
                     post["sku"][name] = $sku.data("value");
                 }
@@ -827,7 +872,10 @@ let acg = {
             acg.$get("/user/api/index/commodityDetail?commodityId=" + opt.commodityId, res => {
                 typeof opt.begin === 'function' && opt.begin(res);
                 acg.property.cache.item = res;
-                localStorage.setItem("_item_id", res.id);
+                try {
+                    localStorage.setItem("_item_id", res.id);
+                } catch (e) {
+                }
                 acg.property.cache.currentCommodityId = opt.commodityId;
                 opt.pay && $(opt.pay).show();
                 if (opt.auto) {
@@ -865,7 +913,7 @@ let acg = {
                                         acg.property.cache.raceId = key;
                                     }
                                     const price = res?.config?.category[key];
-                                    content.append(`<span data-id="${key}" class="race-click button-click sku-race ${raceIndex == 0 ? 'checked' : ''}">${acgT(key)}${price > 0 ? `<span class="badge-money">${acgCurrencySymbol()}${price}</span>` : ''}</span>`);
+                                    content.append(`<span data-id="${acgAttr(key)}" class="race-click button-click sku-race ${raceIndex == 0 ? 'checked' : ''}">${acgT(key)}${price > 0 ? `<span class="badge-money">${acgCurrencySymbol()}${price}</span>` : ''}</span>`);
                                     raceIndex++;
                                 }
                                 let categoryWholesale = function () {
@@ -936,7 +984,7 @@ let acg = {
                                     let skuHtml = ``, i = 0;
                                     for (const typeKey in res?.config?.sku[skuKey]) {
                                         const price = res?.config?.sku[skuKey][typeKey];
-                                        skuHtml += `<span data-sku="${skuKey}" data-value="${typeKey}" data-price="${price}" class="race-click button-click sku ${i == 0 ? 'checked' : ''}">${acgT(typeKey)}${price > 0 ? `<span class="badge-money">+${acgCurrencySymbol()}${price}</span>` : ''}</span>`;
+                                        skuHtml += `<span data-sku="${acgAttr(skuKey)}" data-value="${acgAttr(typeKey)}" data-price="${acgAttr(price)}" class="race-click button-click sku ${i == 0 ? 'checked' : ''}">${acgT(typeKey)}${price > 0 ? `<span class="badge-money">+${acgCurrencySymbol()}${price}</span>` : ''}</span>`;
                                         i++;
                                     }
                                     instance.append(`<p class="general">${acgT(skuKey)}：<span>${skuHtml}</span></p>`);
@@ -946,7 +994,7 @@ let acg = {
 
                                 if (!this.isEmptyOrNotJson(res?.config?.sku)) {
                                     for (const name in res?.config?.sku) {
-                                        const $sku = $(`.sku[data-sku="${name}"]`);
+                                        const $sku = $(`.sku[data-sku="${acgSelector(name)}"]`);
                                         $sku.click(function () {
                                             $sku.removeClass("checked");
                                             $(this).addClass("checked");
@@ -1076,21 +1124,21 @@ let acg = {
                             if (!this.isEmptyOrNotJson(res.widget)) {
                                 res.widget.forEach(widget => {
                                     if (widget.type == "text" || widget.type == "password" || widget.type == "number") {
-                                        instance.append('<p>' + widget.cn + '：<input class="acg-input" type="' + widget.type + '" name="' + widget.name + '" placeholder="' + widget.placeholder + '"></p>');
+                                        instance.append('<p>' + widget.cn + '：<input class="acg-input" type="' + acgAttr(widget.type) + '" name="' + acgAttr(widget.name) + '" placeholder="' + acgAttr(widget.placeholder) + '"></p>');
                                     } else if (widget.type == "select") {
-                                        let html = '<p>' + widget.cn + '：<select name="' + widget.name + '" style="border-radius: 5px;border: 1px dashed #80b9f594;width:auto;height: auto;display: inline-block;padding: 0 0;"><option value="">' + widget.placeholder + '</option>';
+                                        let html = '<p>' + widget.cn + '：<select name="' + acgAttr(widget.name) + '" style="border-radius: 5px;border: 1px dashed #80b9f594;width:auto;height: auto;display: inline-block;padding: 0 0;"><option value="">' + acgAttr(widget.placeholder) + '</option>';
                                         let dict = widget.dict.split(",");
                                         for (let i = 0; i < dict.length; i++) {
                                             let sp = dict[i].split("=");
                                             if (sp.length != 2) {
                                                 continue;
                                             }
-                                            html += '<option value="' + sp[1] + '">' + sp[0] + '</option>'
+                                            html += '<option value="' + acgAttr(sp[1]) + '">' + acgAttr(sp[0]) + '</option>'
                                         }
                                         html += "</select></p>"
                                         instance.append(html);
                                     } else if (widget.type == "textarea") {
-                                        instance.append('<p><textarea name="' + widget.name + '" placeholder="' + widget.placeholder + '" style="border-radius: 5px;border: 1px dashed #80b9f594;width: 100%;height: 100px;"></textarea></p>');
+                                        instance.append('<p><textarea name="' + acgAttr(widget.name) + '" placeholder="' + acgAttr(widget.placeholder) + '" style="border-radius: 5px;border: 1px dashed #80b9f594;width: 100%;height: 100px;"></textarea></p>');
                                     } else if (widget.type == "checkbox") {
                                         let html = '<p>' + widget.cn + '：';
                                         let dict = widget.dict.split(",");
@@ -1099,7 +1147,7 @@ let acg = {
                                             if (sp.length != 2) {
                                                 continue;
                                             }
-                                            html += '<label style="margin-right: 10px;"><input name="' + widget.name + '[]" type="checkbox" value="' + sp[1] + '"> ' + sp[0] + '</label>';
+                                            html += '<label style="margin-right: 10px;"><input name="' + acgAttr(widget.name) + '[]" type="checkbox" value="' + acgAttr(sp[1]) + '"> ' + sp[0] + '</label>';
                                         }
                                         html += '</p>';
                                         instance.append(html);
@@ -1111,7 +1159,7 @@ let acg = {
                                             if (sp.length != 2) {
                                                 continue;
                                             }
-                                            html += '<label style="margin-right: 10px;"><input name="' + widget.name + '" type="radio" value="' + sp[1] + '"> ' + sp[0] + '</label>';
+                                            html += '<label style="margin-right: 10px;"><input name="' + acgAttr(widget.name) + '" type="radio" value="' + acgAttr(sp[1]) + '"> ' + sp[0] + '</label>';
                                         }
                                         html += '</p>';
                                         instance.append(html);

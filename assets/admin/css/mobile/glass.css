@@ -1,0 +1,32 @@
+/* Liquid glass is only for controls that float over content: bars, buttons, sheets' headers, menus, alerts.
+   Never add url(#filter) to backdrop-filter: WebKit then drops the blur as well. */
+@media (max-width: 991.98px) {
+    .admin-mobile-glass {
+        position: relative;
+        color: var(--admin-mobile-glass-ink);
+        background: var(--admin-mobile-glass-tint);
+        -webkit-backdrop-filter: blur(var(--admin-mobile-glass-blur)) saturate(185%);
+        backdrop-filter: blur(var(--admin-mobile-glass-blur)) saturate(185%);
+        box-shadow: var(--admin-mobile-glass-inner), var(--admin-mobile-glass-shadow);
+    }
+
+    /* The rim: a hairline a little darker than the surface, strongest at the two sides */
+    .admin-mobile-glass::before {
+        content: "";
+        position: absolute;
+        z-index: 2;
+        inset: 0;
+        padding: .75px;
+        border-radius: inherit;
+        background: linear-gradient(90deg, var(--admin-mobile-glass-side), var(--admin-mobile-glass-cap) 26%, var(--admin-mobile-glass-cap) 74%, var(--admin-mobile-glass-side));
+        -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+        -webkit-mask-composite: xor;
+        mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
+        pointer-events: none;
+    }
+
+    /* Menus, alerts and toasts carry text, so they sit on a denser version of the same glass */
+    .admin-mobile-glass--raised {
+        --admin-mobile-glass-tint: var(--admin-mobile-glass-tint-raised);
+    }
+}

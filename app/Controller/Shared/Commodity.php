@@ -5,6 +5,7 @@ namespace App\Controller\Shared;
 
 
 use App\Controller\Base\API\Shared;
+use App\Entity\PriceFor;
 use App\Entity\Query\Get;
 use App\Interceptor\SharedValidation;
 use App\Interceptor\Waf;
@@ -577,7 +578,8 @@ class Commodity extends Shared
             race: (string)$this->request->post("race"),
             sku: (array)$this->request->post("sku"),
             cardId: (int)$this->request->post("card_id"),
-            group: $this->getUserGroup()
+            group: $this->getUserGroup(),
+            for: PriceFor::buyer($this->getUser())
         );
         $price = $this->shop->getSubstationPrice($commodity, $price);
         //附带本站货币代码：对接双方币种不一致时，拉取侧能发现并告警（金额数字本身不换算）

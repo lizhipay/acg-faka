@@ -56,7 +56,8 @@ class File extends Manage
             'equal-type',
             'search-path',
             'search-note',
-            'between-create_time',
+            'betweenStart-create_time',
+            'betweenEnd-create_time',
         ]));
         $page = max(1, (int)$this->request->post('page'));
         $limit = (int)$this->request->post('limit');

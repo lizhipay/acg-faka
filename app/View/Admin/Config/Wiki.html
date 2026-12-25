@@ -13,16 +13,41 @@
     #{css(
     [
     "/assets/common/fonts/material-icons.css",
-    "/assets/admin/css/_mobile.css",
-    "/assets/admin/css/wiki.mobile.css"
+    "/assets/admin/css/_mobile.css?rev=ios27-9",
+    "/assets/admin/css/wiki.mobile.css?rev=ios27-7"
     ],
     [
     "/assets/common/fonts/material-icons.css",
-    "/assets/admin/css/mobile.css",
-    "/assets/admin/css/wiki.mobile.css"
+    "/assets/admin/css/mobile/tokens.css",
+    "/assets/admin/css/mobile/glass.css",
+    "/assets/admin/css/mobile/base.css",
+    "/assets/admin/css/mobile/controls.css",
+    "/assets/admin/css/mobile/shell.css",
+    "/assets/admin/css/mobile/overlay.css",
+    "/assets/admin/css/mobile/views.css",
+    "/assets/admin/css/mobile/list.css",
+    "/assets/admin/css/mobile/detail.css",
+    "/assets/admin/css/mobile/form.css",
+    "/assets/admin/css/mobile/settings.css",
+    "/assets/admin/css/mobile/dashboard.css",
+    "/assets/admin/css/mobile/ticket.css",
+    "/assets/admin/css/mobile/store.css",
+    "/assets/admin/css/mobile/developer.css",
+    "/assets/admin/css/mobile/tools.css",
+    "/assets/admin/css/mobile/compat.css",
+    "/assets/admin/css/wiki.mobile.css?rev=ios27-7"
     ])}
 
+    #{js("/assets/common/js/ready.js?rev=ios27-7")}
+    #{js("/assets/common/js/jquery.min.js")}
+    #{admin_var()}
+
     <style>
+        /* On a computer the documents are always on white, so the fields must not follow the dark theme */
+        html:not([data-admin-layout="mobile"]) {
+            color-scheme: normal !important;
+        }
+
         .admin-wiki-page .app-name .app-name-link img {
             height: 50px;
             border-radius: 10px;
@@ -35,6 +60,7 @@
     </style>
 </head>
 <body class="admin-wiki-page">
+#{include file="../Mobile/Heading.html"}
 <div id="app"></div>
 #{include file="../Mobile/Shell.html"}
 <script>
@@ -62,7 +88,6 @@
             destroyed = true;
             if (patchedFetch && window.fetch === patchedFetch) window.fetch = originalFetch;
             if (XMLHttpRequest.prototype.open === patchedOpen) XMLHttpRequest.prototype.open = originalOpen;
-            window.removeEventListener('pagehide', destroy);
             if (window.AdminWikiResourceRewrite === controller) window.AdminWikiResourceRewrite = null;
         }
 
@@ -83,7 +108,6 @@
         var controller = {destroy: destroy};
         XMLHttpRequest.prototype.open = patchedOpen;
         window.AdminWikiResourceRewrite = controller;
-        window.addEventListener('pagehide', destroy, {once: true});
     })();
     window.$docsify = {
         basePath: #{$basePathJson},
@@ -119,19 +143,42 @@
 <script src="/assets/common/js/docsify/lib/plugins/search.min.js"></script>
 #{js(
 [
-"/assets/admin/js/_mobile.js",
-"/assets/admin/controller/config/wiki.mobile.js"
+"/assets/admin/js/_mobile.js?rev=ios27-7",
+"/assets/admin/controller/config/wiki.mobile.js?rev=ios27-7"
 ],
 [
 "/assets/admin/js/mobile/viewport.js",
 "/assets/admin/js/mobile/lifecycle.js",
+"/assets/admin/js/mobile/icons.js",
+"/assets/admin/js/mobile/ui.js",
+"/assets/admin/js/mobile/motion.js",
+"/assets/admin/js/mobile/trail.js",
 "/assets/admin/js/mobile/shell.js",
+"/assets/admin/js/mobile/appearance.js",
+"/assets/admin/js/mobile/home-screen.js",
+"/assets/admin/js/mobile/views.js",
 "/assets/admin/js/mobile/navigation.js",
 "/assets/admin/js/mobile/overlay.js",
+"/assets/admin/js/mobile/menu.js",
+"/assets/admin/js/mobile/dialogs.js",
+"/assets/admin/js/mobile/popup.js",
+"/assets/admin/js/mobile/fields.js",
+"/assets/admin/js/mobile/select.js",
+"/assets/admin/js/mobile/swipe.js",
+"/assets/admin/js/mobile/list-text.js",
+"/assets/admin/js/mobile/list-filter.js",
+"/assets/admin/js/mobile/list-detail.js",
+"/assets/admin/js/mobile/quick-search.js",
 "/assets/admin/js/mobile/fallback.js",
 "/assets/admin/js/mobile/recipes.js",
 "/assets/admin/js/mobile/workflows.js",
-"/assets/admin/controller/config/wiki.mobile.js"
+"/assets/admin/js/mobile/settings.js",
+"/assets/admin/js/mobile/account.js",
+"/assets/admin/js/mobile/dashboard.js",
+"/assets/admin/js/mobile/chat.js",
+"/assets/admin/js/mobile/market.js",
+"/assets/admin/js/mobile/developer.js",
+"/assets/admin/controller/config/wiki.mobile.js?rev=ios27-7"
 ])}
 </body>
 </html>

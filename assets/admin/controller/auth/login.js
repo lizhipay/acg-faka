@@ -14,6 +14,7 @@
     const captchaImage = q('#lk-captcha-img');
     const codeRow = q('#lk-code-row');
     const code = q('#lk-code');
+    const cells = Array.from(q('#lk-cells').children);
     const eye = q('#lk-eye');
     const caps = q('#lk-caps');
     const note = q('#lk-note');
@@ -21,6 +22,7 @@
     const wideLabel = q('.lk-submit__label');
     const submits = form.querySelectorAll('button[type="submit"]');
     const motion = window.matchMedia('(prefers-reduced-motion: no-preference)');
+    const phone = window.matchMedia('(max-width: 640px)');
     const dict = getVar('I18N') || {};
     let busy = false;
     let passkeyPending = false; //通行密钥已验证、仅差补谷歌验证码（UV=0 + 账号开了 2FA）
@@ -117,7 +119,27 @@
         captcha.value = '';
     }
 
+    // Phones show the code as six boxes; the field itself lies over them unseen
+    function drawCells() {
+        cells.forEach((cell, index) => {
+            cell.textContent = phone.matches ? code.value.charAt(index) : '';
+            cell.classList.toggle('is-next', index === Math.min(code.value.length, cells.length - 1));
+        });
+    }
+
+    function clear(input) {
+        input.value = '';
+        drawCells();
+    }
+
+    // The passkey already told who it is: only the code is left to ask for
+    function setPasskeyPending(on) {
+        passkeyPending = on;
+        form.classList.toggle('is-code-only', on);
+    }
+
     function revealCode() {
+        drawCells();
         if (!codeRow.hidden) {
             return;
         }
@@ -177,10 +199,10 @@
             window.location.href = goto;
         }).catch((e) => {
             setBusy(false);
-            code.value = '';
+            clear(code);
             if (e && e.code === 42001) {
                 //暂存态失效：退回让用户重新用通行密钥登入
-                passkeyPending = false;
+                setPasskeyPending(false);
                 say((e && e.msg) || i18n('登录状态已失效，请重新登录'), 'error');
                 return;
             }
@@ -228,7 +250,7 @@
                 }
                 const field = fieldOf(msg);
                 if (field === pass || field === code) {
-                    field.value = '';
+                    clear(field);
                 }
                 reject(msg, field);
                 field || focus(captcha || pass);
@@ -247,18 +269,20 @@
         submit();
     });
 
+    phone.addEventListener('change', drawCells);
     form.addEventListener('input', (e) => {
         const input = e.target;
         if (input.classList.contains('lk-input--digits')) {
             const digits = input.value.replace(/\D+/g, '');
             digits !== input.value && (input.value = digits);
+            drawCells();
         }
         if (input.getAttribute('aria-invalid') === 'true') {
             flag(null);
             hush();
         }
         // An authenticator code is complete at six digits: sign in without reaching for the button.
-        if (input === code && code.value.length === 6 && !missing()) {
+        if (input === code && code.value.length === 6 && (!missing() || (passkeyPending && phone.matches))) {
             submit();
         }
     });
@@ -319,7 +343,7 @@
                 if (busy) {
                     return;
                 }
-                passkeyPending = false;
+                setPasskeyPending(false);
                 flag(null);
                 hush();
                 setBusy(true, i18n('等待通行密钥…'));
@@ -336,7 +360,7 @@
                     setBusy(false);
                     // UV=0 的金钥登入已开谷歌 2FA 的账号：通行密钥已验证，仅差动态码→展开验证码栏补码。
                     if (e && e.code === 42001) {
-                        passkeyPending = true;
+                        setPasskeyPending(true);
                         revealCode();
                         flag(null);
                         say((e && e.msg) || i18n('请输入 6 位数字动态码'), 'info');

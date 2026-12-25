@@ -8,8 +8,8 @@
  * 分类名在分类管理页允许带 HTML，这里一律只显示纯文字。
  *
  * 电脑版：常驻在商品列表左侧，可一键收合（记住收合状态），滚动时贴顶。
- * 手机版（AdminMobile 卡片列表）：列表上方一个「分类」按钮，点开后台手机版自带的底部抽屉（AdminMobile.openSheet），
- * 「⋯」用自带的操作列表（openActions），外观、下拉关闭、返回键都与其它手机页面一致；排序用上移 / 下移。
+ * Phone (AdminMobile list): one row above the list opens a sheet of the phone version (AdminMobile.openSheet) and "⋯" its action
+ * menu (openActions), so looks, pulling down and the Back key are those of every other page. Sorting is moving up or down.
  *
  * 用法：
  *   const tree = MdCategoryTree.attach({layout, panel, bar, url, scope: () => ({display_scope, user_id}),
@@ -179,43 +179,12 @@ window.MdCategoryTree = (() => {
         .md-cat-menu__sep{height:1px;margin:5px 4px;background:var(--md-divider,rgba(0,0,0,.08))}
         .md-cat-menu.is-touch .md-cat-menu__item{height:44px;font-size:14px}
 
-        .md-cat-bar__btn{display:flex;align-items:center;gap:8px;width:100%;min-height:46px;padding:0 14px;border-radius:14px;border:1px solid var(--md-divider,rgba(0,0,0,.1));
-            background:var(--md-surface,#fff);color:var(--md-on-surface,#1f2937);font-size:14px;cursor:pointer;text-align:left}
-        .md-cat-bar__btn .material-icons-outlined{font-size:20px;color:var(--md-on-surface-med,rgba(0,0,0,.55))}
-        .md-cat-bar__label{flex:0 0 auto;color:var(--md-on-surface-med,rgba(0,0,0,.6))}
-        .md-cat-bar__value{flex:1 1 auto;min-width:0;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-        .md-cat-bar__btn.is-on .md-cat-bar__value{color:var(--md-primary,#1976D2)}
-
-        /* 备用抽屉（AdminMobile 抽屉不可用时）：层级要盖过手机版顶栏 / 底部导航（11000） */
-        .md-cat-sheet{position:fixed;inset:0;z-index:12000;display:flex;align-items:flex-end;justify-content:center}
-        .md-cat-sheet__scrim{position:absolute;inset:0;background:var(--md-scrim,rgba(0,0,0,.42));opacity:0;transition:opacity .22s}
-        .md-cat-sheet__panel{position:relative;width:100%;max-width:640px;max-height:82vh;display:flex;flex-direction:column;background:var(--md-surface,#fff);
-            border-radius:20px 20px 0 0;box-shadow:var(--md-e16,0 -8px 30px rgba(0,0,0,.18));transform:translateY(100%);
-            transition:transform .28s var(--md-ease-out,cubic-bezier(.2,.8,.2,1));padding-bottom:env(safe-area-inset-bottom)}
-        .md-cat-sheet.is-open .md-cat-sheet__scrim{opacity:1}
-        .md-cat-sheet.is-open .md-cat-sheet__panel{transform:none}
-        .md-cat-sheet__grip{width:38px;height:4px;border-radius:2px;background:var(--md-divider,rgba(0,0,0,.15));margin:8px auto 0}
-        .md-cat-sheet .md-cat__head{padding:10px 10px 8px 18px}
-        .md-cat-sheet .md-cat__search{margin:0 14px 8px}
-        .md-cat-sheet .md-cat__body{padding:2px 10px 16px}
-        .md-cat__tools{display:flex;align-items:center;gap:8px;margin:0 0 10px}
-        .md-cat__tools .md-cat__search{flex:1 1 auto;margin:0}
-        .md-cat__tools .md-cat__btn{width:40px;height:40px;border-radius:12px;background:rgba(var(--md-primary-rgb,25,118,210),.10)}
-        .md-cat-msheet .md-cat__body{overflow:visible;padding:0 0 4px}
-        .md-cat-touch .md-cat__search{height:40px}
-        .md-cat-touch .md-cat__search input{font-size:16px}
-        .md-cat-touch .md-cat__row{min-height:46px;font-size:14px}
-        .md-cat-touch .md-cat__end{min-width:64px}
-        .md-cat-touch .md-cat__count,.md-cat-touch .md-cat__row.has-acts .md-cat__count{opacity:1;margin-right:38px}
-        .md-cat-touch .md-cat__acts{opacity:1;pointer-events:auto;top:-4px}
-        .md-cat-touch .md-cat__grip{display:none}
-        .md-cat-touch .md-cat__more{width:34px;height:34px}
         @media(hover:none){
             .md-cat-panel .md-cat__acts{opacity:1;pointer-events:auto}
             .md-cat-panel .md-cat__grip{display:none}
             .md-cat-panel .md-cat__count,.md-cat-panel .md-cat__row.has-acts .md-cat__count{opacity:1;margin-right:28px}
         }
-        @media(prefers-reduced-motion:reduce){.md-cat-panel,.md-cat__row,.md-cat__toggle .material-icons-outlined,.md-cat-sheet__scrim,.md-cat-sheet__panel,.md-cat-menu,
+        @media(prefers-reduced-motion:reduce){.md-cat-panel,.md-cat__row,.md-cat__toggle .material-icons-outlined,.md-cat-menu,
             .md-cat__body.is-sorting .md-cat__row,.md-cat__body.is-sorting [role="group"]{transition:none;animation:none}}
     `;
 
@@ -388,38 +357,39 @@ window.MdCategoryTree = (() => {
             }).join('');
         }
 
-        function treeHtml() {
+        function treeHtml(carded) {
+            const card = html => carded ? `<div class="admin-mobile-group">${html}</div>` : html;
             if (failed) {
-                return `<div class="md-cat__empty">${esc(T('分类加载失败'))}，<button type="button" class="md-cat__retry" data-retry>${esc(T('重试'))}</button></div>`;
+                return card(`<div class="md-cat__empty">${esc(T('分类加载失败'))}，<button type="button" class="md-cat__retry" data-retry>${esc(T('重试'))}</button></div>`);
             }
             if (!data) {
-                return `<div class="md-cat__empty">${esc(T('正在读取分类…'))}</div>`;
+                return card(`<div class="md-cat__empty">${esc(T('正在读取分类…'))}</div>`);
             }
             const main = (data.main || []).filter(visible);
             const groups = (data.merchants || []).filter(visible);
             let html = '';
             if (!query) {
-                html += row('all', 0, `<span class="md-cat__toggle"></span>${icon('inventory_2', 'md-cat__ico')}`
+                html += card(row('all', 0, `<span class="md-cat__toggle"></span>${icon('inventory_2', 'md-cat__ico')}`
                     + `<span class="md-cat__name">${esc(T('全部商品'))}</span><span class="md-cat__end"><span class="md-cat__count">${Number(data.total) || 0}</span></span>`,
-                    {cls: selected ? '' : ' is-selected', selectable: true, selected: !selected});
+                    {cls: selected ? '' : ' is-selected', selectable: true, selected: !selected}));
             }
             if (main.length) {
                 if ((data.merchants || []).length) html += `<div class="md-cat__section">${esc(T('主站分类'))}</div>`;
-                html += nodesHtml(main, 0);
+                html += card(nodesHtml(main, 0));
             }
             if (groups.length) {
                 html += `<div class="md-cat__section">${esc(T('商家分类'))}</div>`;
-                html += groups.map(group => {
+                html += card(groups.map(group => {
                     const key = 'm' + group.id;
                     const inner = `<span class="md-cat__toggle" data-toggle>${icon('chevron_right')}</span>`
                         + `${icon('storefront', 'md-cat__ico')}<span class="md-cat__name" title="${esc(group.name)}">${highlight(group.name)}</span>`
                         + `<span class="md-cat__end"><span class="md-cat__count">${Number(group.count) || 0}</span></span>`;
                     return `<div class="md-cat__group">${row(key, 0, inner, {cls: ' is-group', expandable: true})}`
                         + (isOpen(key) ? `<div role="group">${nodesHtml(group.children, 1)}</div>` : '') + '</div>';
-                }).join('');
+                }).join(''));
             }
             if (!main.length && !groups.length) {
-                html += `<div class="md-cat__empty">${esc(query ? T('没有匹配的分类') : T('还没有分类'))}</div>`;
+                html += card(`<div class="md-cat__empty">${esc(query ? T('没有匹配的分类') : T('还没有分类'))}</div>`);
             }
             return html;
         }
@@ -429,18 +399,15 @@ window.MdCategoryTree = (() => {
             : '';
         const searchHtml = () => `<label class="md-cat__search">${icon('search')}<input type="search" data-search placeholder="${esc(T('搜索分类'))}" aria-label="${esc(T('搜索分类'))}" autocomplete="off" value="${esc(query)}"></label>`;
 
-        function shellHtml(inSheet) {
-            return (inSheet ? '<div class="md-cat-sheet__grip" aria-hidden="true"></div>' : '')
-                + `<div class="md-cat__head">${icon('account_tree', 'md-cat__head-ico')}`
+        function shellHtml() {
+            return `<div class="md-cat__head">${icon('account_tree', 'md-cat__head-ico')}`
                 + `<span class="md-cat__title">${esc(T('商品分类'))}</span>${addHtml()}`
-                + (inSheet
-                    ? `<button type="button" class="md-cat__btn" data-close aria-label="${esc(T('关闭'))}">${icon('close')}</button>`
-                    : `<button type="button" class="md-cat__btn" data-collapse aria-label="${esc(T('收起分类栏'))}" title="${esc(T('收起分类栏'))}">${icon('keyboard_double_arrow_left')}</button>`)
+                + `<button type="button" class="md-cat__btn" data-collapse aria-label="${esc(T('收起分类栏'))}" title="${esc(T('收起分类栏'))}">${icon('keyboard_double_arrow_left')}</button>`
                 + '</div>'
                 + searchHtml()
                 + `<div class="md-cat__body" role="tree" aria-label="${esc(T('商品分类'))}" data-body></div>`
-                + (inSheet ? '' : `<div class="md-cat__rail"><button type="button" class="md-cat__btn" data-expand aria-label="${esc(T('展开分类栏'))}">${icon('keyboard_double_arrow_right')}</button>`
-                    + `<span class="md-cat__btn md-cat__rail-dot" aria-hidden="true">${icon('account_tree')}</span></div>`);
+                + `<div class="md-cat__rail"><button type="button" class="md-cat__btn" data-expand aria-label="${esc(T('展开分类栏'))}">${icon('keyboard_double_arrow_right')}</button>`
+                + `<span class="md-cat__btn md-cat__rail-dot" aria-hidden="true">${icon('account_tree')}</span></div>`;
         }
 
         // 新建的分类都属于主站：只看商家分类时新建了也不在这棵树里，按钮先藏起来
@@ -457,14 +424,18 @@ window.MdCategoryTree = (() => {
             const focusedRow = active && body.contains(active) ? active.closest('.md-cat__row') : null;
             const focusedKey = focusedRow ? focusedRow.dataset.key : '';
             const top = body.scrollTop;
-            body.innerHTML = treeHtml();
+            const phone = inSheet(host);
+            body.innerHTML = treeHtml(phone);
             body.scrollTop = top;
             body.querySelectorAll('img.md-cat__img').forEach(img => img.addEventListener('error', () => {
                 brokenIcons.add(img.getAttribute('src'));
-                img.replaceWith(Object.assign(document.createElement('span'), {
+                img.replaceWith(phone ? window.AdminMobile.iconNode('folder', 'md-cat__ico--fallback') : Object.assign(document.createElement('span'), {
                     className: 'material-icons-outlined md-cat__ico--fallback', textContent: 'folder'
                 }));
             }, {once: true}));
+            if (phone) body.querySelectorAll('.material-icons-outlined').forEach(glyph => {
+                glyph.replaceWith(window.AdminMobile.iconNode(glyph.textContent, glyph.className.replace('material-icons-outlined', '').trim()));
+            });
             const current = (focusedKey && body.querySelector(`.md-cat__row[data-key="${focusedKey}"]`))
                 || body.querySelector('.md-cat__row.is-selected') || body.querySelector('.md-cat__row');
             if (current) {
@@ -481,7 +452,7 @@ window.MdCategoryTree = (() => {
         function renderPanel() {
             if (!panel) return;
             if (!panel.dataset.mdCatReady) {
-                panel.innerHTML = shellHtml(false);
+                panel.innerHTML = shellHtml();
                 panel.dataset.mdCatReady = '1';
             }
             panel.classList.toggle('is-collapsed', collapsed);
@@ -495,10 +466,14 @@ window.MdCategoryTree = (() => {
         }
 
         function renderBar() {
-            if (!bar) return;
-            bar.innerHTML = `<button type="button" class="md-cat-bar__btn${selected ? ' is-on' : ''}" data-open-sheet aria-haspopup="dialog">`
-                + `${icon('account_tree')}<span class="md-cat-bar__label">${esc(T('分类'))}</span>`
-                + `<span class="md-cat-bar__value">${esc(selectedName())}</span>${icon('expand_more')}</button>`;
+            const mobile = window.AdminMobile;
+            if (!bar || !mobile || !mobile.ui) return;
+            if (!bar.firstElementChild) {
+                const opener = mobile.ui.row({icon: 'folder', label: T('分类'), value: selectedName(), next: 'menu', run: openSheet});
+                opener.setAttribute('aria-haspopup', 'dialog');
+                bar.appendChild(mobile.ui.group({rows: opener}));
+            }
+            bar.querySelector('.admin-mobile-row__value').textContent = selectedName();
         }
 
         function renderAll() {
@@ -1172,14 +1147,14 @@ window.MdCategoryTree = (() => {
             };
             const copy = {label: T('复制推广链接'), icon: 'link'};
             const list = [
-                Number(node.owner) === 0 ? {label: T('添加子分类'), icon: 'create_new_folder', run: run(e => createCategory(e.node))} : null,
+                Number(node.owner) === 0 ? {label: T('添加子分类'), icon: 'plus', run: run(e => createCategory(e.node))} : null,
                 {label: T('编辑'), icon: 'edit', run: run(e => editCategory(e.node))},
-                {label: T('上移'), icon: 'arrow_upward', disabled: Boolean(query) || pos <= 0, run: run(e => move(e, -1))},
-                {label: T('下移'), icon: 'arrow_downward', disabled: Boolean(query) || pos < 0 || pos >= ids.length - 1, run: run(e => move(e, 1))},
-                {label: T(enabled ? '停用' : '启用'), icon: enabled ? 'toggle_off' : 'toggle_on', run: run(e => setStatus(e, enabled ? 0 : 1))},
-                {label: T(hidden ? '取消隐藏' : '隐藏'), icon: hidden ? 'visibility' : 'visibility_off', run: run(e => setHidden(e.node, hidden ? 0 : 1))},
                 copy,
-                {label: T('删除'), icon: 'delete_outline', danger: true, run: run(e => removeCategory(e.node))}
+                {label: T('上移'), icon: 'up', group: true, disabled: Boolean(query) || pos <= 0, run: run(e => move(e, -1))},
+                {label: T('下移'), icon: 'down', disabled: Boolean(query) || pos < 0 || pos >= ids.length - 1, run: run(e => move(e, 1))},
+                {label: T(enabled ? '停用' : '启用'), icon: enabled ? 'power' : 'check-circle', group: true, run: run(e => setStatus(e, enabled ? 0 : 1))},
+                {label: T(hidden ? '取消隐藏' : '隐藏'), icon: hidden ? 'eye' : 'eye-off', run: run(e => setHidden(e.node, hidden ? 0 : 1))},
+                {label: T('删除'), icon: 'trash', danger: true, run: run(e => removeCategory(e.node))}
             ].filter(Boolean);
             const opened = mobile.openActions({id: 'md-commodity-category-actions', title: plain(node.name), actions: list});
             if (!opened || !opened.element) return false;
@@ -1193,50 +1168,31 @@ window.MdCategoryTree = (() => {
         }
 
         function openSheet() {
-            if (sheet) return;
             const mobile = window.AdminMobile;
-            if (mobile && typeof mobile.openSheet === 'function') {
-                const content = document.createElement('div');
-                content.className = 'md-cat-touch md-cat-msheet';
-                content.innerHTML = `<div class="md-cat__tools">${searchHtml()}${addHtml()}</div>`
-                    + `<div class="md-cat__body" role="tree" aria-label="${esc(T('商品分类'))}" data-body></div>`;
-                const record = {host: content, managed: true, handle: null};
-                sheet = record;
-                const opened = mobile.openSheet({
-                    id: 'md-commodity-category', title: T('商品分类'), content,
-                    onClose: () => {
-                        if (sheet === record) teardownSheet(record);
-                    }
-                });
-                if (opened && opened.element) {
-                    record.handle = opened;
-                    bindHost(content);
-                    renderBody(content);
-                    requestAnimationFrame(() => {
-                        const current = content.querySelector('.md-cat__row.is-selected');
-                        current && current.scrollIntoView({block: 'nearest'});
-                    });
-                    return;
+            if (sheet || !mobile) return;
+            const content = document.createElement('div');
+            content.className = 'md-cat-msheet';
+            content.innerHTML = `<label class="admin-mobile-search">${mobile.icon('search')}<input type="search" data-search placeholder="${esc(T('搜索分类'))}" aria-label="${esc(T('搜索分类'))}" autocomplete="off" value="${esc(query)}"></label>`
+                + `<div class="md-cat__body" role="tree" aria-label="${esc(T('商品分类'))}" data-body></div>`;
+            const record = {host: content, handle: null};
+            // Categories made here belong to the shop itself, so there is nothing to add while only merchants' ones are listed
+            const creatable = actions && String(scope().display_scope ?? '') !== '2';
+            sheet = record;
+            record.handle = mobile.openSheet({
+                id: 'md-commodity-category', title: T('商品分类'), content,
+                actions: creatable ? [{icon: 'plus', label: T('添加分类'), run: () => createCategory(null)}] : [],
+                onClose: () => {
+                    if (sheet === record) teardownSheet(record);
                 }
+            });
+            if (!record.handle) {
                 sheet = null;
+                return;
             }
-            // 备用：自己画的抽屉
-            const el = document.createElement('div');
-            el.className = 'md-cat-sheet';
-            el.setAttribute('role', 'dialog');
-            el.setAttribute('aria-modal', 'true');
-            el.setAttribute('aria-label', T('商品分类'));
-            el.innerHTML = `<div class="md-cat-sheet__scrim" data-close></div><div class="md-cat-sheet__panel md-cat-touch">${shellHtml(true)}</div>`;
-            document.body.appendChild(el);
-            const host = el.querySelector('.md-cat-sheet__panel');
-            sheet = {host, el, managed: false};
-            bindHost(host);
-            $(el).on('click' + ns, '[data-close]', closeSheet);
-            renderBody(host);
-            document.documentElement.style.overflow = 'hidden';
+            bindHost(content);
+            renderBody(content);
             requestAnimationFrame(() => {
-                el.classList.add('is-open');
-                const current = host.querySelector('.md-cat__row.is-selected');
+                const current = content.querySelector('.md-cat__row.is-selected');
                 current && current.scrollIntoView({block: 'nearest'});
             });
         }
@@ -1245,7 +1201,6 @@ window.MdCategoryTree = (() => {
             if (menu && menu.host === record.host) closeMenu();
             if (drag && drag.host === record.host) endDrag(false);
             $(record.host).find('*').addBack().off(ns);
-            if (record.el) $(record.el).find('*').addBack().off(ns);
             if (sheet === record) sheet = null;
         }
 
@@ -1253,15 +1208,7 @@ window.MdCategoryTree = (() => {
             if (!sheet) return;
             const record = sheet;
             teardownSheet(record);
-            if (record.managed) {
-                record.handle && record.handle.close();
-                return;
-            }
-            record.el.classList.remove('is-open');
-            document.documentElement.style.overflow = '';
-            setTimeout(() => $(record.el).remove(), reduceMotion() ? 0 : 280);
-            const opener = bar && bar.querySelector('[data-open-sheet]');
-            opener && opener.focus({preventScroll: true});
+            record.handle && record.handle.close();
         }
 
         // ---------- wire ----------
@@ -1281,7 +1228,6 @@ window.MdCategoryTree = (() => {
                 if (collapsed && !event.target.closest('[data-expand]')) setCollapsed(false);
             });
         }
-        if (bar) $(bar).on('click' + ns, '[data-open-sheet]', openSheet);
         $(document).on('pointermove' + ns, event => dragPointerMove(event.originalEvent || event));
         $(document).on('pointerup' + ns + ' pointercancel' + ns, event => {
             if (drag) endDrag(event.type === 'pointerup');
@@ -1295,11 +1241,7 @@ window.MdCategoryTree = (() => {
                 endDrag(false);
                 return;
             }
-            if (menu) {
-                closeMenu();
-                return;
-            }
-            if (sheet && !sheet.managed) closeSheet();
+            if (menu) closeMenu();
         });
         $(document).on('admin:mobile:viewportchange' + ns + ' admin:mobile:mount' + ns + ' admin:mobile:unmount' + ns, applyLayout);
         // 只看宽度：手机浏览器滚动时地址栏伸缩也会触发 resize（只变高度），不该把菜单关掉
@@ -1352,7 +1294,7 @@ window.MdCategoryTree = (() => {
                     $(panel).off(ns).empty();
                     delete panel.dataset.mdCatReady;
                 }
-                if (bar) $(bar).off(ns).empty();
+                if (bar) bar.replaceChildren();
                 $(document).off(ns);
                 $(window).off(ns);
             }

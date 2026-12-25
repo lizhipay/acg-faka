@@ -1,0 +1,268 @@
+/* Mobile admin design tokens. Names are public: plugin pages read them, so keep every name and only change values. */
+:root {
+    --admin-mobile-primary: #0088ff;
+    --admin-mobile-primary-fill: #0075e2;
+    --admin-mobile-on-primary: #fff;
+    --admin-mobile-primary-soft: rgba(0, 136, 255, .12);
+    --admin-mobile-primary-ink: #0069d2;
+    --admin-mobile-bg: #f2f2f7;
+    --admin-mobile-surface: #fff;
+    --admin-mobile-surface-2: #ebebf0;
+    --admin-mobile-sheet: #f2f2f7;
+    --admin-mobile-text: #000;
+    --admin-mobile-muted: #646469;
+    --admin-mobile-tertiary: #646469;
+    --admin-mobile-faint: #b9b9be;
+    --admin-mobile-hint: color-mix(in srgb, var(--admin-mobile-muted) 62%, var(--admin-mobile-surface));
+    --admin-mobile-line: rgba(60, 60, 67, .15);
+    --admin-mobile-fill: rgba(118, 118, 128, .12);
+    --admin-mobile-press: rgba(118, 118, 128, .16);
+    --admin-mobile-danger: #ff383c;
+    --admin-mobile-danger-fill: #e0202c;
+    --admin-mobile-danger-ink: #d70015;
+    --admin-mobile-danger-soft: rgba(255, 56, 60, .12);
+    --admin-mobile-warning: #ff8d28;
+    --admin-mobile-warning-ink: #a85400;
+    --admin-mobile-warning-soft: rgba(255, 141, 40, .14);
+    --admin-mobile-success: #34c759;
+    --admin-mobile-success-ink: #1a7432;
+    --admin-mobile-success-soft: rgba(52, 199, 89, .15);
+    --admin-mobile-card-shadow: none;
+    --admin-mobile-shadow: 0 18px 50px -14px rgba(0, 0, 0, .28);
+    --admin-mobile-dim: rgba(0, 0, 0, .22);
+    --admin-mobile-bg-dimmed: #bdbdc1;
+
+    /* Shape: groups 26, sheets 38, floating controls are capsules */
+    --admin-mobile-radius: 26px;
+    --admin-mobile-radius-sheet: 38px;
+    --admin-mobile-radius-menu: 32px;
+    --admin-mobile-radius-media: 11px;
+    --admin-mobile-gutter: 16px;
+    --admin-mobile-row: 52px;
+
+    /* Glass. The strength (0 clear to 1 frosted) is the reader's own setting, written by shell.js */
+    --admin-mobile-glass: .5;
+    --admin-mobile-glass-tint: rgba(255, 255, 255, calc(.30 + var(--admin-mobile-glass) * .62));
+    --admin-mobile-glass-tint-raised: rgba(252, 252, 254, calc(.60 + var(--admin-mobile-glass) * .34));
+    --admin-mobile-glass-blur: calc(8px + var(--admin-mobile-glass) * 22px);
+    --admin-mobile-glass-side: rgba(0, 0, 0, .27);
+    --admin-mobile-glass-cap: rgba(0, 0, 0, .1);
+    --admin-mobile-glass-inner: inset 0 7px 9px -8px rgba(0, 0, 0, .13), inset 0 0 0 1px rgba(255, 255, 255, .42);
+    --admin-mobile-glass-shadow: 0 8px 22px rgba(0, 0, 0, .08), 0 1px 3px rgba(0, 0, 0, .05);
+    --admin-mobile-glass-pick: rgba(118, 118, 128, .15);
+    --admin-mobile-glass-pick-base: rgba(255, 255, 255, .7);
+    --admin-mobile-glass-pick-ink: #0062c8;
+    --admin-mobile-glass-ink: #0b0b0c;
+    --admin-mobile-bar: rgba(242, 242, 247, calc(.56 + var(--admin-mobile-glass) * .4));
+
+    /* Motion */
+    --admin-mobile-ease: cubic-bezier(.32, .72, 0, 1);
+    --admin-mobile-spring: cubic-bezier(.3, 1.35, .5, 1);
+
+    /* Geometry shared with page scripts */
+    --admin-mobile-safe-top: env(safe-area-inset-top, 0px);
+    --admin-mobile-safe-bottom: env(safe-area-inset-bottom, 0px);
+    --admin-mobile-safe-left: env(safe-area-inset-left, 0px);
+    --admin-mobile-safe-right: env(safe-area-inset-right, 0px);
+    --admin-mobile-appbar-height: 54px;
+    --admin-mobile-nav-height: 78px;
+    --admin-mobile-nav-lift: 0px;
+    --admin-mobile-tabs-height: 0px;
+    --admin-mobile-vh: 100dvh;
+    --admin-mobile-keyboard: 0px;
+    --admin-mobile-offset-top: 0px;
+
+    /* Glyphs drawn through CSS masks where no element can be inserted */
+    --admin-mobile-glyph-close: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath stroke-width='2.2' d='M6.2 6.2l11.6 11.6M17.8 6.2 6.2 17.8'/%3E%3C/svg%3E");
+    --admin-mobile-glyph-check: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath stroke-width='2.6' d='M5 12.8l4.6 4.7L19 7.2'/%3E%3C/svg%3E");
+    --admin-mobile-glyph-info: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath stroke-width='2.2' d='M12 20.75a8.75 8.75 0 1 0 0-17.5 8.75 8.75 0 0 0 0 17.5ZM12 11v5.250M12 7.75h.01'/%3E%3C/svg%3E");
+    --admin-mobile-glyph-alert: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath stroke-width='2.2' d='M12 20.75a8.75 8.75 0 1 0 0-17.5 8.75 8.75 0 0 0 0 17.5ZM12 7.6v5M12 16.2h.01'/%3E%3C/svg%3E");
+    --admin-mobile-glyph-next: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath stroke-width='2.8' d='M9 5.4 15.6 12 9 18.6'/%3E%3C/svg%3E");
+    --admin-mobile-glyph-up-down: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath stroke-width='2.2' d='M8 9.4 12 5.4l4 4M8 14.6l4 4 4-4'/%3E%3C/svg%3E");
+    --admin-mobile-glyph-search: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath stroke-width='2.1' d='M10.7 4.2a6.500 6.500 0 1 0 0 13 6.500 6.500 0 0 0 0-13zM15.500 15.500l4.800 4.800'/%3E%3C/svg%3E");
+    --admin-mobile-glyph-spokes: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath stroke-width='2.6' d='M12.00 6.80L12.00 1.80M15.68 8.32L19.21 4.79M17.20 12.00L22.20 12.00M15.68 15.68L19.21 19.21M12.00 17.20L12.00 22.20M8.32 15.68L4.79 19.21M6.80 12.00L1.80 12.00M8.32 8.32L4.79 4.79'/%3E%3C/svg%3E");
+}
+
+@supports (transition-timing-function: linear(0, 1)) {
+    :root {
+        --admin-mobile-spring: linear(0, .009, .035 2.1%, .141, .281 6.7%, .723 12.9%, .938 16.7%, 1.017, 1.077, 1.121, 1.149 24.3%, 1.159, 1.163, 1.161, 1.154 29.9%, 1.129 32.8%, 1.051 39.6%, 1.017 43.1%, .991, .977 51%, .974 53.8%, .975 57.1%, .997 69.8%, 1.003 76.9%, 1.004 83.8%, 1);
+    }
+}
+
+[data-theme="dark"] {
+    --admin-mobile-primary: #0091ff;
+    --admin-mobile-primary-soft: rgba(0, 145, 255, .22);
+    --admin-mobile-primary-ink: #52a7ff;
+    --admin-mobile-bg: #000;
+    --admin-mobile-surface: #1c1c1e;
+    --admin-mobile-surface-2: #2c2c2f;
+    --admin-mobile-sheet: #111113;
+    --admin-mobile-text: #fff;
+    --admin-mobile-muted: #a0a0a7;
+    --admin-mobile-tertiary: #a0a0a7;
+    --admin-mobile-faint: #5b5b61;
+    --admin-mobile-line: rgba(120, 120, 128, .34);
+    --admin-mobile-fill: rgba(118, 118, 128, .26);
+    --admin-mobile-press: rgba(118, 118, 128, .32);
+    --admin-mobile-danger: #ff4245;
+    --admin-mobile-danger-ink: #ff7b74;
+    --admin-mobile-danger-soft: rgba(255, 66, 69, .2);
+    --admin-mobile-warning: #ff9230;
+    --admin-mobile-warning-ink: #ffb340;
+    --admin-mobile-warning-soft: rgba(255, 146, 48, .2);
+    --admin-mobile-success: #30d158;
+    --admin-mobile-success-ink: #30db5b;
+    --admin-mobile-success-soft: rgba(48, 209, 88, .2);
+    --admin-mobile-shadow: 0 22px 56px -14px rgba(0, 0, 0, .72);
+    --admin-mobile-dim: rgba(0, 0, 0, .48);
+    --admin-mobile-bg-dimmed: #000;
+
+    --admin-mobile-glass-tint: rgba(44, 44, 48, calc(.30 + var(--admin-mobile-glass) * .62));
+    --admin-mobile-glass-tint-raised: rgba(42, 42, 45, calc(.60 + var(--admin-mobile-glass) * .34));
+    --admin-mobile-glass-side: rgba(255, 255, 255, .34);
+    --admin-mobile-glass-cap: rgba(255, 255, 255, .13);
+    --admin-mobile-glass-inner: inset 0 8px 10px -9px rgba(255, 255, 255, .3), inset 0 0 0 1px rgba(255, 255, 255, .03);
+    --admin-mobile-glass-shadow: 0 10px 26px rgba(0, 0, 0, .5), 0 1px 3px rgba(0, 0, 0, .4);
+    --admin-mobile-glass-pick: rgba(160, 160, 170, .2);
+    --admin-mobile-glass-pick-base: rgba(30, 30, 33, .65);
+    --admin-mobile-glass-pick-ink: #6bb5ff;
+    --admin-mobile-glass-ink: #fff;
+    --admin-mobile-bar: rgba(0, 0, 0, calc(.46 + var(--admin-mobile-glass) * .44));
+}
+
+/* Without backdrop blur the same surfaces turn nearly opaque, so text on them stays readable */
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+    :root { --admin-mobile-glass: 1 !important; }
+}
+
+/* The reader's own accessibility settings. Reduce transparency: bars and menus turn solid */
+@media (prefers-reduced-transparency: reduce) {
+    :root {
+        --admin-mobile-glass: 1 !important;
+        --admin-mobile-glass-tint: #fbfbfd;
+        --admin-mobile-glass-tint-raised: #fcfcfe;
+        --admin-mobile-bar: #f2f2f7;
+    }
+
+    [data-theme="dark"] {
+        --admin-mobile-glass-tint: #2c2c30;
+        --admin-mobile-glass-tint-raised: #2a2a2d;
+        --admin-mobile-bar: #000;
+    }
+}
+
+/* Increase contrast: darker small text and lines, a clearer step from page to card, an outline around every floating control */
+@media (prefers-contrast: more) {
+    :root {
+        --admin-mobile-glass: 1 !important;
+        --admin-mobile-primary: #0a6bdc;
+        --admin-mobile-primary-fill: #0062c4;
+        --admin-mobile-primary-ink: #0050a8;
+        --admin-mobile-muted: #3a3a3f;
+        --admin-mobile-tertiary: #3a3a3f;
+        --admin-mobile-faint: #77777d;
+        --admin-mobile-hint: var(--admin-mobile-muted);
+        --admin-mobile-line: rgba(60, 60, 67, .5);
+        --admin-mobile-fill: rgba(118, 118, 128, .2);
+        --admin-mobile-danger: #d70015;
+        --admin-mobile-danger-fill: #b80013;
+        --admin-mobile-danger-ink: #b00012;
+        --admin-mobile-warning-ink: #854000;
+        --admin-mobile-success-ink: #0c5a22;
+        --admin-mobile-bg: #e6e6ec;
+        --admin-mobile-sheet: #e6e6ec;
+        --admin-mobile-bar: #e6e6ec;
+        --admin-mobile-glass-side: rgba(0, 0, 0, .62);
+        --admin-mobile-glass-cap: rgba(0, 0, 0, .62);
+    }
+
+    [data-theme="dark"] {
+        --admin-mobile-primary: #5cb8ff;
+        --admin-mobile-primary-fill: #0070d8;
+        --admin-mobile-primary-ink: #8ccbff;
+        --admin-mobile-muted: #d1d1d8;
+        --admin-mobile-tertiary: #d1d1d8;
+        --admin-mobile-faint: #8e8e95;
+        --admin-mobile-line: rgba(200, 200, 208, .5);
+        --admin-mobile-fill: rgba(118, 118, 128, .4);
+        --admin-mobile-danger: #ff6165;
+        --admin-mobile-danger-fill: #cf1a26;
+        --admin-mobile-danger-ink: #ffa19c;
+        --admin-mobile-warning-ink: #ffcf85;
+        --admin-mobile-success-ink: #7deb99;
+        --admin-mobile-bg: #000;
+        --admin-mobile-sheet: #111113;
+        --admin-mobile-surface: #242426;
+        --admin-mobile-surface-2: #38383b;
+        --admin-mobile-bar: #000;
+        --admin-mobile-glass-side: rgba(255, 255, 255, .7);
+        --admin-mobile-glass-cap: rgba(255, 255, 255, .7);
+    }
+}
+
+/* The shared component library follows the same palette while the mobile layout is on */
+@media (max-width: 991.98px) {
+    html[data-admin-layout="mobile"][data-theme] {
+        --md-primary: var(--admin-mobile-primary-fill);
+        --md-primary-hover: var(--admin-mobile-primary-ink);
+        --md-primary-container: var(--admin-mobile-primary-soft);
+        --md-on-primary: #fff;
+        --md-primary-rgb: 0, 117, 226;
+        --md-secondary: var(--admin-mobile-primary-ink);
+        --md-secondary-hover: var(--admin-mobile-primary-ink);
+        --md-on-secondary: #fff;
+        --md-secondary-rgb: 0, 117, 226;
+        --md-info: var(--admin-mobile-primary-ink);
+        --md-info-rgb: 0, 117, 226;
+        --md-success: var(--admin-mobile-success-ink);
+        --md-success-rgb: 26, 116, 50;
+        --md-warning: var(--admin-mobile-warning-ink);
+        --md-warning-rgb: 168, 84, 0;
+        --md-error: var(--admin-mobile-danger-ink);
+        --md-error-rgb: 215, 0, 21;
+
+        --md-bg: var(--admin-mobile-bg);
+        --md-surface: var(--admin-mobile-surface);
+        --md-surface-2: var(--admin-mobile-surface);
+        --md-on-surface: var(--admin-mobile-text);
+        --md-on-surface-med: var(--admin-mobile-muted);
+        --md-on-surface-dis: #6e6e73;
+        --md-divider: var(--admin-mobile-line);
+        --md-outline: var(--admin-mobile-line);
+        --md-hover-overlay: var(--admin-mobile-fill);
+        --md-selected-overlay: var(--admin-mobile-primary-soft);
+        --md-focus-ring: color-mix(in srgb, var(--admin-mobile-primary) 45%, transparent);
+        --md-scrim: var(--admin-mobile-dim);
+
+        --md-radius: 12px;
+        --md-radius-lg: var(--admin-mobile-radius);
+        --md-e1: none;
+        --md-e2: none;
+        --md-e3: none;
+        --md-e4: var(--admin-mobile-glass-shadow);
+        --md-e6: var(--admin-mobile-glass-shadow);
+        --md-e8: var(--admin-mobile-shadow);
+        --md-e12: var(--admin-mobile-shadow);
+        --md-e16: var(--admin-mobile-shadow);
+        --md-e24: var(--admin-mobile-shadow);
+        --md-ease: var(--admin-mobile-ease);
+    }
+
+    html[data-admin-layout="mobile"][data-theme="dark"] {
+        --md-primary: var(--admin-mobile-primary);
+        --md-primary-rgb: 0, 145, 255;
+        --md-on-surface-dis: #98989f;
+        --md-secondary-rgb: 82, 167, 255;
+        --md-info-rgb: 82, 167, 255;
+        --md-success-rgb: 48, 219, 91;
+        --md-warning-rgb: 255, 179, 64;
+        --md-error-rgb: 255, 123, 116;
+    }
+}
+
+/* Opened from the iPhone home screen the system blurs the page about 30px below the status bar, so controls start lower */
+@supports (-webkit-touch-callout: none) {
+    @media (display-mode: standalone) {
+        :root { --admin-mobile-safe-top: calc(env(safe-area-inset-top, 0px) + min(env(safe-area-inset-top, 0px), 20px)); }
+    }
+}

@@ -15,7 +15,7 @@
     }
 
     const STYLE_ID = 'store-front-style';
-    const STYLE_REV = 'storefront-6';
+    const STYLE_REV = 'storefront-7';
     const VIEW_KEY = 'acg_store_view';
     const SHELF_MAX = 8;
     const SHELF_MIN = 3;
@@ -579,6 +579,9 @@
         const shelves = h('div', {class: 'sf-shelves'});
         const allTitle = h('h2', {class: 'sf-all', text: i18n('全部应用')});
         front.append(heroSlot, shelves, allTitle);
+        // The phone draws the same shelves its own way from the same data, see js/mobile/market.js
+        const phone = () => mobileLayout() && window.AdminMobile && AdminMobile.market ? AdminMobile.market : null;
+        const phoneFront = h('div', {class: 'admin-mobile-market', 'data-admin-mobile-stats': true, hidden: true});
         const syncFront = () => {
             const hasHero = heroSlot.childElementCount > 0;
             const hasShelves = shelves.childElementCount > 0;
@@ -588,11 +591,14 @@
             front.hidden = !hasHero && !hasShelves;
         };
         const scrollToAll = () => {
-            const target = allTitle.hidden ? wrapper() : allTitle;
+            const target = phone() ? phoneFront.lastElementChild : (allTitle.hidden ? wrapper() : allTitle);
             if (target) target.scrollIntoView({behavior: reducedMotion() ? 'auto' : 'smooth', block: 'start'});
         };
         const showAll = kind => {
-            if (typeof opts.showAll === 'function' && opts.showAll(kind)) scrollToAll();
+            if (typeof opts.showAll !== 'function' || !opts.showAll(kind)) return;
+            //手机版进入某个分类后橱窗收起，列表就在搜索列下面
+            if (phone() && drawPhone()) window.scrollTo({top: 0, behavior: reducedMotion() ? 'auto' : 'smooth'});
+            else scrollToAll();
         };
         //后台手机版的卡片列表是按表格快照另画的：价值卡藏起旧的「开通企业版」按钮后，让它重画一次工具栏
         const nudgeMobile = () => {
@@ -639,69 +645,86 @@
         };
         //标题按逗号分成两段，窄屏换行时断在逗号后面，不会把「插件」拆成两行
         const clauses = text => String(text).split(/(?<=[，,])/).map(part => h('span', {class: 'sf-clause', text: part}));
-        const enterpriseCard = ent => {
+        //价值卡的全部文案，电脑和手机共用
+        const enterpriseWords = ent => {
             const facts = enterpriseFacts(ent);
             const total = facts.total;
             const price = facts.price;
             const value = facts.value;
             const rate = discountRate(price, value);
+            return {
+                title: facts.category
+                    ? fill(i18n('{count} 款企业版应用，一次全部带走'), {count: total})
+                    : fill(i18n('{count} 款官方付费插件，一次全部带走'), {count: total}),
+                price: '¥' + money(price),
+                was: value > price ? fill(i18n('单买合计 ¥{value}'), {value: money(value)}) : '',
+                save: rate ? fill(i18n('立省 ¥{amount}・约 {rate} 折'), {amount: money(value - price), rate: rate}) : '',
+                credit: Number(ent.discount) > 0 ? fill(i18n('已抵扣你现有授权 ¥{amount}'), {amount: money(ent.discount)}) : '',
+                perks: [
+                    facts.category ? fill(i18n('含官方 {official} 款、第三方 {third} 款付费应用'), {official: facts.official, third: facts.thirdParty}) : i18n('全部官方付费插件与主题免费用'),
+                    i18n('之后新上架的官方插件也免费'),
+                    i18n('一次付费永久有效，已买的插件自动抵扣')
+                ],
+                action: fill(ent.mode === 'upgrade' ? i18n('升级企业版 ¥{price}') : i18n('立即开通 ¥{price}'), {price: money(price)}),
+                // The list behind this button is the whole enterprise category, so only the category count may be quoted on it
+                browse: facts.category ? fill(i18n('看包含哪 {count} 款'), {count: total}) : i18n('查看企业版应用'),
+                total: total
+            };
+        };
+        const buyEnterprise = () => {
+            if (typeof opts.enterprise === 'function') opts.enterprise();
+        };
+        const enterpriseCard = ent => {
+            const words = enterpriseWords(ent);
             const priceLine = h('div', {class: 'sf-ent__price'});
-            if (value > price) priceLine.append(h('s', {class: 'sf-ent__was', text: fill(i18n('单买合计 ¥{value}'), {value: money(value)})}), mi('east', 'sf-ent__to'));
-            priceLine.append(h('strong', {class: 'sf-ent__now', text: '¥' + money(price)}));
-            if (rate) priceLine.append(h('span', {class: 'sf-ent__save', text: fill(i18n('立省 ¥{amount}・约 {rate} 折'), {amount: money(value - price), rate: rate})}));
-            const cta = h('button', {type: 'button', class: 'sf-ent__cta'},
-                h('span', {text: fill(ent.mode === 'upgrade' ? i18n('升级企业版 ¥{price}') : i18n('立即开通 ¥{price}'), {price: money(price)})}),
-                mi('arrow_forward'));
-            cta.addEventListener('click', () => {
-                if (typeof opts.enterprise === 'function') opts.enterprise();
-            });
-            // The list behind this button is the whole enterprise category, so only the category count may be quoted on it
-            const browse = h('button', {type: 'button', class: 'sf-ent__ghost', text: facts.category ? fill(i18n('看包含哪 {count} 款'), {count: total}) : i18n('查看企业版应用')});
+            if (words.was) priceLine.append(h('s', {class: 'sf-ent__was', text: words.was}), mi('east', 'sf-ent__to'));
+            priceLine.append(h('strong', {class: 'sf-ent__now', text: words.price}));
+            if (words.save) priceLine.append(h('span', {class: 'sf-ent__save', text: words.save}));
+            const cta = h('button', {type: 'button', class: 'sf-ent__cta'}, h('span', {text: words.action}), mi('arrow_forward'));
+            cta.addEventListener('click', buyEnterprise);
+            const browse = h('button', {type: 'button', class: 'sf-ent__ghost', text: words.browse});
             browse.addEventListener('click', () => showAll('enterprise'));
-            const perks = [
-                facts.category ? fill(i18n('含官方 {official} 款、第三方 {third} 款付费应用'), {official: facts.official, third: facts.thirdParty}) : i18n('全部官方付费插件与主题免费用'),
-                i18n('之后新上架的官方插件也免费'),
-                i18n('一次付费永久有效，已买的插件自动抵扣')
-            ];
-            const title = facts.category
-                ? fill(i18n('{count} 款企业版应用，一次全部带走'), {count: total})
-                : fill(i18n('{count} 款官方付费插件，一次全部带走'), {count: total});
             return h('section', {class: 'sf-ent', 'aria-labelledby': 'sf-ent-title'},
                 h('div', {class: 'sf-ent__main'},
                     h('span', {class: 'sf-ent__chip'}, mi('workspace_premium'), i18n('企业版')),
-                    h('h2', {class: 'sf-ent__title', id: 'sf-ent-title'}, clauses(title)),
+                    h('h2', {class: 'sf-ent__title', id: 'sf-ent-title'}, clauses(words.title)),
                     priceLine,
-                    Number(ent.discount) > 0 ? h('p', {class: 'sf-ent__credit', text: fill(i18n('已抵扣你现有授权 ¥{amount}'), {amount: money(ent.discount)})}) : null,
-                    h('ul', {class: 'sf-ent__perks'}, perks.map(text => h('li', null, mi('check_circle'), h('span', {text: text})))),
+                    words.credit ? h('p', {class: 'sf-ent__credit', text: words.credit}) : null,
+                    h('ul', {class: 'sf-ent__perks'}, words.perks.map(text => h('li', null, mi('check_circle'), h('span', {text: text})))),
                     h('div', {class: 'sf-ent__acts'}, cta, browse)),
-                mosaic(total));
+                mosaic(words.total));
         };
+        const memberText = facts => facts.category
+            ? fill(i18n('你已是企业版：{count} 款企业版应用可直接安装'), {count: facts.total})
+            : fill(i18n('你已是企业版：{count} 款官方插件可直接安装'), {count: facts.total});
         const enterpriseNote = facts => {
             const more = h('button', {type: 'button', class: 'sf-note__more'}, i18n('查看全部'), mi('chevron_right'));
             more.addEventListener('click', () => showAll('enterprise'));
-            const text = facts.category
-                ? fill(i18n('你已是企业版：{count} 款企业版应用可直接安装'), {count: facts.total})
-                : fill(i18n('你已是企业版：{count} 款官方插件可直接安装'), {count: facts.total});
             return h('div', {class: 'sf-note', role: 'note'}, mi('workspace_premium', 'sf-note__icon'),
-                h('span', {class: 'sf-note__text', text: text}), more);
+                h('span', {class: 'sf-note__text', text: memberText(facts)}), more);
+        };
+        //价值卡、「你已是企业版」、都不显示，三选一
+        const heroKind = () => {
+            const ent = page.data && page.data.enterprise;
+            const facts = enterpriseFacts(ent);
+            if (!facts || facts.total <= 0) return '';
+            if (page.level === 1) return 'member';
+            return !ent.has_enterprise && Number(ent.price) > 0 ? 'offer' : '';
         };
         const renderHero = () => {
             const ent = page.data && page.data.enterprise;
-            const facts = enterpriseFacts(ent);
-            let hero = null;
-            if (facts) {
-                const total = facts.total;
-                if (page.level === 1 && total > 0) hero = enterpriseNote(facts);
-                else if (!ent.has_enterprise && Number(ent.price) > 0 && total > 0) hero = enterpriseCard(ent);
-            }
+            const kind = heroKind();
+            const market = phone();
+            const hero = market || !kind ? null : (kind === 'member' ? enterpriseNote(enterpriseFacts(ent)) : enterpriseCard(ent));
             heroSlot.replaceChildren(...(hero ? [hero] : []));
             //价值卡里已经有开通按钮，原来的「开通企业版」大按钮收起来；绑定、一键授权照旧留着，改成次要样式
-            const on = Boolean(hero && hero.classList.contains('sf-ent'));
+            const on = kind === 'offer';
             if (toolbar && toolbar.classList.contains('sf-hero-on') !== on) {
                 toolbar.classList.toggle('sf-hero-on', on);
                 nudgeMobile();
             }
-            syncFront();
+            if (market) drawPhone();
+            else syncFront();
         };
 
         /* ---- 各排 ---- */
@@ -806,11 +829,12 @@
                 sectionHead('hot', i18n('热销榜'), [moreLink('hot')]),
                 ranks);
         };
-        const newChip = item => {
+        const newText = item => {
             const days = daysSince(item.shelf_date);
-            const text = days === null ? 'NEW' : (days === 0 ? i18n('NEW・今天') : fill(i18n('NEW・{days} 天前'), {days: days}));
-            return h('span', {class: 'sf-chip sf-chip--new', text: text});
+            if (phone()) return days === null ? '' : (days === 0 ? i18n('今天上架') : fill(i18n('{days} 天前上架'), {days: days}));
+            return days === null ? 'NEW' : (days === 0 ? i18n('NEW・今天') : fill(i18n('NEW・{days} 天前'), {days: days}));
         };
+        const newChip = item => h('span', {class: 'sf-chip sf-chip--new', text: newText(item)});
         const rateChip = item => {
             const stats = statsFor(item) || {};
             if (!(count(stats.rating_count) > 0)) return null;
@@ -838,6 +862,11 @@
         };
         const renderShelves = () => {
             if (shelfObserver) shelfObserver.disconnect();
+            if (phone()) {
+                shelves.replaceChildren();
+                drawPhone();
+                return;
+            }
             const data = page.data || {};
             const sections = [
                 renderPicks(page.picks),
@@ -848,8 +877,75 @@
             shelves.replaceChildren(...sections);
             syncFront();
         };
+
+        /* ---- 手机版橱窗 ---- */
+
+        const rateText = item => {
+            const stats = statsFor(item) || {};
+            return count(stats.rating_count) > 0 ? `★ ${rating1(stats.rating)} (${count(stats.rating_count)})` : '';
+        };
+        const phoneItem = (item, note, fresh) => {
+            const id = count(item.id);
+            const current = () => rowFor(id) || item;
+            const wanted = () => AdminMobile.market.capsule(current(), commerce(current()));
+            const capsule = wanted();
+            return {
+                id: id,
+                icon: httpUrl(item.icon),
+                name: item.plugin_name || '',
+                description: item.description || '',
+                note: note || '',
+                fresh: Boolean(fresh),
+                capsule: capsule && {label: capsule.label, note: capsule.note, run: () => {
+                    const now = wanted();
+                    if (now) now.run();
+                }},
+                open: social() ? opener => openDrawer(current(), opener) : null
+            };
+        };
+        const phoneShelf = (id, title, items, kind, describe) => {
+            const list = (items || []).filter(official).slice(0, id === 'picks' ? 5 : SHELF_MAX);
+            if (list.length < SHELF_MIN) return null;
+            return {id: id, title: title, ranked: id === 'hot', items: list.map(describe), more: kind && typeof opts.showAll === 'function' ? () => showAll(kind) : null};
+        };
+        //找东西的时候（搜索、按作者、按分类）只看结果；排序会记在本机，不算
+        const searching = () => {
+            const read = name => table.search && table.search.item && table.search.item[name] ? String(table.search.getValue(name) ?? '').trim() : '';
+            const state = typeof table.getState === 'function' ? table.getState() : null;
+            return Boolean(read('keywords') || read('author_id') || (state && state.value !== ''));
+        };
+        //返回 true：橱窗现在收着
+        const drawPhone = () => {
+            const market = phone();
+            if (!market) return false;
+            const data = page.data || {};
+            const ent = data.enterprise;
+            const kind = heroKind();
+            const words = kind === 'offer' ? enterpriseWords(ent) : null;
+            const model = {
+                plan: words && Object.assign(words, {
+                    icons: mosaicIcons().map(row => httpUrl(row.icon)),
+                    run: buyEnterprise,
+                    show: () => showAll('enterprise')
+                }),
+                member: kind === 'member' ? {text: memberText(enterpriseFacts(ent)), show: () => showAll('enterprise')} : null,
+                shelves: [
+                    phoneShelf('picks', i18n('今日推荐'), page.picks, '', item => phoneItem(item, freshTag(item) ? i18n('新上架') : '', true)),
+                    phoneShelf('hot', i18n('热销榜'), data.hot, 'hot', item => phoneItem(item)),
+                    phoneShelf('fresh', i18n('新上架'), data.fresh, 'fresh', item => phoneItem(item, newText(item), true)),
+                    phoneShelf('top', i18n('最受好评'), data.top_rated, '', item => phoneItem(item, rateText(item)))
+                ].filter(Boolean)
+            };
+            const empty = !model.plan && !model.member && !model.shelves.length;
+            model.title = empty ? '' : i18n('全部应用');
+            market.front(phoneFront, model);
+            front.hidden = true;
+            return phoneFront.hidden = empty || searching();
+        };
+
         //评分、评论数晚到时，只改主推卡那一行字
         const refreshMetas = () => {
+            if (phone()) drawPhone();
             front.querySelectorAll('[data-sf-meta]').forEach(node => {
                 const row = rowFor(node.getAttribute('data-sf-meta'));
                 if (row) node.textContent = metaText(row);
@@ -876,14 +972,15 @@
             renderHero();
             renderShelves();
             //「新上架」标记、本机等级都可能变，已画好的卡片重画一次
-            if (grid.childElementCount && !grid.hasAttribute('aria-busy')) renderGrid();
+            if (phone()) nudgeMobile();
+            else if (grid.childElementCount && !grid.hasAttribute('aria-busy')) renderGrid();
         }, () => {
             // 橱窗不可用：不出现价值卡和各排，其余照旧
         }));
         const loadPicks = () => request('/admin/api/app/recommend').then(data => {
             if (!page.alive || data.hidden || !Array.isArray(data.list)) return;
             //今日推荐是还没买过的官方付费项，只给了基本字段；补上判断按钮需要的几项（列表或橱窗里有完整的一行时用那一行）
-            page.picks = data.list.map(row => Object.assign({has: {has: false}, owned: false, install: 0, user: {official: 1}}, row));
+            page.picks = data.list.map(row => Object.assign({has: {has: false}, owned: false, install: 0}, row, {user: Object.assign({official: 1}, row.user)}));
             page.picks.forEach(row => {
                 const id = count(row.id);
                 if (id && !page.rows.has(id)) page.rows.set(id, row);
@@ -957,7 +1054,8 @@
                 const lvl = context ? context.level : null;
                 if (lvl !== null && lvl !== undefined && lvl !== '' && Number.isFinite(Number(lvl))) page.level = Number(lvl);
                 ensureStyle();
-                if (card && front.parentElement !== card.parentElement) card.insertAdjacentElement('beforebegin', front);
+                if (card && front.parentElement !== card.parentElement) card.before(phoneFront, front);
+                if (window.AdminMobile && AdminMobile.market) page.release = AdminMobile.market.connect({offer: commerce, info: id => statsFor({id: id})});
                 placeGrid();
                 placeViewSwitch();
                 applyView();
@@ -967,6 +1065,9 @@
                 }
                 if ('MutationObserver' in window) {
                     const layoutObserver = new MutationObserver(() => {
+                        phoneFront.hidden = true;
+                        renderHero();
+                        renderShelves();
                         if (gridVisible() && page.gridDirty) renderGrid();
                     });
                     layoutObserver.observe(document.documentElement, {attributes: true, attributeFilter: ['data-admin-layout']});
@@ -983,7 +1084,8 @@
                     placeViewSwitch();
                     applyView();
                     renderGrid();
-                    refreshDeals();
+                    if (phone()) drawPhone();
+                    else refreshDeals();
                 } catch (error) {
                     if (typeof util !== 'undefined' && util && typeof util.debug === 'function') util.debug('StoreFront: ' + error, '#ff4f33');
                 }
@@ -1002,9 +1104,11 @@
                 page.observers.forEach(observer => observer.disconnect());
                 page.observers = [];
                 if (table.$table) table.$table.off('.storeFront');
+                if (page.release) page.release();
                 grid.remove();
                 viewSwitch.remove();
                 front.remove();
+                phoneFront.remove();
                 if (toolbar) toolbar.classList.remove('sf-hero-on');
                 const host = wrapper();
                 if (host) host.classList.remove('sf-cards');
@@ -1039,9 +1143,6 @@
 :root[data-theme="dark"] .sf-front,:root[data-theme="dark"] .sf-grid,:root[data-theme="dark"] .sf-view{
  --sf-star:#ffc145;--sf-official:#b4a2ff;--sf-exclusive:#f4c269;--sf-new:#5fd89c;--sf-soft:color-mix(in srgb,var(--sf-text) 7%,var(--sf-surface));
  --sf-lift:0 16px 34px -22px rgba(0,0,0,.75)}
-html[data-admin-layout="mobile"] .sf-front{
- --sf-surface:var(--admin-mobile-surface,#fff);--sf-text:var(--admin-mobile-text,#111315);--sf-muted:var(--admin-mobile-muted,#626970);
- --sf-line:var(--admin-mobile-line,rgba(17,19,21,.06));--sf-primary:var(--admin-mobile-primary-ink,#006b45);--sf-soft:var(--admin-mobile-surface-2,#e9eef1)}
 .sf-front *,.sf-grid *{box-sizing:border-box}
 .sf-front{container:sf/inline-size;display:grid;gap:32px;margin:0 0 32px;min-width:0}
 .sf-front[hidden],.sf-front [hidden]{display:none!important}
@@ -1235,7 +1336,6 @@ html[data-admin-layout="desktop"][data-theme] .store-toolbar.sf-hero-on :is(.bin
 .sf-view__btn .material-icons-outlined{font-size:18px}
 .sf-view__btn:hover{color:var(--sf-text)}
 .sf-view__btn[aria-pressed="true"]{background:var(--sf-surface);color:var(--sf-text);box-shadow:0 1px 3px rgba(15,23,42,.12)}
-html[data-admin-layout="mobile"] .sf-view{display:none}
 
 /* 卡片网格：卡片视图时藏起表格本体，分页照用表格的 */
 .sf-grid{display:none}
@@ -1313,9 +1413,6 @@ html[data-admin-layout="mobile"] .sf-view{display:none}
 }
 @media (max-width:991.98px){.sf-ent__mosaic{display:none}}
 @media (max-width:640px){.bootstrap-table.sf-cards>.sf-grid{grid-template-columns:minmax(0,1fr)}}
-html[data-admin-layout="mobile"] .sf-front{gap:24px;margin:0 0 20px}
-html[data-admin-layout="mobile"] .sf-shelves{gap:32px}
-html[data-admin-layout="mobile"] .sf-nav{display:none}
 @media (prefers-reduced-motion:reduce){
  :is(.sf-feature,.sf-mini,.sf-tile,.sf-card):hover{transform:none!important}
  .sf-feature,.sf-mini,.sf-tile,.sf-card,.sf-ent__cta,.sf-ent__cta .material-icons-outlined{transition:none!important}

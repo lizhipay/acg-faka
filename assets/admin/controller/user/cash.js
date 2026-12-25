@@ -179,7 +179,9 @@
                                 const user = map.user || {};
                                 Swal.fire({
                                     title: '确认已完成打款',
-                                    html: `<div style="text-align:left;line-height:1.8;">
+                                    html: mobile ? `<div>${escapeHtml(user.username || i18n('未知会员'))} · ${format.currencySymbol()}${escapeHtml(map.amount ?? '0')}</div>
+                                        <div>${escapeHtml(cashCardNames[Number(map.card)] || i18n('未知方式'))} ${escapeHtml(cashAccountValue(map))}</div>
+                                        <div class="mt-3">${i18n('请先在收款渠道完成打款，确认后无法撤销。')}</div>` : `<div style="text-align:left;line-height:1.8;">
                                         <div><b>${i18n('会员：')}</b>${escapeHtml(user.username || i18n('未知会员'))}（ID ${escapeHtml(user.id ?? '-')}）</div>
                                         <div><b>${i18n('申请金额：')}</b>${format.currencySymbol()}${escapeHtml(map.amount ?? '0')}</div>
                                         <div><b>${i18n('收款方式：')}</b>${escapeHtml(cashCardNames[Number(map.card)] || i18n('未知方式'))}</div>
@@ -190,7 +192,7 @@
                                     icon: 'warning',
                                     showCancelButton: true,
                                     cancelButtonText: '返回核对',
-                                    confirmButtonText: '确认已完成打款'
+                                    confirmButtonText: mobile ? '已打款' : '确认已完成打款'
                                 }).then(result => {
                                     if (result.isConfirmed === true || result.value === true) submitPaid();
                                 });
@@ -247,6 +249,8 @@
         }
     ]);
 
+    // ?status= comes from the to-do rows of the dashboard
+    const cashState = util.urlParam('status', /^[0-3]$/);
     table.setSearch([
         {title: "搜索会员", name: "equal-user_id", type: "remoteSelect", dict: "user,id,username", default: util.urlParam('user', /^\d{1,12}$/), defaultLabel: util.urlParam('uname', /^[^<>"'&]{1,64}$/)},
         {
@@ -254,12 +258,12 @@
         }, {
             title: "收款方式", name: "equal-card", type: "select", dict: "_cash_card"
         }, {
-            title: "状态", name: "equal-status", type: "select", dict: "_cash_status"
+            title: "状态", name: "equal-status", type: "select", dict: "_cash_status", default: cashState, defaultLabel: i18n(['等待处理', '成功', '失败', '冻结期'][cashState] || '状态')
         },
         {title: "提交时间", name: "between-create_time", type: "date"},
     ]);
 
-    table.setState("status", "_cash_status");
+    table.setState("status", "_cash_status", cashState);
 
     table.render();
 
@@ -298,6 +302,14 @@
                     }
                 });
             };
+            if (mobileAdminEnabled()) {
+                AdminMobile.ask({
+                    title: i18n('结算余额满 {amount} 的会员？').replace('{amount}', format.currencySymbol() + amount.toFixed(2)),
+                    text: i18n('按会员余额批量生成提现记录并扣除余额，不可撤销。'),
+                    action: i18n('结算')
+                }, submitSettlement);
+                return;
+            }
             Swal.fire({
                 title: '确认批量自动结算',
                 html: `<div style="text-align:left;line-height:1.8;">

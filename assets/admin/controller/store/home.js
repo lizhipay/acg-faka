@@ -14,8 +14,13 @@
     const tkProgress = (() => {
         let styled = false;
         const living = new Set();          //未结束的卡片，pjax 切页时统一收掉
+        //手机上同一张卡片换成后台手机版的图标，样式在 css/mobile/store.css
+        const PHONE_GLYPHS = {'fa-cloud-arrow-down': 'download', 'fa-arrows-rotate': 'refresh', 'fa-check': 'check', 'fa-xmark': 'close'};
+        const glyph = name => mobileAdminEnabled()
+            ? AdminMobile.icon(PHONE_GLYPHS[name])
+            : `<i class="fa-duotone fa-regular ${escapeHtml(name)}" aria-hidden="true"></i>`;
         const ensureStyle = () => {
-            if (styled) return;
+            if (styled || mobileAdminEnabled()) return;
             styled = true;
             const s = document.createElement('style');
             s.textContent = `
@@ -122,17 +127,17 @@
                         <div class="tk-inst-art">
                             <span class="tk-inst-halo" aria-hidden="true"></span>
                             <span class="tk-inst-ico">
-                                <i class="fa-duotone fa-regular ${escapeHtml(opt.glyph || 'fa-cloud-arrow-down')}" aria-hidden="true"></i>
+                                ${glyph(opt.glyph || 'fa-cloud-arrow-down')}
                                 ${iconUrl ? `<img src="${escapeHtml(iconUrl)}" alt="" data-acg-fallback="remove">` : ''}
                             </span>
-                            <span class="tk-inst-badge" aria-hidden="true"><i class="fa-duotone fa-regular fa-check"></i></span>
+                            <span class="tk-inst-badge" aria-hidden="true">${glyph('fa-check')}</span>
                         </div>
                         <p class="tk-inst-name">${escapeHtml(opt.name || '')}</p>
                         <p class="tk-inst-meta">${escapeHtml(opt.meta || '')}</p>
                         <div class="tk-inst-track" role="progressbar" aria-label="${escapeHtml(opt.stage || '')}"><span class="tk-inst-fill"></span></div>
                         <div class="tk-inst-foot">
                             <span class="tk-inst-stage">${escapeHtml(opt.stage || '')}</span>
-                            <span class="tk-inst-time"><i class="fa-duotone fa-regular fa-clock" aria-hidden="true"></i><span class="tk-inst-sec"></span></span>
+                            <span class="tk-inst-time">${mobileAdminEnabled() ? '' : glyph('fa-clock')}<span class="tk-inst-sec"></span></span>
                         </div>
                     </div>`;
                 document.body.appendChild(wrap);
@@ -141,7 +146,7 @@
                 const stage = wrap.querySelector('.tk-inst-stage');
                 const timeBox = wrap.querySelector('.tk-inst-time');
                 const secBox = wrap.querySelector('.tk-inst-sec');
-                const badge = wrap.querySelector('.tk-inst-badge i');
+                const badge = wrap.querySelector('.tk-inst-badge');
                 //入场靠加 is-in 触发过渡。rAF 在后台标签页里不触发，只用它的话卡片会停在
                 //全透明状态——看不见，却照样是个铺满全屏的遮罩挡着点击。补一个定时器兜底。
                 const reveal = () => wrap.classList.add('is-in');
@@ -188,7 +193,6 @@
                 return {
                     succeed(doneText) {
                         settle('is-done', doneText);
-                        if (badge) badge.className = 'fa-duotone fa-regular fa-check';
                         //梭形停下后从 0 铺满，比直接跳到 100% 顺眼。
                         //同入场：rAF 在后台标签页不触发，加定时器兜底，免得进度条停在空槽
                         fill.style.width = '0%';
@@ -204,7 +208,7 @@
                     },
                     fail(failText) {
                         settle('is-fail', failText || i18n('安装未完成'));
-                        if (badge) badge.className = 'fa-duotone fa-regular fa-xmark';
+                        badge.innerHTML = glyph('fa-xmark');
                         //失败要看得见：停一下再走，否则卡片一闪而过，只剩一句错误提示
                         setTimeout(close, 900);
                     }
@@ -216,7 +220,6 @@
     let controllerActive = true;
     let authPopupOpen = false;
     let storeAuthenticated = false;
-    let purchaseConfirming = false;
     let purchaseRequesting = false;
     const controllerTimers = new Set();
     const scheduleControllerTask = (callback, delay) => {
@@ -285,70 +288,36 @@
             return null;
         }
     };
+    //项目、价格、支付方式和说明都在购买窗口（手机是购买面板）里，按下去就创建订单
     const requestPurchase = purchase => {
-        const send = () => {
-            if (!controllerActive || purchaseRequesting) return;
-            purchaseRequesting = true;
-            const options = {
-                url: '/admin/api/app/purchase',
-                data: {
-                    type: purchase.type,
-                    plugin_id: purchase.pluginId,
-                    payType: purchase.payType
-                },
-                done: res => {
-                    purchaseRequesting = false;
-                    if (!controllerActive) return;
-                    const checkoutUrl = normalizeHttpUrl(res?.data?.url);
-                    if (!checkoutUrl) {
-                        message.error('支付订单已返回，但收银台地址无效，请勿重复付款并联系管理员。');
-                        return;
-                    }
-                    layer.msg(escapeHtml(res?.msg || '支付订单已创建'));
-                    window.location.assign(checkoutUrl);
-                },
-                error: res => {
-                    purchaseRequesting = false;
-                    if (controllerActive) message.error(storePlainText(res?.msg) || '支付订单创建失败。');
-                },
-                fail: () => {
-                    purchaseRequesting = false;
-                    if (controllerActive) message.error('网络异常，支付订单未创建。');
+        if (!controllerActive || purchaseRequesting) return;
+        purchaseRequesting = true;
+        util.post({
+            url: '/admin/api/app/purchase',
+            data: {
+                type: purchase.type,
+                plugin_id: purchase.pluginId,
+                payType: purchase.payType
+            },
+            done: res => {
+                purchaseRequesting = false;
+                if (!controllerActive) return;
+                const checkoutUrl = normalizeHttpUrl(res?.data?.url);
+                if (!checkoutUrl) {
+                    message.error('支付订单已返回，但收银台地址无效，请勿重复付款并联系管理员。');
+                    return;
                 }
-            };
-            util.post(options);
-        };
-
-        if (!mobileAdminEnabled()) {
-            send();
-            return;
-        }
-        if (purchaseConfirming || purchaseRequesting || !controllerActive) return;
-        const purchasePrice = normalizePurchasePrice(purchase.price);
-        if (purchasePrice === null) {
-            message.warning('商品价格尚未加载完成，请稍后重试。');
-            return;
-        }
-        const payNames = {0: '支付宝', 1: '微信支付', 2: 'USDT（TRC20）', 3: 'Okpay'};
-        const productName = escapeHtml(purchase.productName || '应用商店商品');
-        const price = escapeHtml(purchasePrice);
-        const payName = escapeHtml(payNames[purchase.payType] || '所选支付方式');
-        purchaseConfirming = true;
-        Swal.fire({
-            title: '确认创建支付订单',
-            html: `<div style="text-align:left;line-height:1.8;">
-                <div><b>${i18n('购买项目：')}</b>${productName}</div>
-                <div><b>${i18n('商品价格：')}</b>¥${price}</div>
-                <div><b>${i18n('支付方式：')}</b>${payName}</div>
-                <div class="mt-2 text-danger">${i18n('确认后将创建支付订单并跳转至外部收银台；付款完成后会生成对应授权，不能通过返回本页撤销。')}</div>
-            </div>`,
-            icon: 'warning',
-            showCancelButton: true,
-            cancelButtonText: '暂不购买',
-            confirmButtonText: '确认并前往支付'
-        }).then(result => {
-            purchaseConfirming = false;
-            if (result.isConfirmed === true || result.value === true) send();
+                layer.msg(escapeHtml(res?.msg || '支付订单已创建'));
+                window.location.assign(checkoutUrl);
+            },
+            error: res => {
+                purchaseRequesting = false;
+                if (controllerActive) message.error(storePlainText(res?.msg) || '支付订单创建失败。');
+            },
+            fail: () => {
+                purchaseRequesting = false;
+                if (controllerActive) message.error('网络异常，支付订单未创建。');
+            }
         });
     };
     const openExternal = value => {
@@ -501,27 +470,22 @@
 
         $StoreContent.show();
         $container.children('.card').not('.admin-store-service-state').hide();
-        $container.children('.admin-store-auth-gate').remove();
+        $container.children('.admin-store-auth-gate, .admin-store-service-state').remove();
 
-        const loading = type === 'loading';
-        const stateClass = loading ? '' : ' admin-mobile-load-state--error';
-        const indicator = loading
-            ? '<span class="admin-mobile-load-spinner" aria-hidden="true"></span>'
-            : '<span class="material-icons-outlined" aria-hidden="true">cloud_off</span>';
-        const button = typeof retry === 'function'
-            ? '<button type="button" class="btn btn-light-primary admin-store-service-retry">' + i18n('重新加载') + '</button>'
-            : '';
-        const liveRole = loading ? 'status' : 'alert';
-        let $state = $container.children('.admin-store-service-state').first();
-        if (!$state.length) {
-            $state = $('<section class="card mb-5 admin-store-service-state"></section>').prependTo($container);
+        if (mobileAdminEnabled()) {
+            const ui = AdminMobile.ui;
+            $container.prepend(ui.element('section', 'admin-store-service-state', type === 'loading'
+                ? AdminMobile.market.waiting(i18n(title))
+                : ui.group({rows: ui.empty({icon: 'cloud-off', title: i18n(title), detail: i18n(copy), action: {label: i18n('重新加载'), run: retry}})})));
+            return;
         }
-        $state.html(`<div class="card-body admin-mobile-load-state${stateClass}" role="${liveRole}" aria-live="polite">
-            ${indicator}<strong>${escapeHtml(title)}</strong><small>${escapeHtml(copy)}</small>${button}
-        </div>`).show();
-        $state.find('.admin-store-service-retry')
-            .off('click.mdStoreServiceRetry')
-            .on('click.mdStoreServiceRetry', retry || $.noop);
+
+        $(`<section class="card mb-5 admin-store-service-state"><div class="card-body admin-mobile-load-state admin-mobile-load-state--error" role="alert" aria-live="polite">
+            <span class="material-icons-outlined" aria-hidden="true">cloud_off</span><strong>${escapeHtml(title)}</strong><small>${escapeHtml(copy)}</small>
+            <button type="button" class="btn btn-light-primary admin-store-service-retry">${i18n('重新加载')}</button>
+        </div></section>`).prependTo($container)
+            .find('.admin-store-service-retry')
+            .on('click.mdStoreServiceRetry', retry);
     }
 
     function clearServiceState(showCards = true) {
@@ -546,6 +510,14 @@
         $container.children('.card').not('.admin-store-auth-gate').hide();
 
         let $gate = $container.children('.admin-store-auth-gate').first();
+        if (mobileAdminEnabled()) {
+            const ui = AdminMobile.ui;
+            if (!$gate.length) $container.prepend(ui.element('section', 'admin-store-auth-gate', ui.group({rows: ui.empty({
+                icon: 'store', title: i18n('登录应用商店'), detail: i18n('登录后可查看已购买资源、授权和应用商店内容。'),
+                action: {label: i18n('登录或注册'), run: _Auth}
+            })})));
+            return;
+        }
         if (!$gate.length) {
             $gate = $(`<section class="card mb-5 admin-store-auth-gate" aria-labelledby="admin-store-auth-title">
                 <div class="card-body admin-mobile-empty d-flex align-items-center justify-content-center flex-column text-center py-10 px-6">
@@ -574,7 +546,9 @@
     /* GitHub 一键登录 / 注册：弹窗、确认代码与轮询都在顶栏账号模块的 github.js 里（个人资料绑定也用它）。
        弹窗必须在点击当下同步打开，否则会被浏览器拦截；模块还没载入时先开空白窗口再交给它。 */
     const GITHUB_MARK = '<svg class="admin-store-auth-github__mark" viewBox="0 0 16 16" width="20" height="20" aria-hidden="true" focusable="false"><path fill="currentColor" d="M8 0c4.42 0 8 3.58 8 8a8.013 8.013 0 0 1-5.45 7.59c-.4.08-.55-.17-.55-.38 0-.27.01-1.13.01-2.2 0-.75-.25-1.23-.54-1.48 1.78-.2 3.65-.88 3.65-3.95 0-.88-.31-1.59-.82-2.15.08-.2.36-1.02-.08-2.12 0 0-.67-.22-2.2.82-.64-.18-1.32-.27-2-.27-.68 0-1.36.09-2 .27-1.53-1.03-2.2-.82-2.2-.82-.44 1.1-.16 1.92-.08 2.12-.51.56-.82 1.28-.82 2.15 0 3.06 1.86 3.75 3.64 3.95-.23.2-.44.55-.51 1.07-.46.21-1.61.55-2.33-.66-.15-.24-.6-.83-1.23-.82-.67.01-.27.38.01.53.34.19.73.9.82 1.13.16.45.68 1.31 2.69.94 0 .67.01 1.3.01 1.49 0 .21-.15.45-.55.38A7.995 7.995 0 0 1 0 8c0-4.42 3.58-8 8-8Z"/></svg>';
-    const githubAuthBlock = label => `<div class="admin-store-auth-alt">
+    const githubAuthBlock = label => mobileAdminEnabled()
+        ? `<button type="button" class="admin-mobile-button admin-mobile-button--wide admin-store-auth-github">${GITHUB_MARK}<span>${label}</span></button>`
+        : `<div class="admin-store-auth-alt">
                     <span class="admin-store-auth-or">${i18n('或')}</span>
                     <button type="button" class="admin-store-auth-github">${GITHUB_MARK}<span>${label}</span></button>
                   </div>`;
@@ -622,25 +596,18 @@
         });
     };
 
-    function _Auth() {
-        showAuthGate();
-        if (authPopupOpen || !controllerActive) return;
-        authPopupOpen = true;
-
-        try {
-            component.popup({
-            submit: false,
-            mobileTitle: '应用商店账户',
-            tab: [
-                {
-                    name: '登录',
-                    form: [
-                        {
-                            title: false,
-                            name: "login_page",
-                            type: "custom",
-                            complete: (form, dom) => {
-                                dom.html(`<div class="admin-store-auth-panel admin-store-auth-panel--login">
+    //手机上是分组列表的样子（样式在 css/mobile/store.css），电脑上照旧；两边的 id 和 class 一致，下面共用一套逻辑
+    const authRow = (label, control) => `<div class="admin-mobile-field"><label class="admin-mobile-field__label required">${label}</label><div class="admin-mobile-field__control">${control}</div></div>`;
+    const loginMarkup = () => mobileAdminEnabled()
+        ? `<div class="form-store-login">
+            <div class="admin-mobile-fields">
+                ${authRow(i18n('用户名'), `<input type="text" id="login-username" name="username" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false">`)}
+                ${authRow(i18n('密码'), `<input type="password" id="login-password" name="password" autocomplete="current-password" autocapitalize="none" autocorrect="off" spellcheck="false">`)}
+            </div>
+            <button type="button" class="admin-mobile-button admin-mobile-button--primary admin-mobile-button--wide btn-login">${i18n('登录')}</button>
+            ${githubAuthBlock(i18n('使用 GitHub 登录'))}
+        </div>`
+        : `<div class="admin-store-auth-panel admin-store-auth-panel--login">
                   <div class="admin-store-auth-intro">
                     <span class="material-icons-outlined" aria-hidden="true">lock</span>
                     <div>
@@ -666,74 +633,20 @@
                     </button>
                   </div>
                   ${githubAuthBlock(i18n('使用 GitHub 登录'))}
-                </div>`);
-
-                                preloadGithubAuth();
-                                dom.find('.admin-store-auth-github').on('click', function () {
-                                    startGithubAuth(this, i18n('使用 GitHub 登录'));
-                                });
-
-                                const $loginForm = dom.find('.form-store-login');
-                                const $username = $loginForm.find('#login-username');
-                                const $password = $loginForm.find('#login-password');
-                                const $submit = $loginForm.find('.btn-login');
-                                let loginSubmitting = false;
-                                const restoreLogin = () => {
-                                    loginSubmitting = false;
-                                    $submit.prop('disabled', false).removeAttr('aria-busy');
-                                };
-                                const submitLogin = () => {
-                                    if (!controllerActive || loginSubmitting) return;
-                                    loginSubmitting = true;
-                                    $submit.prop('disabled', true).attr('aria-busy', 'true');
-                                    util.post({
-                                        url: "/admin/api/app/login",
-                                        data: {
-                                            username: $username.val(),
-                                            password: $password.val()
-                                        },
-                                        done: () => {
-                                            if (!controllerActive) return;
-                                            message.success("登录成功");
-                                            window.location.reload();
-                                        },
-                                        error: res => {
-                                            restoreLogin();
-                                            if (controllerActive) message.error(storePlainText(res?.msg) || '登录失败，请检查账号和密码。');
-                                        },
-                                        fail: () => {
-                                            restoreLogin();
-                                            if (controllerActive) message.error('网络异常，应用商店登录请求未完成。');
-                                        }
-                                    });
-                                };
-
-                                $password.on("keydown", function (e) {
-                                    if (e.key === "Enter" || e.keyCode === 13) {
-                                        e.preventDefault();
-                                        submitLogin();
-                                    }
-                                });
-                                $submit.on('click', submitLogin);
-                            }
-                        }
-                    ]
-                },
-                {
-                    name: '注册',
-                    form: [
-                        {
-                            title: false,
-                            name: "register_page",
-                            type: "custom",
-                            complete: (form, dom) => {
-                                let captchaCookie = null;
-                                let captchaLoading = false;
-                                let registerSubmitting = false;
-                                let captchaObjectUrl = '';
-                                let captchaViewActive = true;
-
-                                dom.html(`<div class="admin-store-auth-panel admin-store-auth-panel--register">
+                </div>`;
+    const registerMarkup = () => mobileAdminEnabled()
+        ? `<div class="form-store-register">
+            <div class="admin-mobile-fields">
+                ${authRow(i18n('用户名'), `<input type="text" id="register-username" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false">`)}
+                ${authRow(i18n('登录密码'), `<input type="password" id="register-password" autocomplete="new-password" autocapitalize="none" autocorrect="off" spellcheck="false">`)}
+                ${authRow(i18n('图形验证码'), `<input type="text" id="register-captcha" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false">
+                    <button type="button" class="admin-store-auth-captcha is-loading" aria-label="${i18n('刷新图形验证码')}" aria-busy="true"><img class="img-captcha-register" alt="${i18n('图形验证码')}">${AdminMobile.icon('refresh')}</button>`)}
+            </div>
+            <p class="admin-mobile-group__note">${i18n('账号忘记或丢失无法找回，请在注册时妥善保管账号和密码')}</p>
+            <button type="button" class="admin-mobile-button admin-mobile-button--primary admin-mobile-button--wide btn-register">${i18n('创建账户')}</button>
+            ${githubAuthBlock(i18n('使用 GitHub 一键注册'))}
+        </div>`
+        : `<div class="admin-store-auth-panel admin-store-auth-panel--register">
                   <div class="admin-store-auth-intro">
                     <span class="material-icons-outlined" aria-hidden="true">person_add</span>
                     <div>
@@ -771,178 +684,290 @@
                     </button>
                   </div>
                   ${githubAuthBlock(i18n('使用 GitHub 一键注册'))}
-                </div>`);
+                </div>`;
 
-                                preloadGithubAuth();
-                                dom.find('.admin-store-auth-github').on('click', function () {
-                                    startGithubAuth(this, i18n('使用 GitHub 一键注册'));
-                                });
+    const loginPane = dom => {
+        dom.html(loginMarkup());
+        preloadGithubAuth();
+        dom.find('.admin-store-auth-github').on('click', function () {
+            startGithubAuth(this, i18n('使用 GitHub 登录'));
+        });
 
-                                const $registerForm = dom.find('.form-store-register');
-                                const $username = $registerForm.find('#register-username');
-                                const $password = $registerForm.find('#register-password');
-                                const $captcha = $registerForm.find('#register-captcha');
-                                const $imageCode = $registerForm.find('.img-captcha-register');
-                                const $submit = $registerForm.find('.btn-register');
-                                const $captchaRefresh = $registerForm.find('.admin-store-auth-captcha').length
-                                    ? $registerForm.find('.admin-store-auth-captcha')
-                                    : $imageCode;
-                                const revokeCaptchaObjectUrl = () => {
-                                    if (!captchaObjectUrl) return;
-                                    URL.revokeObjectURL(captchaObjectUrl);
-                                    captchaObjectUrl = '';
-                                };
-                                const setCaptchaFailed = () => {
-                                    if (!captchaViewActive) return;
-                                    revokeCaptchaObjectUrl();
-                                    captchaLoading = false;
-                                    captchaCookie = null;
-                                    $captchaRefresh.removeClass('is-loading').addClass('is-error').removeAttr('aria-busy');
-                                    $imageCode.removeAttr('aria-busy');
-                                };
-                                const renderCaptcha = value => {
-                                    if (!captchaViewActive) return false;
-                                    const source = normalizeCaptchaSource(value);
-                                    revokeCaptchaObjectUrl();
-                                    $imageCode.off('.mdStoreCaptcha');
-                                    if (!source) {
-                                        setCaptchaFailed();
-                                        return false;
-                                    }
-
-                                    let fallbackAttempted = false;
-                                    $imageCode
-                                        .on('load.mdStoreCaptcha', function () {
-                                            if (!captchaViewActive) return;
-                                            if (!this.naturalWidth || !this.naturalHeight) return;
-                                            captchaLoading = false;
-                                            $captchaRefresh.removeClass('is-loading is-error').removeAttr('aria-busy');
-                                            $imageCode.removeAttr('aria-busy');
-                                        })
-                                        .on('error.mdStoreCaptcha', function () {
-                                            if (!captchaViewActive) return;
-                                            if (!fallbackAttempted) {
-                                                fallbackAttempted = true;
-                                                const objectUrl = captchaBlobUrl(source);
-                                                if (objectUrl) {
-                                                    captchaObjectUrl = objectUrl;
-                                                    $imageCode.attr('src', objectUrl);
-                                                    return;
-                                                }
-                                            }
-                                            setCaptchaFailed();
-                                        })
-                                        .attr('src', source);
-                                    return true;
-                                };
-                                if (form && typeof form.registerDisposable === 'function') {
-                                    form.registerDisposable(() => {
-                                        captchaViewActive = false;
-                                        captchaLoading = false;
-                                        captchaCookie = null;
-                                        $imageCode.off('.mdStoreCaptcha');
-                                        revokeCaptchaObjectUrl();
-                                    });
-                                }
-
-                                function _register_captcha(loader = false) {
-                                    if (!controllerActive || !captchaViewActive || captchaLoading) return;
-                                    captchaLoading = true;
-                                    $captchaRefresh.addClass('is-loading').removeClass('is-error').attr('aria-busy', 'true');
-                                    $imageCode.attr('aria-busy', 'true');
-                                    util.post({
-                                        url: '/admin/api/app/captcha?type=captcha_reg',
-                                        loader: loader,
-                                        done: res => {
-                                            if (!controllerActive || !captchaViewActive) return;
-                                            const responseCookie = res?.data?.cookie;
-                                            if (!responseCookie || typeof responseCookie !== 'object' || !String(responseCookie.GOLANG_ID ?? '')) {
-                                                setCaptchaFailed();
-                                                message.error('验证码校验凭据无效，请点击图片重试。');
-                                                return;
-                                            }
-                                            captchaCookie = responseCookie;
-                                            if (!renderCaptcha(res?.data?.base64)) {
-                                                message.error('验证码图片数据无效，请点击图片重试。');
-                                            }
-                                        },
-                                        error: res => {
-                                            if (!controllerActive || !captchaViewActive) return;
-                                            setCaptchaFailed();
-                                            message.error(storePlainText(res?.msg) || '验证码加载失败，请点击图片重试。');
-                                        },
-                                        fail: () => {
-                                            if (!controllerActive || !captchaViewActive) return;
-                                            setCaptchaFailed();
-                                            message.error('网络异常，验证码加载失败，请点击图片重试。');
-                                        }
-                                    });
-                                }
-
-                                _register_captcha();
-
-                                $captchaRefresh.on('click', () => {
-                                    _register_captcha(false);
-                                });
-
-                                const restoreRegister = () => {
-                                    registerSubmitting = false;
-                                    $submit.prop('disabled', false).removeAttr('aria-busy');
-                                };
-                                $submit.click(() => {
-                                    if (!controllerActive || registerSubmitting) return;
-                                    if (!captchaCookie) {
-                                        message.warning('验证码尚未加载，请点击验证码图片重试。');
-                                        return;
-                                    }
-                                    registerSubmitting = true;
-                                    $submit.prop('disabled', true).attr('aria-busy', 'true');
-                                    util.post({
-                                        url: "/admin/api/app/register",
-                                        data: {
-                                            username: $username.val(),
-                                            password: $password.val(),
-                                            captcha: $captcha.val(),
-                                            cookie: captchaCookie
-                                        },
-                                        done: () => {
-                                            if (!controllerActive) return;
-                                            message.success("注册成功");
-                                            window.location.reload();
-                                        },
-                                        error: res => {
-                                            restoreRegister();
-                                            if (!controllerActive) return;
-                                            message.error(storePlainText(res?.msg) || '注册失败，请检查填写内容。');
-                                            _register_captcha(false);
-                                        },
-                                        fail: () => {
-                                            restoreRegister();
-                                            if (controllerActive) message.error('网络异常，注册请求未完成。');
-                                        }
-                                    });
-                                });
-                            }
-                        }
-                    ]
+        const $loginForm = dom.find('.form-store-login');
+        const $username = $loginForm.find('#login-username');
+        const $password = $loginForm.find('#login-password');
+        const $submit = $loginForm.find('.btn-login');
+        let loginSubmitting = false;
+        const restoreLogin = () => {
+            loginSubmitting = false;
+            $submit.prop('disabled', false).removeAttr('aria-busy');
+        };
+        const submitLogin = () => {
+            if (!controllerActive || loginSubmitting) return;
+            loginSubmitting = true;
+            $submit.prop('disabled', true).attr('aria-busy', 'true');
+            util.post({
+                url: "/admin/api/app/login",
+                data: {
+                    username: $username.val(),
+                    password: $password.val()
+                },
+                done: () => {
+                    if (!controllerActive) return;
+                    message.success("登录成功");
+                    window.location.reload();
+                },
+                error: res => {
+                    restoreLogin();
+                    if (controllerActive) message.error(storePlainText(res?.msg) || '登录失败，请检查账号和密码。');
+                },
+                fail: () => {
+                    restoreLogin();
+                    if (controllerActive) message.error('网络异常，应用商店登录请求未完成。');
                 }
-            ],
-            closeBtn: 1,
-            maxmin: false,
-            autoPosition: true,
-            width: "456px",
-            end: () => {
+            });
+        };
+
+        $password.on("keydown", function (e) {
+            if (e.key === "Enter" || e.keyCode === 13) {
+                e.preventDefault();
+                submitLogin();
+            }
+        });
+        $submit.on('click', submitLogin);
+    };
+
+    //release：窗口关闭时要做的收尾
+    const registerPane = (dom, release) => {
+        let captchaCookie = null;
+        let captchaLoading = false;
+        let registerSubmitting = false;
+        let captchaObjectUrl = '';
+        let captchaViewActive = true;
+
+        dom.html(registerMarkup());
+        preloadGithubAuth();
+        dom.find('.admin-store-auth-github').on('click', function () {
+            startGithubAuth(this, i18n('使用 GitHub 一键注册'));
+        });
+
+        const $registerForm = dom.find('.form-store-register');
+        const $username = $registerForm.find('#register-username');
+        const $password = $registerForm.find('#register-password');
+        const $captcha = $registerForm.find('#register-captcha');
+        const $imageCode = $registerForm.find('.img-captcha-register');
+        const $submit = $registerForm.find('.btn-register');
+        const $captchaRefresh = $registerForm.find('.admin-store-auth-captcha').length
+            ? $registerForm.find('.admin-store-auth-captcha')
+            : $imageCode;
+        const revokeCaptchaObjectUrl = () => {
+            if (!captchaObjectUrl) return;
+            URL.revokeObjectURL(captchaObjectUrl);
+            captchaObjectUrl = '';
+        };
+        const setCaptchaFailed = () => {
+            if (!captchaViewActive) return;
+            revokeCaptchaObjectUrl();
+            captchaLoading = false;
+            captchaCookie = null;
+            $captchaRefresh.removeClass('is-loading').addClass('is-error').removeAttr('aria-busy');
+            $imageCode.removeAttr('aria-busy');
+        };
+        const renderCaptcha = value => {
+            if (!captchaViewActive) return false;
+            const source = normalizeCaptchaSource(value);
+            revokeCaptchaObjectUrl();
+            $imageCode.off('.mdStoreCaptcha');
+            if (!source) {
+                setCaptchaFailed();
+                return false;
+            }
+
+            let fallbackAttempted = false;
+            $imageCode
+                .on('load.mdStoreCaptcha', function () {
+                    if (!captchaViewActive) return;
+                    if (!this.naturalWidth || !this.naturalHeight) return;
+                    captchaLoading = false;
+                    $captchaRefresh.removeClass('is-loading is-error').removeAttr('aria-busy');
+                    $imageCode.removeAttr('aria-busy');
+                })
+                .on('error.mdStoreCaptcha', function () {
+                    if (!captchaViewActive) return;
+                    if (!fallbackAttempted) {
+                        fallbackAttempted = true;
+                        const objectUrl = captchaBlobUrl(source);
+                        if (objectUrl) {
+                            captchaObjectUrl = objectUrl;
+                            $imageCode.attr('src', objectUrl);
+                            return;
+                        }
+                    }
+                    setCaptchaFailed();
+                })
+                .attr('src', source);
+            return true;
+        };
+        release(() => {
+            captchaViewActive = false;
+            captchaLoading = false;
+            captchaCookie = null;
+            $imageCode.off('.mdStoreCaptcha');
+            revokeCaptchaObjectUrl();
+        });
+
+        function _register_captcha(loader = false) {
+            if (!controllerActive || !captchaViewActive || captchaLoading) return;
+            captchaLoading = true;
+            $captchaRefresh.addClass('is-loading').removeClass('is-error').attr('aria-busy', 'true');
+            $imageCode.attr('aria-busy', 'true');
+            util.post({
+                url: '/admin/api/app/captcha?type=captcha_reg',
+                loader: loader,
+                done: res => {
+                    if (!controllerActive || !captchaViewActive) return;
+                    const responseCookie = res?.data?.cookie;
+                    if (!responseCookie || typeof responseCookie !== 'object' || !String(responseCookie.GOLANG_ID ?? '')) {
+                        setCaptchaFailed();
+                        message.error('验证码校验凭据无效，请点击图片重试。');
+                        return;
+                    }
+                    captchaCookie = responseCookie;
+                    if (!renderCaptcha(res?.data?.base64)) {
+                        message.error('验证码图片数据无效，请点击图片重试。');
+                    }
+                },
+                error: res => {
+                    if (!controllerActive || !captchaViewActive) return;
+                    setCaptchaFailed();
+                    message.error(storePlainText(res?.msg) || '验证码加载失败，请点击图片重试。');
+                },
+                fail: () => {
+                    if (!controllerActive || !captchaViewActive) return;
+                    setCaptchaFailed();
+                    message.error('网络异常，验证码加载失败，请点击图片重试。');
+                }
+            });
+        }
+
+        _register_captcha();
+
+        $captchaRefresh.on('click', () => {
+            _register_captcha(false);
+        });
+
+        const restoreRegister = () => {
+            registerSubmitting = false;
+            $submit.prop('disabled', false).removeAttr('aria-busy');
+        };
+        $submit.click(() => {
+            if (!controllerActive || registerSubmitting) return;
+            if (!captchaCookie) {
+                message.warning('验证码尚未加载，请点击验证码图片重试。');
+                return;
+            }
+            registerSubmitting = true;
+            $submit.prop('disabled', true).attr('aria-busy', 'true');
+            util.post({
+                url: "/admin/api/app/register",
+                data: {
+                    username: $username.val(),
+                    password: $password.val(),
+                    captcha: $captcha.val(),
+                    cookie: captchaCookie
+                },
+                done: () => {
+                    if (!controllerActive) return;
+                    message.success("注册成功");
+                    window.location.reload();
+                },
+                error: res => {
+                    restoreRegister();
+                    if (!controllerActive) return;
+                    message.error(storePlainText(res?.msg) || '注册失败，请检查填写内容。');
+                    _register_captcha(false);
+                },
+                fail: () => {
+                    restoreRegister();
+                    if (controllerActive) message.error('网络异常，注册请求未完成。');
+                }
+            });
+        });
+    };
+
+    const openAuthSheet = () => {
+        const ui = AdminMobile.ui;
+        const panes = {};
+        const leaving = [];
+        const host = ui.element('div');
+        const show = kind => {
+            if (!panes[kind]) {
+                const pane = panes[kind] = ui.element('div');
+                host.append(pane);
+                if (kind === 'login') loginPane($(pane));
+                else registerPane($(pane), task => leaving.push(task));
+                const rows = AdminMobile.fields.mount(pane, {onReturn: () => pane.querySelector('.admin-mobile-button--primary').click()});
+                leaving.push(() => rows.unmount());
+            }
+            Object.keys(panes).forEach(key => panes[key].hidden = key !== kind);
+        };
+        const segment = ui.segment({
+            items: [{value: 'login', label: i18n('登录')}, {value: 'register', label: i18n('注册')}],
+            value: 'login', label: i18n('应用商店账户'), onChange: show
+        });
+        AdminMobile.openSheet({
+            id: 'store-auth',
+            title: i18n('应用商店账户'),
+            className: 'admin-mobile-signin',
+            content: ui.element('div', '', [segment, host]),
+            onClose: () => {
+                leaving.forEach(task => task());
                 authPopupOpen = false;
                 showAuthGate();
             }
+        });
+        show('login');
+    };
+
+    function _Auth() {
+        showAuthGate();
+        if (authPopupOpen || !controllerActive) return;
+        authPopupOpen = true;
+        if (mobileAdminEnabled()) {
+            openAuthSheet();
+            return;
+        }
+
+        try {
+            component.popup({
+                submit: false,
+                tab: [
+                    {
+                        name: '登录',
+                        form: [{title: false, name: "login_page", type: "custom", complete: (form, dom) => loginPane(dom)}]
+                    },
+                    {
+                        name: '注册',
+                        form: [{
+                            title: false, name: "register_page", type: "custom",
+                            complete: (form, dom) => registerPane(dom, task => form && typeof form.registerDisposable === 'function' && form.registerDisposable(task))
+                        }]
+                    }
+                ],
+                closeBtn: 1,
+                maxmin: false,
+                autoPosition: true,
+                width: "456px",
+                end: () => {
+                    authPopupOpen = false;
+                    showAuthGate();
+                }
             });
         } catch (error) {
             authPopupOpen = false;
             showAuthGate();
             throw error;
         }
-
-
     }
 
     //控制台「每日推荐」点进来时留下的购买意图（dashboard/index.js 写入），读到就删，过期不用
@@ -998,28 +1023,44 @@
             panels.push(panel);
             return panel;
         };
+        // Opened before the storefront finished loading (e.g. from the dashboard): fill in the numbers when it does
+        const fillLater = () => {
+            if (context.facts || !front || typeof front.whenQuote !== 'function') return;
+            front.whenQuote().then(facts => {
+                if (!facts || !controllerActive) return;
+                context.facts = facts;
+                context.icons = typeof front.icons === 'function' ? front.icons(7) : [];
+                panels.forEach(panel => panel.update(context));
+            });
+        };
+        const single = util.isEmptyOrNotJson(plugin) ? null : plugin;
+        const singlePrice = single ? normalizePurchasePrice(single.price) : null;
+        // Private plugins are never covered by enterprise, so they get no "free with enterprise" copy
+        const covered = Boolean(single) && single.group > 0
+            && !(social && typeof social.info === 'function' && social.info(Number(single.id) || 0)?.private);
+
+        if (mobileAdminEnabled()) {
+            panels.push(view.sheet({
+                plugin: single,
+                price: singlePrice,
+                upsell: covered,
+                enterprise: !single || single.group > 0,
+                context: context,
+                onPay: (kind, payType) => requestPurchase({
+                    type: kind === 'enterprise' ? 2 : 0,
+                    pluginId: kind === 'enterprise' ? 0 : Number(single.id) || 0,
+                    payType: payType
+                })
+            }));
+            fillLater();
+            return;
+        }
 
         const switchToEnterprise = trigger => {
             if (enterpriseTabIndex < 0) return;
             const focusEnterprise = () => {
                 if (enterprisePanel) enterprisePanel.focus();
             };
-            const mobileActivator = window.AdminMobile?.activatePopupTab;
-            if (typeof mobileActivator === 'function'
-                && mobileActivator.call(window.AdminMobile, trigger, enterpriseTabIndex, true)) {
-                focusEnterprise();
-                return;
-            }
-
-            const $layer = $(trigger).closest('.layui-layer');
-            const mobileTab = $(trigger).closest('.admin-mobile-popup-form').find(`[data-admin-mobile-popup-tab="${enterpriseTabIndex}"]`).get(0);
-            if (mobileTab) {
-                mobileTab.click();
-                $layer.find('.layui-layer-content').scrollTop(0);
-                focusEnterprise();
-                return;
-            }
-
             const $popup = $(trigger).closest('.component-popup');
             const $desktopTab = $popup.find('.layui-layer-title > span').eq(enterpriseTabIndex);
             if ($desktopTab.length) {
@@ -1029,12 +1070,7 @@
             }
         };
 
-        if (!util.isEmptyOrNotJson(plugin)) {
-            const pluginPrice = normalizePurchasePrice(plugin.price);
-            const pluginId = Number(plugin.id) || 0;
-            // Private plugins are never covered by enterprise, so they get no "free with enterprise" copy
-            const privatePlugin = Boolean(social && typeof social.info === 'function' && social.info(pluginId)?.private);
-            const upsell = plugin.group > 0 && !privatePlugin;
+        if (single) {
             tabs.push({
                 name: view.tabTitle.plugin(plugin),
                 form: [
@@ -1045,17 +1081,15 @@
                         complete: (form, dom) => {
                             mount(dom, view.plugin({
                                 plugin: plugin,
-                                price: pluginPrice,
-                                upsell: upsell,
+                                price: singlePrice,
+                                upsell: covered,
                                 facts: context.facts,
                                 enterprisePrice: context.enterprisePrice,
                                 onUpsell: event => switchToEnterprise(event.currentTarget),
                                 onPay: payType => requestPurchase({
                                     type: 0,
-                                    pluginId: pluginId,
-                                    payType: payType,
-                                    productName: storePlainText(plugin.plugin_name || plugin.name || '应用插件'),
-                                    price: pluginPrice
+                                    pluginId: Number(plugin.id) || 0,
+                                    payType: payType
                                 })
                             }));
                         }
@@ -1064,7 +1098,7 @@
             });
         }
 
-        if (util.isEmptyOrNotJson(plugin) || plugin.group > 0) {
+        if (!single || plugin.group > 0) {
             enterpriseTabIndex = tabs.length;
             tabs.push({
                 name: view.tabTitle.enterprise(),
@@ -1086,9 +1120,7 @@
                                     requestPurchase({
                                         type: 2,
                                         pluginId: 0,
-                                        payType: payType,
-                                        productName: '企业版',
-                                        price: enterprisePrice
+                                        payType: payType
                                     });
                                 }
                             }));
@@ -1109,23 +1141,15 @@
             renderComplete: (unique, index) => {
                 const $layer = $(`#layui-layer${index}`);
                 if (tabs.length > 1) bindPopupTabKeys($layer);
-                // Desktop layers leave focus on the page behind; the mobile sheet moves it itself
-                if (!mobileAdminEnabled()) $layer.find('[autofocus]').get(0)?.focus({preventScroll: true});
+                // Layers leave focus on the page behind
+                $layer.find('[autofocus]').get(0)?.focus({preventScroll: true});
             },
             end: () => {
                 if (opener && opener !== document.body && opener.isConnected && typeof opener.focus === 'function') opener.focus({preventScroll: true});
             }
         });
 
-        // Opened before the storefront finished loading (e.g. from the dashboard): fill in the numbers when it does
-        if (!context.facts && front && typeof front.whenQuote === 'function') {
-            front.whenQuote().then(facts => {
-                if (!facts || !controllerActive) return;
-                context.facts = facts;
-                context.icons = typeof front.icons === 'function' ? front.icons(7) : [];
-                panels.forEach(panel => panel.update(context));
-            });
-        }
+        fillLater();
     }
 
     // Desktop tab bar of a layer popup: make the tab titles reachable and operable by keyboard
@@ -1196,7 +1220,7 @@
             .md-rebind__btn:focus-visible{outline:2px solid var(--md-primary);outline-offset:2px}
             .md-rebind__btn[disabled]{opacity:.45;cursor:not-allowed;filter:none}
             @media (prefers-reduced-motion:reduce){.md-rebind__item.is-busy .md-rebind__state{animation:none}}
-            .admin-mobile-layer-popup .md-rebind__btn{flex:1;padding:12px 18px}
+
         `;
         document.head.appendChild(style);
     };
@@ -1219,19 +1243,71 @@
         });
     }
 
+    //逐条转移；每条开始和结束都报一次（index、busy|done|fail、失败原因），全部走完返回成功几条
+    async function transferLicences(todo, report) {
+        let ok = 0;
+        for (let i = 0; i < todo.length; i++) {
+            if (!controllerActive) return ok;
+            const item = todo[i];
+            report(i, 'busy');
+            const result = await new Promise(resolve => util.post({
+                url: item.kind === 'level' ? '/admin/api/app/bindLevel' : '/admin/api/app/unbind',
+                data: {auth_id: item.authId},
+                loader: false,
+                done: () => resolve({ok: true}),
+                error: res => resolve({ok: false, msg: res?.msg}),
+                fail: () => resolve({ok: false, msg: i18n('网络错误')})
+            }));
+            if (result.ok) ok++;
+            report(i, result.ok ? 'done' : 'fail', result.ok ? '' : storePlainText(result.msg || i18n('转移失败')));
+        }
+        ok === todo.length
+            ? message.success(`${i18n('已全部转到本机')}：${ok}`)
+            : message.warning(`${i18n('部分授权转移失败')}：${ok}/${todo.length}`);
+        return ok;
+    }
+
+    //转了专业版/企业版要刷新整页：顶部的开通/绑定入口与插件列表都跟着变
+    const afterTransfer = todo => {
+        const reload = () => window.location.reload();
+        if (!todo.some(item => item.kind === 'level')) table.refresh();
+        else if (mobileAdminEnabled()) AdminMobile.overlay.settled(reload);
+        else reload();
+    };
+
     function _ShowRebindPlan(plan) {
-        ensureRebindStyle();
         const items = [];
         if (plan.level) {
             items.push({kind: 'level', name: `${i18n(plan.level.name || '企业版')}${i18n('授权')}`, authId: plan.level.auth_id, from: plan.level.from, reason: plan.level.reason, icon: ''});
         }
-        (plan.plugins || []).forEach(p => items.push({kind: 'plugin', name: p.name, authId: p.auth_id, from: p.from, reason: p.reason, icon: p.icon}));
+        (plan.plugins || []).forEach(p => items.push({kind: 'plugin', id: p.plugin_id, several: Number(p.records) > 1, name: p.name, authId: p.auth_id, from: p.from, reason: p.reason, icon: p.icon}));
         const todo = items.filter(item => item.authId);
         const manual = items.filter(item => !item.authId);
         if (items.length === 0) {
             message.success(i18n('所有已购买的授权都在本机，不需要处理'));
             return;
         }
+
+        if (mobileAdminEnabled()) {
+            let moved = 0;
+            const line = item => ({
+                name: item.name, icon: normalizeHttpUrl(item.icon), plan: item.kind === 'level', from: item.from,
+                reason: i18n(item.reason || '需要手动处理'),
+                //有好几条授权的，点一下直接挑，不必回列表里找它
+                pick: item.several ? done => _Unbind(item.id, done) : null
+            });
+            AdminMobile.market.transfer({
+                title: i18n('一键授权至本机'),
+                todo: todo.map(item => Object.assign(line(item), {from: item.from || '-'})),
+                manual: manual.map(line),
+                run: report => transferLicences(todo, report).then(ok => { moved = ok; }),
+                onClose: () => {
+                    if (controllerActive && moved) afterTransfer(todo);
+                }
+            });
+            return;
+        }
+        ensureRebindStyle();
 
         const iconHtml = item => item.icon
             ? `<img class="md-rebind__icon" src="${escapeHtml(item.icon)}" alt="">`
@@ -1261,22 +1337,19 @@
             </div>
         </div>`;
 
-        const mobile = mobileAdminEnabled();
         rebindLayer = layer.open({
             type: 1,
             title: `<span class="material-icons-outlined" style="font-size:18px;vertical-align:-3px">sync_lock</span> ${i18n('一键授权至本机')}`,
-            area: mobile ? ['100%', 'auto'] : '520px',
-            offset: mobile ? 'b' : 'auto',
-            skin: mobile ? 'admin-mobile-layer-popup admin-mobile-layer-popup--sheet md-rebind-layer' : 'md-rebind-layer',
+            area: '520px',
+            offset: 'auto',
+            skin: 'md-rebind-layer',
             shadeClose: false,
             maxmin: false,
             resize: false,
-            move: !mobile ? undefined : false,
             content: content,
             success: (layero, index) => {
                 const $root = layero.find('.md-rebind');
                 let running = false;
-                let changed = false;
                 $root.on('click', '[data-rebind-cancel]', () => {
                     if (running) return;
                     layer.close(index);
@@ -1287,38 +1360,25 @@
                     const $go = $(this).prop('disabled', true);
                     $root.find('[data-rebind-cancel]').prop('disabled', true);
                     $root.addClass('is-running');
-                    let ok = 0;
-                    for (let i = 0; i < todo.length; i++) {
-                        if (!controllerActive) return;
-                        const item = todo[i];
+                    const ok = await transferLicences(todo, (i, state, text) => {
                         const $item = $root.find(`[data-rebind-index="${i}"]`);
-                        $item.addClass('is-busy').find('.md-rebind__state').text('progress_activity');
-                        const result = await new Promise(resolve => util.post({
-                            url: item.kind === 'level' ? '/admin/api/app/bindLevel' : '/admin/api/app/unbind',
-                            data: {auth_id: item.authId},
-                            loader: false,
-                            done: () => resolve({ok: true}),
-                            error: res => resolve({ok: false, msg: res?.msg}),
-                            fail: () => resolve({ok: false, msg: i18n('网络错误')})
-                        }));
-                        $item.removeClass('is-busy').addClass(result.ok ? 'is-done' : 'is-fail')
-                            .find('.md-rebind__state').text(result.ok ? 'check_circle' : 'error');
-                        if (!result.ok) $item.find('.md-rebind__sub').text(storePlainText(result.msg || i18n('转移失败')));
-                        if (result.ok) { ok++; changed = true; }
+                        if (state === 'busy') {
+                            $item.addClass('is-busy').find('.md-rebind__state').text('progress_activity');
+                            return;
+                        }
+                        $item.removeClass('is-busy').addClass(`is-${state}`)
+                            .find('.md-rebind__state').text(state === 'done' ? 'check_circle' : 'error');
+                        if (text) $item.find('.md-rebind__sub').text(text);
                         $root.find('.md-rebind__bar i').css('width', `${Math.round((i + 1) / todo.length * 100)}%`);
-                    }
+                    });
+                    if (!controllerActive) return;
                     running = false;
                     $go.remove();
                     $root.find('[data-rebind-cancel]').prop('disabled', false).text(i18n('完成'))
                         .off('click').on('click', () => {
                             layer.close(index);
-                            //转了专业版/企业版要刷新整页：顶部的开通/绑定入口与插件列表都跟着变
-                            if (changed && todo.some(item => item.kind === 'level')) window.location.reload();
-                            else if (changed) table.refresh();
+                            if (ok) afterTransfer(todo);
                         }).trigger('focus');
-                    ok === todo.length
-                        ? message.success(`${i18n('已全部转到本机')}：${ok}`)
-                        : message.warning(`${i18n('部分授权转移失败')}：${ok}/${todo.length}`);
                 });
                 $root.find(todo.length ? '[data-rebind-go]' : '[data-rebind-cancel]').trigger('focus');
             },
@@ -1328,7 +1388,127 @@
         });
     }
 
+    //挑好一条授权之后：再确认一次，然后转到本机
+    const moveLicence = (url, id, done) => {
+        message.ask(`${i18n('您正在将授权转移至当前机器，转移后，原机器的授权将失效！')}`, () => {
+            if (!controllerActive) return;
+            util.post(url, {auth_id: id}, () => {
+                if (controllerActive) done();
+            });
+        }, "授权转移至本机", "确认转移");
+    };
+
+    //手机上每条授权一行，选好再按底下的按钮；电脑是弹窗里的表格
+    const licenceSheet = options => AdminMobile.market.licences({
+        title: i18n('检查授权'),
+        confirm: i18n('解绑授权至本机器'),
+        name: options.name,
+        load: (done, fail) => util.post({
+            url: options.url,
+            loader: false,
+            done: res => done(Array.isArray(res?.data?.list) ? res.data.list : []),
+            error: res => fail(storePlainText(res?.msg)),
+            fail: () => fail(i18n('网络错误'))
+        }),
+        run: (id, sheet) => moveLicence(options.moveUrl, id, () => {
+            // The sheet stays up when the page reloads: closing it takes a step back, which would stop the reload
+            if (options.reload) {
+                window.location.reload();
+                return;
+            }
+            sheet.close();
+            options.done();
+        })
+    });
+
+    function _Unbind(pluginId, done) {
+        if (mobileAdminEnabled()) {
+            licenceSheet({
+                url: `/admin/api/app/purchaseRecords?plugin_id=${pluginId}`,
+                moveUrl: '/admin/api/app/unbind',
+                done: () => {
+                    table.refresh();
+                    if (done) done();
+                }
+            });
+            return;
+        }
+        component.popup({
+            submit: (data, _index) => {
+                const ids = pluginUnbindTable.getSelectionIds();
+                if (ids.length == 0) {
+                    layer.msg(i18n("请选择要解绑的授权"));
+                    return;
+                }
+                moveLicence('/admin/api/app/unbind', ids[0], () => {
+                    layer.close(_index);
+                    table.refresh();
+                });
+            },
+            tab: [
+                {
+                    name: util.icon("fa-duotone fa-regular fa-lock-hashtag") + " 检查授权",
+                    form: [
+                        {
+                            title: false,
+                            name: "custom",
+                            type: "custom",
+                            complete: (obj, dom) => {
+                                dom.html('<div class="mcy-card"><table id="plugin-unbind-table"></table></div>');
+                                destroyNestedTable(pluginUnbindTable);
+                                pluginUnbindTable = new Table(`/admin/api/app/purchaseRecords?plugin_id=${pluginId}`, "#plugin-unbind-table");
+                                pluginUnbindTable.setColumns([
+                                    {checkbox: true},
+                                    {
+                                        field: 'server_ip',
+                                        title: '服务器IP'
+                                    },
+                                    {
+                                        field: 'app_key', title: '授权指纹',
+                                        formatter: function (val, item) {
+                                            return '<span class="a-badge a-badge-primary">' + escapeHtml(item?.app_key || '-') + '</span>';
+                                        }
+                                    },
+                                    {
+                                        field: 'expire_date', title: '到期时间',
+                                        formatter: function (val, item) {
+                                            return '<span class="a-badge a-badge-success">' + escapeHtml(item?.expire_date || '-') + '</span>';
+                                        }
+                                    }]);
+                                pluginUnbindTable.enableSingleSelect();
+                                pluginUnbindTable.disablePagination();
+                                pluginUnbindTable.render();
+                            }
+                        },
+                    ]
+                },
+            ],
+            autoPosition: true,
+            height: "auto",
+            width: "720px",
+            maxmin: false,
+            shadeClose: true,
+            confirmText: `<i class="fa-duotone fa-regular fa-lock-hashtag"></i> ${i18n('解绑授权至本机器')}`,
+            done: () => {
+                table.refresh();
+            },
+            end: () => {
+                destroyNestedTable(pluginUnbindTable);
+                pluginUnbindTable = null;
+            }
+        });
+    }
+
     function _BindPro() {
+        if (mobileAdminEnabled()) {
+            licenceSheet({
+                url: '/admin/api/app/levels',
+                moveUrl: '/admin/api/app/bindLevel',
+                name: record => record.level == 0 ? i18n('专业版') : i18n('企业版'),
+                reload: true
+            });
+            return;
+        }
         component.popup({
             submit: (data, _index) => {
                 const ids = proUnbindTable.getSelectionIds();
@@ -1336,16 +1516,10 @@
                     layer.msg(i18n("请选择要解绑的授权"));
                     return;
                 }
-                message.ask(`${i18n('您正在将授权转移至当前机器，转移后，原机器的授权将失效！')}`, () => {
-                    if (!controllerActive) return;
-                    util.post('/admin/api/app/bindLevel', {
-                        auth_id: ids[0]
-                    }, res => {
-                        if (!controllerActive) return;
-                        layer.close(_index);
-                        window.location.reload();
-                    });
-                }, "授权转移至本机", "确认转移");
+                moveLicence('/admin/api/app/bindLevel', ids[0], () => {
+                    layer.close(_index);
+                    window.location.reload();
+                });
             },
             tab: [
                 {
@@ -1439,6 +1613,7 @@
             if (res?.data?.developer == 0) {
                 $(`a[href="/admin/store/developer"]`).remove();
                 $(`.breadcrumb-item`).remove();
+                if (mobileAdminEnabled()) AdminMobile.shell.setContextTabs(false);
             }
 
             if (!res?.data?.level) {
@@ -1581,7 +1756,7 @@
                                             } else if (row.type == 2) {
                                                 message.ask("网站模版安装成功，是否前往网站设置？", () => {
                                                     if (!controllerActive) return;
-                                                    window.location.href = "/admin/config/index";
+                                                    window.location.href = "/admin/config/index?section=theme";
                                                 }, `${i18n('安装成功')}`, "前往网站设置");
                                             } else {
                                                 message.ask("插件安装成功，是否前往插件管理？", () => {
@@ -1605,7 +1780,8 @@
                             },
                             click: (event, value, row, index) => {
                                 const updateContent = escapeHtml(row?.update_content || '该更新没有提供说明').replace(/\n/g, '<br>');
-                                message.ask(updateContent, () => {
+                                const phoneContent = mobileAdminEnabled() ? `<span class="admin-mobile-dialog-text"><b>${escapeHtml(row.local_version || '-')} → ${escapeHtml(row.version || '-')}</b>\n${escapeHtml(row?.update_content || i18n('该更新没有提供说明'))}</span>` : '';
+                                message.ask(phoneContent || updateContent, () => {
                                     if (!controllerActive) return;
                                     // 同装插件：液态玻璃进度卡片（更新图标），关掉默认无文案转圈
                                     const _upgrading = tkProgress.start({
@@ -1640,7 +1816,7 @@
                                             message.info(storePlainText(res?.msg) || '应用更新完成');
                                         }, 1280);
                                     }});
-                                }, `<b class="text-primary"><i class="fa-duotone fa-regular fa-sparkles"></i> ${escapeHtml(storePlainText(row.plugin_name))}</b> <span class="text-primary" style="font-size:14px;">${escapeHtml(row.local_version || '-')}</span> <i class="fa-duotone fa-regular fa-right-long text-danger"></i> <span class="text-success" style="font-size:14px;">${escapeHtml(row.version || '-')}</span>`, "立即更新")
+                                }, phoneContent ? escapeHtml(storePlainText(row.plugin_name)) : `<b class="text-primary"><i class="fa-duotone fa-regular fa-sparkles"></i> ${escapeHtml(storePlainText(row.plugin_name))}</b> <span class="text-primary" style="font-size:14px;">${escapeHtml(row.local_version || '-')}</span> <i class="fa-duotone fa-regular fa-right-long text-danger"></i> <span class="text-success" style="font-size:14px;">${escapeHtml(row.version || '-')}</span>`, "立即更新")
 
                             }
                         },
@@ -1649,83 +1825,13 @@
                             title: "解绑",
                             show: item => item.price > 0 && item?.has?.has == false && item.owned == true,
                             class: "text-primary",
-                            click: (event, value, row, index) => {
-                                component.popup({
-                                    submit: (data, _index) => {
-                                        const ids = pluginUnbindTable.getSelectionIds();
-                                        if (ids.length == 0) {
-                                            layer.msg(i18n("请选择要解绑的授权"));
-                                            return;
-                                        }
-
-                                        message.ask(`${i18n('您正在将授权转移至当前机器，转移后，原机器的授权将失效！')}`, () => {
-                                            if (!controllerActive) return;
-                                            util.post('/admin/api/app/unbind', {
-                                                auth_id: ids[0]
-                                            }, res => {
-                                                if (!controllerActive) return;
-                                                layer.close(_index);
-                                                table.refresh();
-                                            });
-                                        }, "授权转移至本机", "确认转移");
-                                    },
-                                    tab: [
-                                        {
-                                            name: util.icon("fa-duotone fa-regular fa-lock-hashtag") + " 检查授权",
-                                            form: [
-                                                {
-                                                    title: false,
-                                                    name: "custom",
-                                                    type: "custom",
-                                                    complete: (obj, dom) => {
-                                                        dom.html('<div class="mcy-card"><table id="plugin-unbind-table"></table></div>');
-                                                        destroyNestedTable(pluginUnbindTable);
-                                                        const pluginId = Number(row?.id);
-                                                        if (!Number.isSafeInteger(pluginId) || pluginId <= 0) {
-                                                            dom.html('<div class="alert alert-danger mb-0">' + i18n('应用编号无效，请刷新页面后重试。') + '</div>');
-                                                            return;
-                                                        }
-                                                        pluginUnbindTable = new Table(`/admin/api/app/purchaseRecords?plugin_id=${pluginId}`, "#plugin-unbind-table");
-                                                        pluginUnbindTable.setColumns([
-                                                            {checkbox: true},
-                                                            {
-                                                                field: 'server_ip',
-                                                                title: '服务器IP'
-                                                            },
-                                                            {
-                                                                field: 'app_key', title: '授权指纹',
-                                                                formatter: function (val, item) {
-                                                                    return '<span class="a-badge a-badge-primary">' + escapeHtml(item?.app_key || '-') + '</span>';
-                                                                }
-                                                            },
-                                                            {
-                                                                field: 'expire_date', title: '到期时间',
-                                                                formatter: function (val, item) {
-                                                                    return '<span class="a-badge a-badge-success">' + escapeHtml(item?.expire_date || '-') + '</span>';
-                                                                }
-                                                            }]);
-                                                        pluginUnbindTable.enableSingleSelect();
-                                                        pluginUnbindTable.disablePagination();
-                                                        pluginUnbindTable.render();
-                                                    }
-                                                },
-                                            ]
-                                        },
-                                    ],
-                                    autoPosition: true,
-                                    height: "auto",
-                                    width: "720px",
-                                    maxmin: false,
-                                    shadeClose: true,
-                                    confirmText: `<i class="fa-duotone fa-regular fa-lock-hashtag"></i> ${i18n('解绑授权至本机器')}`,
-                                    done: () => {
-                                        table.refresh();
-                                    },
-                                    end: () => {
-                                        destroyNestedTable(pluginUnbindTable);
-                                        pluginUnbindTable = null;
-                                    }
-                                });
+                            click: (event, value, row) => {
+                                const pluginId = Number(row?.id);
+                                if (!Number.isSafeInteger(pluginId) || pluginId <= 0) {
+                                    message.error('应用编号无效，请刷新页面后重试。');
+                                    return;
+                                }
+                                _Unbind(pluginId);
                             }
                         },
                         {
@@ -1734,7 +1840,7 @@
                             show: item => item?.has?.has == true && item.install == 1 || (item.price == 0 && item.install == 1),
                             class: "text-danger",
                             click: (event, value, row, index) => {
-                                message.ask(`<div style="text-align:left;line-height:1.8"><div>${i18n('您正在卸载插件')} <b class="text-danger">${escapeHtml(storePlainText(row.plugin_name))}</b>。</div><div style="margin-top:8px;color:#d14343">${i18n('卸载会物理删除插件目录及其文件，无法恢复；请确认已完成必要备份。')}</div></div>`, () => {
+                                message.ask(mobileAdminEnabled() ? `<span class="admin-mobile-dialog-text">${i18n('您正在卸载插件')} <b>${escapeHtml(storePlainText(row.plugin_name))}</b>。\n${i18n('卸载会物理删除插件目录及其文件，无法恢复；请确认已完成必要备份。')}</span>` : `<div style="text-align:left;line-height:1.8"><div>${i18n('您正在卸载插件')} <b class="text-danger">${escapeHtml(storePlainText(row.plugin_name))}</b>。</div><div style="margin-top:8px;color:#d14343">${i18n('卸载会物理删除插件目录及其文件，无法恢复；请确认已完成必要备份。')}</div></div>`, () => {
                                     if (!controllerActive) return;
                                     util.post('/admin/api/app/uninstall', {
                                         plugin_key: row.plugin_key,
@@ -1785,9 +1891,12 @@
 
             table.setPagination(20, [20, 30, 50, 100, 200]);
 
+            //手机版点「打开」去了插件页又返回：关键词、作者、分类和打开的应用照旧
+            const kept = mobileAdminEnabled() ? AdminMobile.market.recall() : null;
             table.setSearch([
-                {title: "搜索应用..", name: "keywords", type: "input"}
+                {title: mobileAdminEnabled() ? "应用名称" : "搜索应用..", name: "keywords", type: "input"}
             ]);
+            if (kept) table.search.setValue('keywords', kept.keywords);
 
             /* ── 按作者筛选 ────────────────────────────────────────────────
                作者名单只有商店那边有（本地库里没这张表），所以没法像别的下拉框
@@ -1812,6 +1921,7 @@
                         //旁边的分类胶囊是点一下立刻筛，这里跟着走，不用再点一次查询
                         change: search => search.submit()
                     }, "keywords", "after");
+                    if (kept?.author) table.search.setValue('author_id', kept.author, true);
                 }
             });
 
@@ -1911,7 +2021,16 @@
             //作者头像是表格 formatter 输出的标记：画完补一次加载状态（图片比监听先到时）
             table.onComplete(() => window.StorePeople && window.StorePeople.sweep(document.getElementById('plugin-table')));
 
-            table.setState("owner", "_store_plugin_owner");
+            if (kept?.id && social) {
+                let reopened = false;
+                table.onComplete(() => {
+                    if (reopened || !table.getData().length) return;
+                    reopened = true;
+                    social.open(kept.id, null, {top: kept.top});
+                });
+            }
+
+            table.setState("owner", "_store_plugin_owner", kept?.owner);
             table.render();
             if (front) front.mount({level: res?.data?.level});
         },
@@ -1950,7 +2069,6 @@
         pluginUnbindTable = null;
         proUnbindTable = null;
         if (typeof Swal !== 'undefined') Swal.close();
-        purchaseConfirming = false;
         purchaseRequesting = false;
         authPopupOpen = false;
         if (window.__mdStoreHomeDestroy === destroy) delete window.__mdStoreHomeDestroy;

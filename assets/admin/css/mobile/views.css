@@ -1,0 +1,92 @@
+/* Everything (全部), search and appearance */
+@media (max-width: 991.98px) {
+    html[data-admin-layout="mobile"][data-theme] .admin-mobile-account { gap: 14px; padding: 14px 18px; }
+    html[data-admin-layout="mobile"][data-theme] .admin-mobile-account .admin-mobile-avatar { width: 56px; height: 56px; font-size: 23px; }
+    html[data-admin-layout="mobile"][data-theme] .admin-mobile-account .admin-mobile-row__text strong { font-size: 20px; font-weight: 600; line-height: 25px; }
+    html[data-admin-layout="mobile"][data-theme] .admin-mobile-account .admin-mobile-row__text small { margin-top: 1px; }
+
+    html[data-admin-layout="mobile"][data-theme] .admin-mobile-version { margin: 18px 16px 0; color: var(--admin-mobile-muted); font-size: 13px; line-height: 18px; text-align: center; font-variant-numeric: tabular-nums; }
+
+    html[data-admin-layout="mobile"][data-theme] .admin-mobile-row mark { border-radius: 3px; padding: 0; background: none; color: var(--admin-mobile-primary-ink); font-weight: 600; }
+
+    /* Appearance: three small screens to pick from, then the glass strength */
+    html[data-admin-layout="mobile"][data-theme] .admin-mobile-looks { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; padding: 18px 14px 14px; }
+    html[data-admin-layout="mobile"][data-theme] .admin-mobile-look {
+        display: flex;
+        min-width: 0;
+        flex-direction: column;
+        align-items: center;
+        gap: 8px;
+        margin: 0;
+        border: 0;
+        padding: 0;
+        background: none;
+        color: var(--admin-mobile-text);
+        font-size: 15px;
+        line-height: 20px;
+    }
+    html[data-admin-layout="mobile"][data-theme] .admin-mobile-look__screen {
+        position: relative;
+        width: 68px;
+        height: 116px;
+        border-radius: 17px;
+        background: #f2f2f7;
+        box-shadow: inset 0 0 0 1px var(--admin-mobile-line);
+        overflow: hidden;
+    }
+    html[data-admin-layout="mobile"][data-theme] .admin-mobile-look__screen::before {
+        position: absolute;
+        top: 24px;
+        right: 8px;
+        left: 8px;
+        height: 34px;
+        border-radius: 8px;
+        background: #fff;
+        box-shadow: 0 42px 0 -8px #fff;
+        content: "";
+    }
+    html[data-admin-layout="mobile"][data-theme] .admin-mobile-look__screen::after {
+        position: absolute;
+        right: 8px;
+        bottom: 7px;
+        left: 8px;
+        height: 14px;
+        border-radius: 7px;
+        background: rgba(255, 255, 255, .8);
+        box-shadow: 0 1px 5px rgba(0, 0, 0, .16);
+        content: "";
+    }
+    html[data-admin-layout="mobile"][data-theme] [data-admin-mobile-theme="dark"] .admin-mobile-look__screen { background: #000; }
+    html[data-admin-layout="mobile"][data-theme] [data-admin-mobile-theme="dark"] .admin-mobile-look__screen::before { background: #1c1c1e; box-shadow: 0 42px 0 -8px #1c1c1e; }
+    html[data-admin-layout="mobile"][data-theme] [data-admin-mobile-theme="dark"] .admin-mobile-look__screen::after { background: rgba(64, 64, 68, .8); box-shadow: inset 0 0 0 .5px rgba(255, 255, 255, .2); }
+    html[data-admin-layout="mobile"][data-theme] [data-admin-mobile-theme="auto"] .admin-mobile-look__screen { background: linear-gradient(105deg, #f2f2f7 50%, #000 50%); }
+    html[data-admin-layout="mobile"][data-theme] [data-admin-mobile-theme="auto"] .admin-mobile-look__screen::before { background: linear-gradient(105deg, #fff 50%, #1c1c1e 50%); box-shadow: none; }
+    html[data-admin-layout="mobile"][data-theme] [data-admin-mobile-theme="auto"] .admin-mobile-look__screen::after { background: linear-gradient(105deg, #fff 50%, #4a4a4e 50%); }
+    html[data-admin-layout="mobile"][data-theme] .admin-mobile-look__mark {
+        display: grid;
+        width: 22px;
+        height: 22px;
+        place-items: center;
+        border-radius: 11px;
+        box-shadow: inset 0 0 0 1.5px var(--admin-mobile-faint);
+        color: transparent;
+    }
+    html[data-admin-layout="mobile"][data-theme] .admin-mobile-look__mark .admin-mobile-icon { width: 14px; height: 14px; stroke-width: 3; }
+    html[data-admin-layout="mobile"][data-theme] .admin-mobile-look[aria-checked="true"] .admin-mobile-look__mark { background: var(--admin-mobile-primary-fill); box-shadow: none; color: #fff; }
+
+    html[data-admin-layout="mobile"][data-theme] .admin-mobile-glass-demo {
+        position: relative;
+        display: flex;
+        height: 96px;
+        align-items: center;
+        justify-content: center;
+        gap: 10px;
+        background:
+            radial-gradient(circle at 18% 30%, #ff9f43 0 20%, transparent 21%),
+            radial-gradient(circle at 78% 72%, #34c759 0 24%, transparent 25%),
+            radial-gradient(circle at 58% 16%, #ff4d6d 0 15%, transparent 16%),
+            linear-gradient(120deg, #4aa8ff, #7c6cff);
+    }
+    html[data-admin-layout="mobile"][data-theme] .admin-mobile-glass-demo > span { display: flex; height: 44px; align-items: center; border-radius: 22px; padding: 0 20px; font-size: 17px; font-weight: 600; }
+    html[data-admin-layout="mobile"][data-theme] .admin-mobile-glass-control { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 14px; padding: 14px 18px; color: var(--admin-mobile-muted); font-size: 13px; }
+}

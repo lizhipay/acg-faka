@@ -50,59 +50,6 @@
         color: var(--md-primary) !important;
         font-weight: 500;
     }
-
-    @media (max-width: 991.98px) {
-        html[data-admin-layout="mobile"] .md-store-sync-log-layer .log-textarea {
-            box-sizing: border-box;
-            min-height: 100%;
-            border-radius: 16px;
-            padding: 14px !important;
-            background: var(--admin-mobile-surface-2);
-            color: var(--admin-mobile-text) !important;
-            font: 12px/1.65 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-            resize: none;
-        }
-
-        html[data-admin-layout="mobile"] .layui-layer.md-store-sync-log-layer .layui-layer-btn {
-            grid-template-columns: 1fr 1fr;
-        }
-
-        html[data-admin-layout="mobile"] .layui-layer.md-store-sync-log-layer .layui-layer-btn .layui-layer-btn0 {
-            grid-column: 1 / -1;
-            grid-row: 1;
-        }
-
-        html[data-admin-layout="mobile"] .layui-layer.md-store-sync-log-layer .layui-layer-btn .layui-layer-btn1 {
-            grid-column: 1;
-            grid-row: 2;
-        }
-
-        html[data-admin-layout="mobile"] .layui-layer.md-store-sync-log-layer .layui-layer-btn .layui-layer-btn2 {
-            display: grid;
-            height: 52px;
-            grid-column: 2;
-            grid-row: 2;
-            place-items: center;
-            border: 0;
-            border-radius: 16px;
-            background: var(--admin-mobile-surface-2);
-            color: var(--admin-mobile-text);
-            font-weight: 750;
-        }
-
-        html[data-admin-layout="mobile"] .layui-layer.md-store-import-log-layer .layui-layer-btn {
-            grid-template-columns: 1fr;
-        }
-
-        html[data-admin-layout="mobile"] .layui-layer.md-store-import-log-layer .layui-layer-btn .layui-layer-btn0,
-        html[data-admin-layout="mobile"] .layui-layer.md-store-import-log-layer .layui-layer-btn .layui-layer-btn1 {
-            grid-column: 1 / -1 !important;
-        }
-
-        html[data-admin-layout="mobile"] .layui-layer.md-store-import-log-layer:not(.has-failed-import-retry) .layui-layer-btn .layui-layer-btn1 {
-            grid-row: 1 !important;
-        }
-    }
 </style>
 <!--begin::Content-->
 <div class="content d-flex flex-column flex-column-fluid" id="kt_content" data-manage-id="#{$user.id}">
@@ -118,7 +65,7 @@
                 <!--begin::Header-->
                 <div class="card-header border-0">
                     <div class="card-toolbar">
-                        <button type="button" class="btn btn-sm btn-light-success btn-import-tasks me-3" hidden>
+                        <button type="button" class="btn btn-sm btn-light-success btn-import-tasks me-3" data-admin-mobile-label="#{t('入库任务')}" hidden>
                             <i class="fa-duotone fa-regular fa-list-check"></i>
                             #{t("入库任务")}
                             <span class="badge ms-1 import-task-count">0</span>
@@ -140,5 +87,5 @@
 </div>
 <!--end::Content-->
 
-#{ready("/assets/admin/controller/shared/store.js?rev=1213-sync-batches")}
+#{ready("/assets/admin/controller/shared/store.js?rev=ios27-7")}
 #{include file="../Footer.html"}

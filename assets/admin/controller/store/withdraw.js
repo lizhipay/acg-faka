@@ -273,6 +273,8 @@
                 }
             }
         };
+        //手机（css/mobile/developer.css）：一块一块的卡片、底部一颗整宽的按钮；流程和请求都一样
+        const mobile = window.AdminMobile && AdminMobile.isEnabled() ? AdminMobile : null;
         const root = h('div', {class: 'sw', 'aria-live': 'off'});
         const decorated = () => window.StoreDialog && typeof window.StoreDialog.decorate === 'function';
         const dialog = () => {
@@ -297,7 +299,10 @@
                 if (target && typeof target.focus === 'function') target.focus({preventScroll: true});
             }, 40);
         };
-        const button = (label, tone, icon, attrs) => h('button', Object.assign({type: 'button', class: 'sw-btn sw-btn--' + tone}, attrs || {}), icon ? mi(icon) : null, h('span', {text: label}));
+        const button = (label, tone, icon, attrs) => h('button', Object.assign({
+            type: 'button',
+            class: 'sw-btn sw-btn--' + tone + (mobile ? ' admin-mobile-button admin-mobile-button--wide' + (tone === 'solid' ? ' admin-mobile-button--primary' : '') : '')
+        }, attrs || {}), icon && !mobile ? mi(icon) : null, h('span', {text: label}));
         const steps = labels => h('ol', {class: 'sw-steps', 'aria-label': i18n('提现步骤')}, labels.map(([key, label]) =>
             h('li', {class: 'sw-steps__item' + (key === state.step ? ' is-current' : ''), 'aria-current': key === state.step ? 'step' : null}, h('span', {text: label}))));
         const flowSteps = () => {
@@ -312,7 +317,7 @@
             const key = String(quote.rate_source || '');
             return Object.prototype.hasOwnProperty.call(SOURCES, key) ? SOURCES[key]() : (quote.rate_source_name || '');
         };
-        const callout = (tone, icon, title, body) => h('div', {class: 'sw-callout sw-callout--' + tone, role: tone === 'danger' ? 'alert' : null},
+        const callout = (tone, icon, title, body) => mobile ? mobile.market.callout({tone: tone, icon: icon === 'update' ? 'refresh' : icon, title: title, body: body}) : h('div', {class: 'sw-callout sw-callout--' + tone, role: tone === 'danger' ? 'alert' : null},
             mi(icon, 'sw-callout__icon'),
             h('div', {class: 'sw-callout__main'}, title ? h('strong', {text: title}) : null, ...(Array.isArray(body) ? body : [body]).filter(Boolean).map(part => part instanceof Node ? part : h('p', {text: part}))));
         const field = (id, label, control, help) => h('div', {class: 'sw-field'},
@@ -329,6 +334,8 @@
         };
         const render = (...nodes) => {
             root.replaceChildren(...nodes.filter(Boolean));
+            //手机键盘开着时上一步往往已经往下滚，新的一步从头看
+            if (mobile) for (let node = root.parentElement; node && node !== document.body; node = node.parentElement) node.scrollTop = 0;
             const ctrl = dialog();
             if (ctrl) ctrl.touched = state.step === 'bind-confirm' || state.step === 'confirm' || Boolean(state.address || state.amount);
         };
@@ -649,7 +656,7 @@
             const ok = button(i18n('完成'), 'solid', null, {'data-sw-close': true, 'data-sw-focus': true});
             render(
                 h('div', {class: 'sw-done', role: 'status'},
-                    h('span', {class: 'sw-done__icon', 'aria-hidden': 'true'}, mi('task_alt')),
+                    h('span', {class: 'sw-done__icon', 'aria-hidden': 'true'}, mobile ? mobile.iconNode('check-circle') : mi('task_alt')),
                     h('strong', {class: 'sw-done__title', text: duplicate ? i18n('这笔申请已经提交过了') : i18n('提现申请已提交')}),
                     h('p', {class: 'sw-done__text', text: i18n('等待审核。打款后可以在提现记录里看到链上交易哈希。')}),
                     row ? h('dl', {class: 'sw-done__meta'},
@@ -721,8 +728,6 @@
  --sw-primary-ink:color-mix(in srgb,var(--sw-primary) 80%,var(--sw-text));--sw-danger-ink:color-mix(in srgb,var(--sw-danger) 84%,var(--sw-text));
  display:grid;gap:16px;padding:4px 22px 20px;color:var(--sw-text);font-size:13.5px;line-height:1.6}
 :root[data-theme="dark"] .sw{--sw-soft:color-mix(in srgb,var(--sw-text) 7%,var(--sw-surface));--sw-warn-ink:var(--sw-warn)}
-html[data-admin-layout="mobile"] .sw{--sw-surface:var(--admin-mobile-surface,#fff);--sw-text:var(--admin-mobile-text,#111315);--sw-muted:var(--admin-mobile-muted,#626970);
- --sw-line:var(--admin-mobile-line,rgba(17,19,21,.08));--sw-primary:var(--admin-mobile-primary-ink,#006b45);--sw-danger:var(--admin-mobile-danger-ink,#a92035);--sw-warn-ink:var(--admin-mobile-warning-ink,#7a4300)}
 .sw *{box-sizing:border-box}
 .sw [hidden]{display:none!important}
 .layui-layer.sd:not(.sd--mobile) .sw{padding:0 0 4px}

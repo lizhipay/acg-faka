@@ -122,6 +122,15 @@
                     );
                     return;
                 }
+                if (mobileAdminEnabled()) {
+                    const locked = Number(impact.locked_count || 0);
+                    AdminMobile.ask({
+                        title: i18n('删除 {count} 张优惠券？').replace('{count}', couponCount),
+                        text: [locked > 0 ? i18n('其中 {count} 张已锁定。').replace('{count}', locked) : '', i18n('删除后不可恢复。')],
+                        action: i18n('删除')
+                    }, done);
+                    return;
+                }
                 const preview = (rows || [])
                     .map(row => row && row.code)
                     .filter(code => code !== undefined && code !== null && String(code) !== '')
@@ -172,16 +181,17 @@
         const mobile = mobileAdminEnabled();
         const meta = `<span class="a-badge a-badge-success">${i18n('成功')} ${okN} ${i18n('张')}</span>`
             + (failN > 0 ? `<span class="a-badge a-badge-danger">${i18n('失败')} ${failN} ${i18n('张')}</span>` : '');
+        const leading = act => act === (mobile ? 'copy' : 'download') ? ' md-secret__btn--primary' : '';
         openControllerLayer({
             type: 1,
             title: `${util.icon("fa-duotone fa-regular fa-circle-check")} ${i18n('优惠券生成成功')}`,
-            area: mobile ? ["100%", "100%"] : '480px',
-            skin: mobile ? 'admin-mobile-layer-popup admin-mobile-layer-popup--task md-coupon-result-layer' : 'md-coupon-result-layer',
+            area: mobile ? 'auto' : '480px',
+            skin: mobile ? 'admin-mobile-layer-popup admin-mobile-layer-popup--sheet md-coupon-result-layer' : 'md-coupon-result-layer',
             maxmin: false,
             resize: !mobile,
             move: !mobile,
             shadeClose: true,
-            content: `<div class="md-secret"><div class="md-secret__meta">${meta}</div><div class="md-secret__code">${escapeHtml(codes)}</div><div class="md-secret__bar"><button type="button" class="md-secret__btn" data-act="copy">${util.icon("fa-duotone fa-regular fa-copy")} ${i18n('复制')}</button><button type="button" class="md-secret__btn md-secret__btn--primary" data-act="download">${util.icon("fa-duotone fa-regular fa-download")} ${i18n('下载')}</button></div></div>`,
+            content: `<div class="md-secret"><div class="md-secret__meta">${meta}</div><div class="md-secret__code">${escapeHtml(codes)}</div><div class="md-secret__bar"><button type="button" class="md-secret__btn${leading('copy')}" data-act="copy">${util.icon("fa-duotone fa-regular fa-copy")} ${i18n('复制')}</button><button type="button" class="md-secret__btn${leading('download')}" data-act="download">${util.icon("fa-duotone fa-regular fa-download")} ${i18n('下载')}</button></div></div>`,
             success: (layero) => {
                 layero.find('[data-act="copy"]').on('click', () => {
                     util.copyTextToClipboard(codes, () => message.success('优惠券已复制'));
@@ -205,8 +215,9 @@
         if (!controllerActive || createPending || createConfirmPending) return;
         _createForms = [];
         createSkuRevision += 1;
-        const mobile = mobileAdminEnabled();
-        const submit = mobile ? ((data, popupIndex) => {
+        const phone = mobileAdminEnabled();
+        const checked = (value, reason) => phone ? {required: true, regex: {value: value, message: reason}} : {};
+        const submit = phone ? ((data, popupIndex) => {
             if (createPending || createConfirmPending || !controllerActive) return;
             const num = Number(data.num);
             const money = Number(data.money);
@@ -230,26 +241,21 @@
                 return;
             }
             const scope = Number(data.commodity_id) > 0
-                ? `${i18n('指定商品')} ID ${Number(data.commodity_id)}`
-                : (Number(data.category_id) > 0 ? `${i18n('指定分类')} ID ${Number(data.category_id)}` : '全场通用');
+                ? i18n('抵扣 {amount}，仅限指定商品。')
+                : (Number(data.category_id) > 0 ? i18n('抵扣 {amount}，仅限指定分类。') : i18n('抵扣 {amount}，全场通用。'));
             createConfirmPending = true;
-            Swal.fire({
-                title: `${i18n('确认生成')} ${num} ${i18n('张优惠券')}`,
-                html: `<div style="text-align:left;line-height:1.8;">
-                    <div><b>${i18n('抵扣范围：')}</b>${escapeHtml(scope)}</div>
-                    <div><b>${i18n('抵扣方式：')}</b>${mode === 1 ? `${couponZhe(money)} ${i18n('折')}` : `${format.currencySymbol()}${money}`}</div>
-                    <div><b>${i18n('每张可用：')}</b>${life} ${i18n('次')}</div>
-                    <div><b>${i18n('有效期：')}</b>${escapeHtml(data.expire_time || i18n('永久有效'))}</div>
-                    <div><b>${i18n('券码前缀：')}</b>${escapeHtml(prefix || i18n('无前缀'))}</div>
-                    <div style="margin-top:10px;color:#9a6700;">${i18n('确认后会立即创建券码；请在结果页复制或下载并妥善保管。')}</div>
-                </div>`,
-                icon: 'question',
-                showCancelButton: true,
-                cancelButtonText: '返回修改',
-                confirmButtonText: '确认生成'
-            }).then(result => {
+            AdminMobile.ask({
+                title: i18n('生成 {count} 张优惠券？').replace('{count}', num),
+                text: [
+                    scope.replace('{amount}', () => mode === 1 ? `${parseFloat((money * 100).toFixed(2))}%` : `${format.currencySymbol()}${money}`),
+                    (data.expire_time ? i18n('每张可用 {count} 次，{time} 到期。') : i18n('每张可用 {count} 次，永久有效。'))
+                        .replace('{count}', life).replace('{time}', () => data.expire_time)
+                ],
+                action: i18n('生成'),
+                cancel: () => { createConfirmPending = false; }
+            }, () => {
                 createConfirmPending = false;
-                if (!(result.isConfirmed === true || result.value === true) || !controllerActive || createPending) return;
+                if (!controllerActive || createPending) return;
                 createPending = true;
                 util.post({
                     url: '/admin/api/coupon/save',
@@ -270,7 +276,7 @@
                         if (controllerActive) message.error('网络异常，优惠券未生成');
                     }
                 });
-            }).catch(() => { createConfirmPending = false; });
+            });
         }) : '/admin/api/coupon/save';
         component.popup({
             submit: submit,
@@ -283,7 +289,7 @@
                             name: "category_id",
                             type: "select",
                             dict: "category->owner=0,id,name",
-                            placeholder: "对商品分类下的所有商品进行折扣，不选则全场",
+                            placeholder: phone ? "不选则全场通用" : "对商品分类下的所有商品进行折扣，不选则全场",
                             search: true
                         },
                         {
@@ -372,14 +378,14 @@
                             title: "商品种类",
                             name: "race",
                             type: "radio",
-                            placeholder: "商品类别，一般你用不着，而且不懂不要乱填哦，想用请查看说明文档",
+                            placeholder: phone ? "" : "商品类别，一般你用不着，而且不懂不要乱填哦，想用请查看说明文档",
                             hide: true
                         },
                         {
                             title: "备注信息",
                             name: "note",
                             type: "input",
-                            placeholder: "备注信息(可空)，方便查询某次生成的优惠券"
+                            placeholder: phone ? "选填" : "备注信息(可空)，方便查询某次生成的优惠券"
                         },
                         {
                             title: "抵扣模式",
@@ -392,39 +398,42 @@
                                 },
                                 {
                                     id: 1,
-                                    name: "百分比抵扣(按照商品价格)"
+                                    name: phone ? "百分比抵扣" : "百分比抵扣(按照商品价格)"
                                 }
                             ],
                             default: 0
                         },
                         {
-                            title: "面值(金额/百分比)",
+                            title: phone ? "面值" : "面值(金额/百分比)",
                             name: "money",
                             type: "number",
-                            placeholder: "金额，或抵扣比例(0~1)：0.3=抵扣30%(7折)、0.99=抵扣99%(0.1折)"
+                            placeholder: phone ? "0.00" : "金额，或抵扣比例(0~1)：0.3=抵扣30%(7折)、0.99=抵扣99%(0.1折)",
+                            tips: phone ? "百分比抵扣时填 0–1，0.3 即抵扣 30%" : undefined,
+                            ...checked("^(?=.*[1-9])\\d+(?:\\.\\d+)?$", "须大于 0")
                         },
                         {
                             title: "过期时间",
                             name: "expire_time",
                             type: "date",
-                            placeholder: "过了该时间优惠券自动失效，不填代表永不过期"
+                            placeholder: phone ? "永不过期" : "过了该时间优惠券自动失效，不填代表永不过期"
                         },
                         {
                             title: "可用次数",
                             name: "life",
                             type: "number",
                             placeholder: "该优惠券可以使用次数",
-                            default: "1"
+                            default: "1",
+                            ...checked("^(?:[1-9]\\d{0,5}|1000000)$", "须为 1–1000000 的整数")
                         },
                         {
                             title: "券码前缀",
                             name: "prefix",
                             type: "input",
-                            placeholder: "请输入优惠券代码前缀，可留空",
+                            placeholder: phone ? "选填" : "请输入优惠券代码前缀，可留空",
                             default: "ACG",
                             regex: {value: "^[A-Za-z0-9_-]{1,16}$", message: "前缀仅支持 1 到 16 位字母、数字、下划线或短横线"}
                         },
-                        {title: "生成数量", name: "num", type: "number", placeholder: "每次最多生成 1000 张", default: 1, required: true}
+                        {title: "生成数量", name: "num", type: "number", placeholder: "每次最多生成 1000 张", default: 1, required: true, ...checked("^(?:[1-9]\\d{0,2}|1000)$", "须为 1–1000 的整数")}
                     ]
                 },
             ],
@@ -655,12 +664,17 @@
             return;
         }
 
-        message.ask(`${i18n('确认锁定选中的')} <b>${data.length} ${i18n('张优惠券')}</b>${i18n('吗？锁定后未使用优惠券将暂时不可用。')}`, () => {
+        const lock = () => {
             util.post("/admin/api/coupon/lock", {list: data}, res => {
                 message.success(`${i18n('已锁定')} ${Number(res.data?.count || 0)} ${i18n('张优惠券')}`)
                 table.refresh();
             });
-        }, '确认锁定优惠券', '确认锁定');
+        };
+        if (mobileAdminEnabled()) {
+            AdminMobile.ask({title: i18n('锁定 {count} 张优惠券？').replace('{count}', data.length), text: i18n('锁定后暂停使用。'), action: i18n('锁定')}, lock);
+            return;
+        }
+        message.ask(`${i18n('确认锁定选中的')} <b>${data.length} ${i18n('张优惠券')}</b>${i18n('吗？锁定后未使用优惠券将暂时不可用。')}`, lock, '确认锁定优惠券', '确认锁定');
     });
 
     $('.btn-app-unlock').off(namespace).on('click' + namespace, () => {
@@ -669,12 +683,17 @@
             layer.msg(i18n("请至少勾选1个优惠券进行操作！"));
             return;
         }
-        message.ask(`${i18n('确认解锁选中的')} <b>${data.length} ${i18n('张优惠券')}</b>${i18n('吗？解锁后优惠券将恢复可用。')}`, () => {
+        const unlock = () => {
             util.post("/admin/api/coupon/unlock", {list: data}, res => {
                 message.success(`${i18n('已解锁')} ${Number(res.data?.count || 0)} ${i18n('张优惠券')}`)
                 table.refresh();
             });
-        }, '确认解锁优惠券', '确认解锁');
+        };
+        if (mobileAdminEnabled()) {
+            AdminMobile.ask({title: i18n('解锁 {count} 张优惠券？').replace('{count}', data.length), text: i18n('解锁后恢复使用。'), action: i18n('解锁')}, unlock);
+            return;
+        }
+        message.ask(`${i18n('确认解锁选中的')} <b>${data.length} ${i18n('张优惠券')}</b>${i18n('吗？解锁后优惠券将恢复可用。')}`, unlock, '确认解锁优惠券', '确认解锁');
     });
 
     $('.btn-app-export').off(namespace).on('click' + namespace, async function () {
@@ -699,6 +718,20 @@
             const impact = preview.json?.data || {};
             const count = Number(impact.count || impact.total || 0);
             if (!Number.isInteger(count) || count < 1) throw new Error('服务器没有返回有效的导出数量');
+            if (mobileAdminEnabled()) {
+                AdminMobile.ask({
+                    title: i18n('导出 {count} 张优惠券？').replace('{count}', count),
+                    text: [
+                        impact.has_filter ? '' : i18n('未设置筛选条件，从全部优惠券中导出。'),
+                        i18n('未使用 {normal} 张，已使用 {used} 张，锁定 {locked} 张。')
+                            .replace('{normal}', Number(impact.normal_count || 0))
+                            .replace('{used}', Number(impact.used_count || 0))
+                            .replace('{locked}', Number(impact.locked_count || 0))
+                    ],
+                    action: i18n('下载')
+                }, () => downloadCouponExport(payload, count));
+                return;
+            }
             const scope = impact.has_filter
                 ? '当前筛选条件'
                 : '<span style="color:#d32f2f;font-weight:700">' + i18n('未设置筛选条件，将导出全部优惠券') + '</span>';

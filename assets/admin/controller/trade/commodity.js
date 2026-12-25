@@ -70,19 +70,19 @@
         {name: 'shared_sync', title: '远端信息同步', tips: '仅对远端商品生效'},
         {name: 'shared_amount_sync', title: '远端价格同步', tips: '仅对远端商品生效'},
         {name: 'shared_config_sync', title: '远端配置同步', tips: '仅对远端商品生效'},
-        {name: 'shared_leave_message_sync', title: '远端发货留言同步', tips: '仅对远端商品生效'},
+        {name: 'shared_leave_message_sync', title: '远端发货留言同步', tips: '仅对远端商品生效', phoneTips: '以上四项同步仅对对接商品生效'},
     ];
     const batchSettingForm = definition => ({
         title: definition.title,
         name: definition.name,
-        type: 'radio',
+        type: mobileAdminEnabled() ? 'select' : 'radio',
         default: 'keep',
         dict: [
             {id: 'keep', name: '保持原设置'},
             {id: 1, name: '开启'},
             {id: 0, name: '关闭'},
         ],
-        tips: definition.tips
+        tips: mobileAdminEnabled() ? definition.phoneTips : definition.tips
     });
     const batchTemplateField = {
         title: '加价模板',
@@ -109,6 +109,25 @@
         message.alert(lines.join('<br>'), switched > 0 ? 'success' : 'warning');
     };
     if (typeof window.__mdTradeCommodityDestroy === 'function') window.__mdTradeCommodityDestroy();
+    // On a phone only what is really there is listed
+    const askCommodityDelete = (impact, name, done) => {
+        const count = Number(impact.deletable_count || 0);
+        const skipped = Number(impact.skipped_count || 0);
+        const linked = [
+            ['card_count', '卡密 {count} 张'], ['order_count', '订单 {count} 笔'], ['ticket_count', '工单 {count} 条'],
+            ['coupon_count', '优惠券 {count} 张'], ['merchant_mapping_count', '商户映射 {count} 条'], ['commodity_group_count', '商品分组 {count} 个']
+        ].filter(([field]) => Number(impact[field] || 0) > 0).map(([field, words]) => i18n(words).replace('{count}', Number(impact[field])));
+        AdminMobile.ask({
+            title: name ? i18n('删除「{name}」？').replace('{name}', () => name) : i18n('删除 {count} 个商品？').replace('{count}', count),
+            text: [
+                linked.length ? i18n('一并删除：{list}').replace('{list}', () => linked.join(i18n('、'))) : '',
+                Number(impact.order_count || 0) + Number(impact.ticket_count || 0) > 0 ? i18n('其中订单与工单属于经营记录，删除后账单统计将无法追溯。') : '',
+                skipped > 0 ? i18n('另有 {count} 个不能删除，自动跳过。').replace('{count}', skipped) : '',
+                i18n('删除后不可恢复。')
+            ],
+            action: i18n('删除')
+        }, done);
+    };
     const confirmCommodityDelete = (list, fallbackName, done) => {
         if (!controllerActive) return;
         util.post({
@@ -132,6 +151,10 @@
                         `${i18n('所选')} ${requestedCount} ${i18n('个商品均无法物理删除，已全部自动跳过。')}<br><br>${i18n('跳过原因：')}${commodityDeleteSkipReason(impact)}`,
                         'warning'
                     );
+                    return;
+                }
+                if (mobileAdminEnabled()) {
+                    askCommodityDelete(impact, list.length === 1 ? fallbackName : '', done);
                     return;
                 }
                 if (skippedCount > 0) {
@@ -158,6 +181,42 @@
             error: res => controllerActive && message.error(res?.msg || i18n('无法计算商品删除影响，已阻止删除')),
             fail: () => controllerActive && message.error('网络异常，无法预览商品删除影响，已阻止删除')
         });
+    };
+    // On a phone the note stands under its field, so it only says what the title does not
+    const PHONE_WORDS = {
+        price: {tips: '游客看到的价格，0 为免费'},
+        user_price: {tips: '登录后看到的价格，0 为免费'},
+        factory_price: {tips: '用于统计利润；有 SKU 时在「配置参数」中另填'},
+        sort: {placeholder: '越小越靠前'},
+        tags: {tips: '显示在商品卡片上，最多 5 个，每个最多 10 字'},
+        stock: {tips: '每售出 1 件减 1，减到 0 即售罄'},
+        delivery_message: {placeholder: '固定卡密、下载链接等'},
+        delivery_auto: {tips: '付款后立即发送上面的发货信息。由插件发货的商品请勿开启'},
+        leave_message: {placeholder: '购买后显示在订单中', tips: ''},
+        send_email: {tips: '联系方式为邮箱时，购买后把卡密发到邮箱'},
+        password_status: {tips: '下单时设置，查询订单时验证'},
+        minimum: {tips: '0 为不限'},
+        maximum: {tips: '0 为不限'},
+        coupon: {title: '优惠券'},
+        draft_status: {tips: '购买时可自选卡密'},
+        draft_premium: {tips: '自选卡密时加收'},
+        only_user: {tips: '登录后才能购买'},
+        purchase_count: {tips: '0 为不限；设置后需登录购买'},
+        api_status: {tips: '允许其他店铺对接'},
+        inventory_hidden: {tips: '商品页不显示库存'},
+        hide: {tips: '隐藏后，仅「会员等级」中设为显示的等级可见'},
+        substation_disable: {tips: '只在主站销售，分站不展示'},
+        level_disable: {tips: '不享受会员等级折扣，会员价仍有效'},
+        recommend: {tips: '需先在「网站设置 → 其他设置」开启首页推荐'},
+        shared_sync: {tips: '同步上游的商品信息'},
+        shared_amount_sync: {tips: '上游改价后立即同步'},
+        shared_config_sync: {tips: '同步上游的 SKU、种类等参数'},
+        shared_leave_message_sync: {tips: '用上游的发货留言覆盖本地留言'},
+        shared_premium_template: {tips: '在「店铺共享 → 加价模板」中维护'}
+    };
+    const phoneWords = tabs => {
+        if (mobileAdminEnabled()) tabs.forEach(tab => tab.form.forEach(field => Object.assign(field, PHONE_WORDS[field.name])));
+        return tabs;
     };
     //after：保存成功后额外要做的事（商品详情抽屉用来刷新自己）
     const modal = (title, assign = {}, after = null) => {
@@ -196,7 +255,7 @@
             drawer: true,          // content-heavy product form → open as a right-side drawer
             fitTabs: true,         // 标签页多到一行放不下时自动加宽（插件还会往这里塞标签页）
             submit: '/admin/api/commodity/save',
-            tab: [
+            tab: phoneWords([
                 {
                     name: title,
                     form: [
@@ -262,7 +321,8 @@
                             inputmode: "decimal",
                             enterkeyhint: "next",
                             placeholder: `${i18n('留空跟随全站')}（${promoteDefault}%）`,
-                            tips: i18n('留空跟随全站比例，填 0 这个商品不给推广分成，填 10 就是成交金额的 10%。')
+                            tips: mobileAdminEnabled() ? (promoteByRatio ? '按成交金额计算，0 为不分成' : '当前按会员等级差价分成，此项不生效')
+                                : i18n('留空跟随全站比例，填 0 这个商品不给推广分成，填 10 就是成交金额的 10%。')
                                 + (promoteByRatio ? '' : i18n('现在用的是按会员等级差价分成，要到「网站设置 → 其他设置 → 推广」改成按成交金额比例才生效。'))
                         },
                         {title: "排序", name: "sort", type: "input", inputmode: "numeric", enterkeyhint: "done", placeholder: "排序，越小越靠前"},
@@ -789,7 +849,7 @@
                         }
                     ]
                 },
-            ],
+            ]),
             assign: assign,
             autoPosition: true,
             content: {
@@ -819,6 +879,7 @@
         };
         // File cards (card_type 2) come from card-file-upload.js; without it the form stays text-only.
         const fileCards = window.CardFileUploader ? window.CardFileUploader.cardForm({isActive: () => controllerActive, done: refresh}) : null;
+        const arrange = fileCards ? fileCards.arrange : fields => fields.filter(Boolean);
         component.popup({
             submit: fileCards ? fileCards.submit : '/admin/api/card/save',
             submitRoute: '/admin/api/card/save',
@@ -826,7 +887,7 @@
             tab: [
                 {
                     name: util.icon("fa-duotone fa-regular fa-folder-arrow-up") + i18n(" 上传卡密"),
-                    form: [
+                    form: arrange([
                         {
                             title: false,
                             name: "commodity_id",
@@ -977,7 +1038,7 @@ ACC_JP_6M_0KLD-22MM-PP31║${i18n('地区')}:${i18n('日区')}·${i18n('时长')
                             type: "switch",
                             text: "启用（保持数据唯一，会占用CPU资源）"
                         },
-                    ].filter(Boolean)
+                    ])
                 },
             ],
             autoPosition: true,
@@ -1180,7 +1241,17 @@ ACC_JP_6M_0KLD-22MM-PP31║${i18n('地区')}:${i18n('日区')}·${i18n('时长')
                     title: '查看详情',
                     //抽屉脚本没载入时（极少见）退回编辑弹窗，至少还能改商品
                     click: (event, value, row) => drawer ? drawer.open(row.id) : modal(util.icon("fa-duotone fa-regular fa-pen-to-square me-1") + i18n("修改商品"), row)
-                }
+                },
+                //Swipe and long-press on the phone. recipes.js counts them: append, never insert
+                {
+                    icon: 'fa-pen-to-square', title: '编辑', show: mobileAdminEnabled,
+                    click: (event, value, row) => modal(util.icon("fa-duotone fa-regular fa-pen-to-square me-1") + i18n("修改商品"), row)
+                },
+                {
+                    icon: 'fa-key', title: '添加卡密', show: row => mobileAdminEnabled() && Number(row.delivery_way) === 0 && !(Number(row.shared_id) > 0),
+                    click: (event, value, row) => uploadCard(row.id)
+                },
+                {icon: 'fa-trash-can', title: '删除', show: mobileAdminEnabled, click: (event, value, row) => deleteCommodity(row.id, row.name)}
             ]
         },
     ]);
@@ -1324,13 +1395,18 @@ ACC_JP_6M_0KLD-22MM-PP31║${i18n('地区')}:${i18n('日区')}·${i18n('时长')
             return;
         }
 
-        message.ask("您确定要下架选中的商品吗？", () => {
+        const delist = () => {
             util.post("/admin/api/commodity/status", {list: data, status: 0}, res => {
                 if (!controllerActive || !table) return;
                 message.success("全部下架完成");
                 table.refresh();
             });
-        });
+        };
+        if (mobileAdminEnabled()) {
+            AdminMobile.ask({title: i18n('下架 {count} 个商品？').replace('{count}', data.length), text: i18n('下架后不再展示和出售。'), action: i18n('下架')}, delist);
+            return;
+        }
+        message.ask("您确定要下架选中的商品吗？", delist);
     });
 
 
@@ -1340,13 +1416,18 @@ ACC_JP_6M_0KLD-22MM-PP31║${i18n('地区')}:${i18n('日区')}·${i18n('时长')
             layer.msg(i18n("请至少勾选1个商品进行操作！"));
             return;
         }
-        message.ask("您确定要上架选中的商品吗？", () => {
+        const publish = () => {
             util.post("/admin/api/commodity/status", {list: data, status: 1}, res => {
                 if (!controllerActive || !table) return;
                 message.success("全部上架完成");
                 table.refresh();
             });
-        });
+        };
+        if (mobileAdminEnabled()) {
+            AdminMobile.ask({title: i18n('上架 {count} 个商品？').replace('{count}', data.length), action: i18n('上架')}, publish);
+            return;
+        }
+        message.ask("您确定要上架选中的商品吗？", publish);
     });
 
 
@@ -1387,35 +1468,45 @@ ACC_JP_6M_0KLD-22MM-PP31║${i18n('地区')}:${i18n('日区')}·${i18n('时长')
                 return;
             }
             const templateName = document.querySelector('select[name="shared_premium_template"]')?.selectedOptions?.[0]?.textContent;
+            const apply = () => {
+                submitting = true;
+                util.post('/admin/api/commodity/fastEnable', formData, res => {
+                    submitting = false;
+                    if (!controllerActive || !table) return;
+                    layer.close(index);
+                    const count = Number(res.data?.selected_count || data.length);
+                    if (res.data?.template_count !== undefined) {
+                        showBatchTemplateResult(res.data);
+                    } else {
+                        message.success(`${i18n('已完成')} ${count} ${i18n('个商品的批量设置')}`);
+                    }
+                    table.refresh();
+                }, error => {
+                    submitting = false;
+                    if (!controllerActive) return;
+                    message.alert(error.msg || i18n('批量设置失败'), 'error');
+                }, () => {
+                    submitting = false;
+                    if (!controllerActive) return;
+                    message.error('网络错误，请稍后重试');
+                });
+            };
+            if (mobileAdminEnabled()) {
+                AdminMobile.ask({
+                    title: i18n('修改 {count} 个商品？').replace('{count}', data.length),
+                    text: changes.map(item => `${i18n(item.title)}：${String(formData[item.name]) === '1' ? i18n('开启') : i18n('关闭')}`)
+                        .concat(templateId ? `${i18n('加价模板')}：${templateName || templateId}` : []),
+                    action: i18n('修改')
+                }, apply);
+                return;
+            }
             const summary = changes.map(item => {
                 const enabled = String(formData[item.name]) === '1';
                 return `<li><b>${item.title}</b> → ${enabled ? i18n('开启') : i18n('关闭')}</li>`;
             }).join('') + (templateId ? `<li><b>${i18n('加价模板')}</b> → ${escapeHtml(templateName || templateId)}</li>` : '');
             message.ask(
                 `${i18n('将修改')} <b>${data.length} ${i18n('个商品')}</b>，${i18n('仅变更以下项目，其他设置保持原值：')}<ul style="text-align:left;margin:14px 0 0 22px">${summary}</ul>`,
-                () => {
-                    submitting = true;
-                    util.post('/admin/api/commodity/fastEnable', formData, res => {
-                        submitting = false;
-                        if (!controllerActive || !table) return;
-                        layer.close(index);
-                        const count = Number(res.data?.selected_count || data.length);
-                        if (res.data?.template_count !== undefined) {
-                            showBatchTemplateResult(res.data);
-                        } else {
-                            message.success(`${i18n('已完成')} ${count} ${i18n('个商品的批量设置')}`);
-                        }
-                        table.refresh();
-                    }, error => {
-                        submitting = false;
-                        if (!controllerActive) return;
-                        message.alert(error.msg || i18n('批量设置失败'), 'error');
-                    }, () => {
-                        submitting = false;
-                        if (!controllerActive) return;
-                        message.error('网络错误，请稍后重试');
-                    });
-                },
+                apply,
                 i18n('确认批量设置'),
                 i18n('确认应用')
             );
@@ -1436,7 +1527,7 @@ ACC_JP_6M_0KLD-22MM-PP31║${i18n('地区')}:${i18n('日区')}·${i18n('时长')
                             default: join
                         },
                         ...batchSettingDefinitions.map(batchSettingForm),
-                        batchTemplateField
+                        mobileAdminEnabled() ? {...batchTemplateField, tips: '仅对对接商品生效，下次同步时按新模板改价'} : batchTemplateField
                     ]
                 },
             ],

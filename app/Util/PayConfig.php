@@ -17,6 +17,20 @@ class PayConfig
     }
 
     /**
+     * 去掉支付插件没装的接口：客户选了只会得到「该支付方式未实现接口」。
+     * 新站自带的「支付宝」绑的是易支付，那个插件要另外安装。
+     * @param array $list 每项要带 handle
+     * @return array
+     */
+    public static function available(array $list): array
+    {
+        return array_values(array_filter(
+            $list,
+            static fn(array $pay): bool => $pay['handle'] === '#system' || self::isValid((string)$pay['handle'])
+        ));
+    }
+
+    /**
      * @param string $handle
      * @return array|null
      */

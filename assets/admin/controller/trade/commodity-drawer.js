@@ -7,12 +7,13 @@ window.CommodityDrawer = (function () {
     'use strict';
 
     const STYLE_HREF = '/assets/admin/css/record-drawer-commodity.css';
-    const STYLE_REV = 'rdc-3';
+    const STYLE_REV = 'rdc-6';
     const DETAIL_URL = '/admin/api/commodity/detail';
     const LIST_URL = '/admin/api/commodity/detailList';
     const TAG_COLORS = ['red', 'orange', 'green', 'cyan', 'blue', 'purple', 'pink', 'gray'];
 
     const ui = () => window.RecordDrawer.ui;
+    const onPhone = () => window.RecordDrawer.isMobile();
     const h = (...args) => ui().h(...args);
     const num = value => {
         const n = Number(value);
@@ -29,7 +30,10 @@ window.CommodityDrawer = (function () {
         link.rel = 'stylesheet';
         link.href = `${STYLE_HREF}?${query}rev=${STYLE_REV}`;
         link.setAttribute('data-record-drawer-commodity-style', '');
-        document.head.appendChild(link);
+        // The drawer's own rules have the last word, whichever sheet was asked for first
+        const base = document.querySelector('link[data-record-drawer-style]');
+        if (base) base.before(link);
+        else document.head.appendChild(link);
     }
 
     //商品名、分类名里允许站长写 HTML（列表里按 HTML 显示），抽屉里一律只取文字
@@ -75,7 +79,7 @@ window.CommodityDrawer = (function () {
     }
 
     function copyButton(value, label) {
-        if (ui().blank(value)) return null;
+        if (ui().blank(value) || onPhone()) return null;
         return h('button', {
             type: 'button', class: 'md-rd-copy', title: i18n('复制') + label, 'aria-label': i18n('复制') + label,
             on: {click: event => { event.stopPropagation(); copy(value, label); }}
@@ -93,13 +97,13 @@ window.CommodityDrawer = (function () {
 
     const muted = value => h('span', {class: 'md-rd-muted'}, value);
     const mono = value => h('span', {class: 'md-rdc-mono'}, String(value ?? ''));
-    const onOff = (value, onText = i18n('开启'), offText = i18n('关闭')) => yes(value) ? h('span', {class: 'md-rdc-on'}, onText) : muted(offText);
+    const onOff = (value, onText = i18n(onPhone() ? '已开启' : '开启'), offText = i18n(onPhone() ? '未开启' : '关闭')) => yes(value) ? h('span', {class: 'md-rdc-on'}, onText) : muted(offText);
     const count = value => fill(i18n('{n} 笔'), {n: ui().number(num(value))});
     const shortDate = value => String(value || '').slice(5, 10);
 
     function copyable(value, label) {
         if (ui().blank(value)) return muted(ui().DASH);
-        return h('span', {class: 'md-rdc-copyable'}, mono(value), copyButton(value, label));
+        return h('span', {class: 'md-rdc-copyable', 'data-copy': String(value)}, mono(value), copyButton(value, label));
     }
 
     function pathNode(names) {
@@ -268,10 +272,10 @@ window.CommodityDrawer = (function () {
         const meta = [
             v.owner ? {icon: 'store', node: h('a', {class: 'md-rd-link', href: '/admin/user/index?view=' + Number(v.owner.id), title: i18n('打开商家的会员详情')}, i18n('商家') + ' ' + plain(v.owner.username))} : null,
             v.path.length ? {icon: 'folder', node: pathNode(v.path)} : null,
-            c.create_time ? {icon: 'clock', node: h('span', {title: String(c.create_time)}, fill(i18n('创建于 {time}'), {time: ui().relative(c.create_time)}))} : null,
-            {icon: 'arrow-up-arrow-down', text: fill(i18n('排序 {n}'), {n: num(c.sort)})}
+            c.create_time ? {icon: 'clock', minor: true, node: h('span', {title: String(c.create_time)}, fill(i18n('创建于 {time}'), {time: ui().relative(c.create_time)}))} : null,
+            {icon: 'arrow-up-arrow-down', text: fill(i18n('排序 {n}'), {n: num(c.sort)}), minor: true}
         ];
-        return ui().hero({media: media, title: v.name, chips: chips, meta: meta});
+        return ui().hero({media: media, title: v.name, amount: ui().formatMoney(c.price), chips: chips, meta: meta});
     }
 
     function alerts(v, act, extra = []) {
@@ -324,7 +328,7 @@ window.CommodityDrawer = (function () {
             list.push(alert({tone: 'info', iconName: 'eye-slash', title: i18n('商品已隐藏')}));
         }
         extra.forEach(item => list.push(alert(item)));
-        return list.length ? h('div', {class: 'md-rd-alerts'}, list) : null;
+        return list.length ? ui().alerts(list) : null;
     }
 
     function statTiles(v, view) {
@@ -342,7 +346,7 @@ window.CommodityDrawer = (function () {
             stock = {
                 label: i18n('库存'), value: ui().number(v.unsold),
                 sub: fill(i18n('锁定 {locked} · 已售 {sold}'), {locked: ui().number(v.locked), sold: ui().number(v.sold)}),
-                tone: level === 'out' ? 'danger' : (level === 'low' ? 'warning' : ''), run: () => view.showTab('stock')
+                tone: level === 'out' && !onPhone() ? 'danger' : (level ? 'warning' : ''), run: () => view.showTab('stock')
             };
         } else {
             stock = {label: i18n('库存'), value: ui().number(num(v.c.stock)), sub: i18n('虚拟库存')};
@@ -394,7 +398,7 @@ window.CommodityDrawer = (function () {
             v.link ? {label: i18n('前台查看'), value: offline ? i18n('未上架') : '', valueTone: 'muted', icon: 'globe', href: v.link, external: true} : null,
             v.promoteLink ? copyItem(i18n('推广链接'), v.promoteLink, {value: linkHint(v.promoteLink), title: v.promoteLink, icon: 'share-nodes'}) : null,
             v.link && hasQrcode() ? {label: i18n('商品二维码'), icon: 'qrcode', run: () => showQrcode(v)} : null,
-            copyItem(i18n('商品资料卡'), productCard(v), {value: `${v.name} · #${v.id}`, title: i18n('复制为文字摘要'), icon: 'id-card'}),
+            copyItem(i18n('商品资料卡'), productCard(v), {value: ctx.mobile ? '' : `${v.name} · #${v.id}`, title: i18n('复制为文字摘要'), icon: 'id-card'}),
             categoryId && typeof deps.filterCategory === 'function' ? {
                 label: i18n('同分类商品'), value: v.path.length ? v.path[v.path.length - 1] : '', icon: 'folder-tree',
                 run: () => {
@@ -405,7 +409,7 @@ window.CommodityDrawer = (function () {
             yes(c.api_status) && c.code ? copyItem(i18n('对接代码'), c.code, {value: String(c.code), icon: 'code'}) : null,
             v.shared ? {label: i18n('对接平台'), value: v.sharedName || ui().DASH, icon: 'link', href: '/admin/store/index'} : null
         ];
-        return ui().section({title: i18n('快捷功能'), body: ui().quick(items.concat(extra))});
+        return ui().section({title: ctx.mobile ? '' : i18n('快捷功能'), body: ui().quick(items.concat(extra))});
     }
 
     /* ---------- 商品二维码 ---------- */
@@ -421,7 +425,6 @@ window.CommodityDrawer = (function () {
         window.jQuery(holder).qrcode({render: 'canvas', width: 480, height: 480, text: v.link, background: '#ffffff', foreground: '#111111'});
         const canvas = holder.querySelector('canvas');
         if (!canvas) return;
-        const mobile = !!(window.AdminMobile && typeof AdminMobile.isEnabled === 'function' && AdminMobile.isEnabled());
         //下载的图四周留白（扫码需要静区），印出来贴在深色背景上也扫得到
         const download = () => {
             const margin = Math.round(canvas.width / 10);
@@ -439,19 +442,30 @@ window.CommodityDrawer = (function () {
             a.click();
             a.remove();
         };
+        const content = '<div class="md-rdc-qr">'
+            + `<div class="md-rdc-qr__code"><img src="${canvas.toDataURL('image/png')}" width="200" height="200" alt="${escapeHtml(i18n('商品二维码'))}"></div>`
+            + `<strong class="md-rdc-qr__name">${escapeHtml(v.name)}</strong>`
+            + `<span class="md-rdc-qr__link">${escapeHtml(linkHint(v.link))}</span>`
+            + '</div>';
+        if (onPhone()) {
+            window.AdminMobile.openSheet({
+                id: 'commodity-qrcode', title: i18n('商品二维码'), content: content, className: 'admin-mobile-overlay--qr',
+                actions: [
+                    {icon: 'link', label: i18n('复制链接'), run: () => copy(v.link, i18n('商品链接'))},
+                    {icon: 'download', label: i18n('下载图片'), run: download}
+                ]
+            });
+            return;
+        }
         layer.open({
             type: 1,
             title: i18n('商品二维码'),
-            area: mobile ? ['100%', 'auto'] : ['340px', 'auto'],
-            offset: mobile ? 'b' : 'auto',
-            anim: mobile ? 2 : 0,
+            area: ['340px', 'auto'],
+            offset: 'auto',
+            anim: 0,
             shadeClose: true,
-            skin: mobile ? 'admin-mobile-layer-popup admin-mobile-layer-popup--sheet md-rdc-qr-layer' : 'md-rdc-qr-layer',
-            content: '<div class="md-rdc-qr">'
-                + `<div class="md-rdc-qr__code"><img src="${canvas.toDataURL('image/png')}" width="200" height="200" alt="${escapeHtml(i18n('商品二维码'))}"></div>`
-                + `<strong class="md-rdc-qr__name">${escapeHtml(v.name)}</strong>`
-                + `<span class="md-rdc-qr__link">${escapeHtml(linkHint(v.link))}</span>`
-                + '</div>',
+            skin: 'md-rdc-qr-layer',
+            content: content,
             btn: [i18n('下载图片'), i18n('复制链接')],
             yes: () => {
                 download();
@@ -491,6 +505,7 @@ window.CommodityDrawer = (function () {
         }
         const list = (Array.isArray(tags) ? tags : []).map(tag => ({text: plain(tag && (tag.text ?? tag.name)), color: String(tag && (tag.color ?? tag.value) || '')})).filter(tag => tag.text);
         if (!list.length) return null;
+        if (onPhone()) return list.map(tag => tag.text).join('、');
         return h('span', {class: 'md-rdc-tags'}, list.map(tag => h('span', {class: ['md-rdc-tag', TAG_COLORS.includes(tag.color) && `is-${tag.color}`]}, tag.text)));
     }
 
@@ -557,7 +572,7 @@ window.CommodityDrawer = (function () {
                     yes(c.api_status) ? [i18n('对接代码'), copyable(c.code, i18n('对接代码'))] : null,
                     v.shared ? [i18n('对接平台'), v.sharedName || ui().DASH] : null,
                     v.shared ? [i18n('上游代码'), copyable(c.shared_code, i18n('上游代码'))] : null,
-                    v.shared ? [i18n('远端同步'), syncFlags.length ? syncFlags.join(' · ') : muted(i18n('关闭'))] : null
+                    v.shared ? [i18n('远端同步'), syncFlags.length ? syncFlags.join(' · ') : onOff(0)] : null
                 ], {cols: 3})
             }),
             section({
@@ -621,6 +636,13 @@ window.CommodityDrawer = (function () {
                     const unsold = num(item.unsold);
                     const locked = num(item.locked);
                     const sold = num(item.sold);
+                    if (onPhone()) return {
+                        title: plain(item.label) || skuLabel(item.sku) || i18n('默认'),
+                        value: ui().number(unsold),
+                        brief: [fill(i18n('锁定 {locked} · 已售 {sold}'), {locked: ui().number(locked), sold: ui().number(sold)})],
+                        state: unsold === 0 ? ui().chip(i18n('缺货'), 'warning') : i18n('未售'),
+                        words: [stockBar(unsold, locked, sold)]
+                    };
                     return {
                         title: plain(item.label) || skuLabel(item.sku) || i18n('默认'),
                         titleExtra: unsold === 0 ? ui().chip(i18n('缺货'), 'danger') : null,
@@ -715,8 +737,8 @@ window.CommodityDrawer = (function () {
         const contact = !buyer && order.contact ? plain(order.contact) : '';
         const spec = [order.race ? plain(order.race) : '', skuLabel(order.sku)].filter(Boolean).join(' / ');
         return {
-            leading: buyer
-                ? ui().avatar({src: String(buyer.avatar || ''), text: name, size: 'md'})
+            leading: buyer || onPhone()
+                ? ui().avatar({src: String(buyer && buyer.avatar || ''), text: name, size: 'md', iconName: 'user'})
                 : h('span', {class: 'md-rd-row__icon md-rdc-guest'}, ui().icon('user')),
             title: buyer ? name : (contact || i18n('游客')),
             titleExtra: [
@@ -731,6 +753,9 @@ window.CommodityDrawer = (function () {
             ],
             value: ui().money(order.amount),
             valueSub: ui().time(order.pay_time || order.create_time, {relative: true}),
+            brief: [buyer ? null : i18n('游客'), order.pay && order.pay.name ? plain(order.pay.name) : null, spec || null, num(order.card_num) > 1 ? `× ${num(order.card_num)}` : null],
+            state: !paid ? i18n('未支付') : (refunded ? chip(i18n('已退款'), 'warning') : (waiting ? chip(i18n('待发货'), 'warning') : i18n('已发货'))),
+            when: order.pay_time || order.create_time,
             tone: paid && !refunded ? '' : 'muted',
             href: buyer ? '/admin/user/index?view=' + Number(buyer.id) : null
         };
@@ -756,6 +781,14 @@ window.CommodityDrawer = (function () {
             ],
             value: face,
             valueSub: ui().time(coupon.create_time, {relative: true}),
+            brief: [fill(i18n('已用 {used} 次 · 剩余 {left} 次'), {used: num(coupon.use_life), left: num(coupon.life)})],
+            state: status === 2 ? ui().chip(labels[status], 'warning') : labels[status],
+            when: coupon.create_time,
+            words: [
+                coupon.expire_time ? fill(i18n('{time} 到期'), {time: String(coupon.expire_time).slice(0, 10)}) : i18n('长期有效'),
+                coupon.race ? plain(coupon.race) : null,
+                coupon.note ? plain(coupon.note) : null
+            ],
             tone: status === 0 ? '' : 'muted'
         };
     }
@@ -772,7 +805,11 @@ window.CommodityDrawer = (function () {
             titleExtra: [ui().chip(labels[status] || ui().DASH, tones[status] || 'neutral'), unread > 0 ? ui().chip(fill(i18n('{n} 条未读'), {n: unread}), 'danger') : null],
             sub: mono(ticket.ticket_no || ''),
             meta: [user ? plain(user.username) : null, [i18n('售前咨询'), i18n('售后支持')][Number(ticket.type)] || null],
-            value: ui().time(ticket.last_message_time || ticket.create_time, {relative: true}),
+            value: onPhone() ? undefined : ui().time(ticket.last_message_time || ticket.create_time, {relative: true}),
+            brief: [user ? plain(user.username) : null, [i18n('售前咨询'), i18n('售后支持')][Number(ticket.type)] || null],
+            state: status === 0 ? ui().chip(labels[0], 'warning') : labels[status],
+            when: ticket.last_message_time || ticket.create_time,
+            unread: unread,
             tone: status >= 2 ? 'muted' : '',
             href: user ? '/admin/user/index?view=' + Number(user.id) : null
         };
@@ -787,11 +824,12 @@ window.CommodityDrawer = (function () {
 
     /* ---------- 组装 ---------- */
 
-    function render(ctx, data, deps, state) {
+    function render(ctx, data, deps) {
         const v = model(data);
         const view = {showTab: () => false};
         const act = buildActions(ctx, v, deps);
         const mobile = ctx.mobile;
+        if (!mobile) ensureStyle();
         //插件扩充（Hook::HACK_RECORD_DRAWER）：按钮进「更多」（克隆之后、平台下架与删除之前），其余并进提醒、快捷功能、概览与分页
         const ext = window.RecordDrawer.extensions
             ? window.RecordDrawer.extensions.resolve('commodity', ctx, data, {openTab: value => view.showTab(value)})
@@ -801,21 +839,15 @@ window.CommodityDrawer = (function () {
         ctx.setTitle(h('span', null, v.name));
         ctx.setSubtitle(h('span', {class: 'md-rdc-sub'}, h('span', {class: 'md-rdc-id'}, '#' + v.id), v.path.length ? ' · ' + v.path.join(' › ') : ''));
         const adminLink = window.location.origin + window.location.pathname + '?view=' + encodeURIComponent(String(v.id));
+        const copyLink = {label: i18n('复制后台链接'), icon: 'link', run: () => copy(adminLink, i18n('后台链接'))};
         ctx.setTools(h('button', {
-            type: 'button', class: 'md-rd__icon-btn', title: i18n('复制后台链接'), 'aria-label': i18n('复制后台链接'),
-            on: {click: () => copy(adminLink, i18n('后台链接'))}
+            type: 'button', class: 'md-rd__icon-btn', title: copyLink.label, 'aria-label': copyLink.label, on: {click: copyLink.run}
         }, ui().icon('link')));
 
-        const all = tidy([act.edit, act.toggle, act.recommend, act.cards, {divider: true}, act.clone, ...extActions, {divider: true}, act.unban, act.ban, {divider: true}, act.remove]);
-        ctx.setMenu(all);
-        let bar;
-        if (mobile) {
-            const primary = [act.edit, act.toggle, v.cardDelivery ? act.cards : act.recommend];
-            const rest = tidy([v.cardDelivery ? act.recommend : null, act.clone, ...ext.actions, act.unban]);
-            bar = ui().actions(primary, rest);
-        } else {
-            bar = ui().actions([act.edit, act.toggle, act.recommend, act.cards], tidy([act.clone, ...extActions, {divider: true}, act.unban, act.ban, {divider: true}, act.remove]));
-        }
+        const primary = [act.edit, act.toggle, act.recommend, act.cards];
+        const rest = tidy([act.clone, mobile ? copyLink : null, ...extActions, {divider: true}, act.unban, act.ban, {divider: true}, act.remove]);
+        ctx.setMenu(mobile ? rest : tidy([...primary, {divider: true}, ...rest]));
+        const bar = ui().actions(primary, rest);
 
         const items = [
             {value: 'overview', label: i18n('概览')},
@@ -827,7 +859,7 @@ window.CommodityDrawer = (function () {
         ];
         ext.tabs.forEach(item => items.push({value: item.value, label: item.label, count: item.count}));
         const visible = items.filter(item => !item.hidden).map(item => item.value);
-        const initial = visible.includes(state.tab) ? state.tab : 'overview';
+        const initial = visible.includes(ctx.memory.tab) ? ctx.memory.tab : 'overview';
         const orders = Array.isArray(data.orders) ? data.orders : [];
         const coupons = Array.isArray(data.coupons) ? data.coupons : [];
         const tickets = Array.isArray(data.tickets) ? data.tickets : [];
@@ -860,7 +892,7 @@ window.CommodityDrawer = (function () {
             value: initial,
             label: i18n('商品详情'),
             onChange: key => {
-                state.tab = key;
+                ctx.memory.tab = key;
                 const next = paneFor(key, true);
                 pane.replaceWith(next);
                 pane = next;
@@ -870,6 +902,10 @@ window.CommodityDrawer = (function () {
         view.showTab = key => {
             if (!visible.includes(key)) return false;
             tabs.set(key, true);
+            if (mobile) {
+                ctx.reveal(tabs.el);
+                return true;
+            }
             const body = ctx.body;
             const top = pane.getBoundingClientRect().top - body.getBoundingClientRect().top + body.scrollTop - tabs.el.offsetHeight - 6;
             const reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -890,17 +926,18 @@ window.CommodityDrawer = (function () {
     }
 
     function create(deps) {
-        ensureStyle();
-        const state = {tab: 'overview'};
-        return window.RecordDrawer.create({
+        const drawer = window.RecordDrawer.create({
             key: 'commodity',
             title: i18n('商品详情'),
-            backLabel: i18n('商品管理'),
             load: id => request(DETAIL_URL, {id: id}),
-            render: (ctx, data) => render(ctx, data, deps, state),
+            render: (ctx, data) => render(ctx, data, deps),
             rowId: row => row && row.id,
             rows: () => deps.rows()
         });
+        // The page asks again once its list has loaded, which only the desktop needs to wait for
+        if (onPhone()) drawer.openFromUrl();
+        else ensureStyle();
+        return drawer;
     }
 
     return {create: create};

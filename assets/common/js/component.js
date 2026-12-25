@@ -180,6 +180,41 @@ const component = new class Component {
         const jumpUrl = this.safeNavigationUrl(messageData.jump_url || messageData.url || '');
         const mobile = window.matchMedia && window.matchMedia('(max-width: 640px)').matches;
         const previousFocus = document.activeElement;
+        const phone = Boolean(window.AdminMobile && typeof window.AdminMobile.isEnabled === 'function' && window.AdminMobile.isEnabled());
+        const follow = index => {
+            const parsed = new URL(jumpUrl, window.location.origin);
+            if (phone && parsed.origin === window.location.origin) {
+                window.AdminMobile.dismissAllThen(() => { window.location.href = parsed.href; });
+                return;
+            }
+            layer.close(index);
+            if (parsed.origin === window.location.origin) {
+                window.location.href = parsed.href;
+            } else {
+                window.open(parsed.href, '_blank', 'noopener,noreferrer');
+            }
+        };
+        const bindImages = $layer => $layer.find('.md-message-preview__content img').on('click keydown', event => {
+            if (event.type === 'keydown' && !['Enter', ' '].includes(event.key)) return;
+            event.preventDefault();
+            const src = this.safeMessageImageUrl(event.currentTarget.getAttribute('src'));
+            if (src) this.previewImage(src);
+        });
+        if (phone) {
+            return layer.open({
+                type: 1,
+                title: i18n('消息'),
+                shade: 0.42,
+                shadeClose: true,
+                area: ['100%', '100%'],
+                skin: 'admin-mobile-layer-popup admin-mobile-layer-popup--task md-message-sheet',
+                content: `<article class="md-message-sheet__body"><h2>${title}</h2>${createTime ? `<time>${createTime}</time>` : ''}<div class="md-message-preview__content markdown-body">${content}</div></article>`,
+                btn: jumpUrl ? [i18n('前往地址')] : false,
+                yes: follow,
+                success: layero => bindImages($(layero)),
+                end: () => typeof messageData.onClose === 'function' && messageData.onClose()
+            });
+        }
         let eventNamespace = '';
         const contentHtml = `<article class="md-message-preview" role="document">`
             + `<header class="md-message-preview__header">`
@@ -202,15 +237,7 @@ const component = new class Component {
             skin: 'md-message-layer acg-dialog acg-motion' + (mobile ? ' acg-dialog--sheet' : ''),
             content: contentHtml,
             btn: jumpUrl ? [`${util.icon('fa-duotone fa-regular fa-arrow-up-right-from-square')} ${i18n('前往地址')}`] : false,
-            yes: index => {
-                const parsed = new URL(jumpUrl, window.location.origin);
-                layer.close(index);
-                if (parsed.origin === window.location.origin) {
-                    window.location.href = parsed.href;
-                } else {
-                    window.open(parsed.href, '_blank', 'noopener,noreferrer');
-                }
-            },
+            yes: follow,
             success: (layero, index) => {
                 const $layer = $(layero);
                 const headingId = `md-message-preview-title-${index}`;
@@ -218,12 +245,7 @@ const component = new class Component {
                 $layer.attr({role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': headingId});
                 $layer.find('.md-message-preview__heading h2').attr('id', headingId);
                 $layer.find('.md-message-preview__close').on('click', () => layer.close(index));
-                $layer.find('.md-message-preview__content img').on('click keydown', event => {
-                    if (event.type === 'keydown' && !['Enter', ' '].includes(event.key)) return;
-                    event.preventDefault();
-                    const src = this.safeMessageImageUrl(event.currentTarget.getAttribute('src'));
-                    if (src) this.previewImage(src);
-                });
+                bindImages($layer);
                 if (jumpUrl) {
                     const parsed = new URL(jumpUrl, window.location.origin);
                     $layer.find('.layui-layer-btn0')
@@ -370,6 +392,20 @@ const component = new class Component {
     }
 
     /**
+     * The settings a plugin's own form script may read. It only has to know whether a credential is stored, so that shows as
+     * dots; a script that draws its own inputs would save the dots back, so there it stays empty.
+     * @param values
+     * @param secrets {field: type} as sent by the server
+     */
+    markSecrets(values, secrets = {}) {
+        const marked = Object.assign({}, values);
+        Object.keys(secrets).forEach(name => {
+            ['input', 'password', 'textarea'].includes(secrets[name]) && (marked[name] = '••••••••');
+        });
+        return marked;
+    }
+
+    /**
      *
      * @param opt
      */
@@ -422,7 +458,7 @@ const component = new class Component {
                 return true;
             }
             if (opt.submit) {
-                util.post(opt.submit, data, res => {
+                util.post(form.submitUrl(opt.submit, data), data, res => {
                     close(index);
                     if (opt.message !== false) {
                         if (!res.msg || res.msg == "success") {

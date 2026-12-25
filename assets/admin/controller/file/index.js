@@ -105,6 +105,36 @@
         });
     }
 
+    // Where the server found a file still in use. A phone names the places, the desktop shows the whole audit
+    const USED_BY = {
+        ticket_proof: '工单',
+        ticket_message_content: '工单',
+        system_message_content: '消息',
+        commodity_cover: '商品',
+        category_icon: '分类',
+        user_avatar: '会员',
+        manage_avatar: '管理员',
+        user_group_icon: '会员等级',
+        business_level_icon: '商户等级',
+        pay_icon: '支付接口',
+        config_value: '网站设置',
+        other_upload_record: '其他文件'
+    };
+
+    function tellBlocked(impact) {
+        const places = {};
+        Object.entries(impact.reference_breakdown || {}).forEach(([key, count]) => {
+            const name = USED_BY[key] || '其他';
+            if (Number(count) > 0) places[name] = (places[name] || 0) + Number(count);
+        });
+        const used = Object.entries(places).map(([name, count]) => `${i18n(name)} ${count}`).join(' · ');
+        const reasons = [];
+        if (used) reasons.push(i18n('仍在使用：{places}').replace('{places}', used));
+        if (Number(impact.protected_count) > 0) reasons.push(i18n('受保护的文件不能删除'));
+        if (Number(impact.missing_record_count) > 0) reasons.push(i18n('文件记录已不存在'));
+        Swal.fire({title: i18n('无法删除'), html: reasons.map(escapeHtml).join('<br>'), icon: 'warning', confirmButtonText: i18n('确定')});
+    }
+
     function confirmFileDelete(ids) {
         if (deletePreviewPending || deletePending || !controllerActive) return;
         deletePreviewPending = true;
@@ -117,6 +147,11 @@
                 const impact = res?.data || {};
                 const fileCount = Number(impact.file_count || 0);
                 const referenceCount = Number(impact.reference_count || 0);
+                if (mobileAdminEnabled()) {
+                    if (impact.can_delete !== true) tellBlocked(impact);
+                    else message.ask('删除后不可恢复', () => deleteFiles(ids), undefined, '删除', {title: i18n('删除 {count} 个文件？').replace('{count}', fileCount)});
+                    return;
+                }
                 const details = `${i18n('数据库记录')} ${fileCount} ${i18n('个；磁盘文件')} ${Number(impact.existing_file_count || 0)} ${i18n('个；缩略图')} ${Number(impact.thumbnail_count || 0)} ${i18n('个；已丢失文件')} ${Number(impact.missing_file_count || 0)} ${i18n('个。')}`;
                 if (impact.can_delete !== true) {
                     message.alert(

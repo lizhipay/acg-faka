@@ -168,6 +168,12 @@ class Business extends User
             $business->topdomain = $_POST['topdomain'];
         }
 
+        //这些栏位只收文字
+        foreach (['shop_name', 'title', 'notice'] as $scalarField) {
+            if (array_key_exists($scalarField, $_POST) && !is_scalar($_POST[$scalarField])) {
+                throw new JSONException("提交内容格式不正确");
+            }
+        }
         $business->shop_name = $_POST['shop_name'];
         $business->title = $_POST['title'];
         $business->notice = $post['notice'];

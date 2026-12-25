@@ -413,7 +413,7 @@ const util = new class Util {
      * 资金验证与身份验证共用的弹窗（统一的 macOS 液态玻璃样式，自适应白天/黑夜）。
      * 自带 DOM 与样式，不依赖 message/SweetAlert，前台任意主题下观感一致。
      * 动态码模式只收数字、输满 6 位自动提交；密码模式按回车或「验证」提交。
-     * @param o {title, desc?, url, password?, done, cancel?}
+     * @param o {title, desc?, url, password?, data?, done, cancel?} data 随验证一起提交，done 收到服务端的结果
      */
     _verifyDialog(o) {
         const T = (s) => (typeof i18n === "function" ? i18n(s) : s);
@@ -474,7 +474,7 @@ const util = new class Util {
         let busy = false;
         let closed = false;
 
-        const close = (passed) => {
+        const close = (passed, res = null) => {
             if (closed) {
                 return;
             }
@@ -487,7 +487,7 @@ const util = new class Util {
                 mask.remove();
                 opener && typeof opener.focus === "function" && opener.focus();
                 if (passed) {
-                    typeof o.done === "function" && o.done();
+                    typeof o.done === "function" && o.done(res);
                 } else {
                     typeof o.cancel === "function" && o.cancel();
                 }
@@ -523,9 +523,9 @@ const util = new class Util {
             okBtn.disabled = cancelBtn.disabled = input.disabled = true;
             util.post({
                 url: o.url,
-                data: password ? {password: value} : {code: value},
+                data: Object.assign({}, o.data, password ? {password: value} : {code: value}),
                 loader: false,
-                done: () => close(true),
+                done: (res) => close(true, res),
                 error: (res) => {
                     settle();
                     showErr((res && res.msg) ? res.msg : (password ? T("登录密码不正确") : T("动态码不正确")));

@@ -3628,7 +3628,6 @@ html[data-theme-pref="auto"]  #md-theme-toggle .md-ico-auto { display: inline-bl
 /* --- 官方公告：固定在左栏最上方（手机上是第一张卡片）。标题 HTML 来自商店接口，保留其文字颜色，只重做容器 --- */
 :root[data-theme] .dash-news__title { display: flex; align-items: center; gap: 8px; }
 :root[data-theme] .dash-news__title > .material-icons-outlined { color: var(--dash-accent); font-size: 20px; }
-:root[data-theme] .dash-news__toggle { display: none; }
 :root[data-theme] .dash-news__list { display: grid; margin: -8px -12px -12px; }
 :root[data-theme] .dash-news__item {
   position: relative;
@@ -3707,19 +3706,43 @@ html[data-theme-pref="auto"]  #md-theme-toggle .md-ico-auto { display: inline-bl
   ::view-transition-new(*) { animation: none !important; }
 }
 
-/* 手机版外壳与手机专用区块在电脑版一律隐藏。mobile.css 开头有同样几条；宽屏时 ready.js 让整份 mobile.css 不参与样式计算，
+/* 已设置的密钥：标题浮起，框里写明「已设置」；原文要按「查看」再输一次登录密码才显示 */
+:root[data-theme]:not([data-admin-layout="mobile"]) .component-content:has(> .component-secret) { position: relative; }
+:root[data-theme]:not([data-admin-layout="mobile"]) .component-content:has(> .component-secret) > .layui-input { padding-right: 68px; }
+:root[data-theme]:not([data-admin-layout="mobile"]) .component-content:has(> .component-secret) > :is(.layui-input, .layui-textarea)::placeholder { color: var(--md-on-surface-med); }
+:root[data-theme]:not([data-admin-layout="mobile"]) .mui-float:has(> .component-content > .component-secret) > .layui-form-label { transform: translateY(-18px) scale(.75); }
+:root[data-theme]:not([data-admin-layout="mobile"]) .component-secret {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  height: 26px;
+  border: 0;
+  border-radius: 6px;
+  padding: 0 10px;
+  background: transparent;
+  color: var(--md-primary);
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 26px;
+  cursor: pointer;
+  transition: background-color .15s ease;
+}
+:root[data-theme]:not([data-admin-layout="mobile"]) .component-secret:hover { background: rgba(var(--md-primary-rgb), .1); }
+:root[data-theme]:not([data-admin-layout="mobile"]) .component-secret:focus-visible { outline: 2px solid var(--md-primary); outline-offset: 1px; }
+
+/* 手机版外壳与手机专用区块在电脑版一律隐藏。mobile/base.css 开头有同样几条；宽屏时 ready.js 让手机版样式整份不参与样式计算，
  * 所以这里留一份（两份要一起改） */
 .admin-mobile-shell,
+.admin-mobile-heading,
+.admin-mobile-view,
 .admin-mobile-appbar,
 .admin-mobile-context-tabs,
 .admin-mobile-bottom-nav,
 .admin-mobile-restore,
 .admin-mobile-card-list { display: none; }
 .admin-mobile-only-section,
-.admin-mobile-settings-nav,
 .admin-mobile-settings-section-title,
 .admin-mobile-settings-help,
-.admin-mobile-settings-details,
-.admin-mobile-setting-label-mobile,
-.admin-mobile-setting-label-description { display: none; }
+.admin-mobile-settings-details { display: none; }
 .admin-mobile-operation-only { display: none !important; }

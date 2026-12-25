@@ -45,6 +45,8 @@ class PriceTemplate extends Manage
     {
         $get = new Get(TemplateModel::class);
         $get->setPaginate((int)$this->request->post("page"), (int)$this->request->post("limit"));
+        $get->setFilterColumns(['name']);
+        $get->setWhere($_POST);
         $get->setOrderBy('id', 'desc');
         $data = $this->query->get($get);
 

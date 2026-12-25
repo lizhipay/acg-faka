@@ -10,7 +10,7 @@
     #{css(
     [
     "/assets/common/css/_.css",
-    "/assets/admin/css/_login.css"
+    "/assets/admin/css/_login.css?rev=ios27-7"
     ],
     [
     "/assets/admin/css/style.bundle.css",
@@ -21,20 +21,20 @@
     "/assets/common/css/toastr.min.css",
     "/assets/common/js/table/bootstrap-table.css",
     "/assets/common/js/layer/theme/default/layer.css",
-    "/assets/admin/css/login/base.css",
-    "/assets/admin/css/login/glass.css",
+    "/assets/admin/css/login/base.css?rev=ios27-7",
+    "/assets/admin/css/login/glass.css?rev=ios27-7",
     "/assets/admin/css/login/lock.css",
-    "/assets/admin/css/login/app.css"
+    "/assets/admin/css/login/app.css?rev=ios27-7"
     ])}
 
-    #{js("/assets/common/js/ready.js")}
+    #{js("/assets/common/js/ready.js?rev=ios27-7")}
     #{admin_var()}
 </head>
 #{if !$config.background_url || $config.background_url == '/assets/admin/images/login/bg.jpg'}
-<body class="lk lk--builtin">
+<body class="lk lk--builtin lk--lock">
 <div class="lk-wall" aria-hidden="true">
 #{else}
-<body class="lk lk--custom">
+<body class="lk lk--custom lk--lock">
 <div class="lk-wall" aria-hidden="true" data-lk-src="#{$config.background_url}" style="--lk-wall: url('#{$config.background_url}')">
 #{/if}
     <div class="lk-wall__img"></div>
@@ -145,11 +145,11 @@
 
 #{js("/assets/admin/js/login/scene.js")}
 #{js("/assets/admin/js/webauthn.js")}
-#{ready("/assets/admin/controller/auth/lock.js")}
+#{ready("/assets/admin/controller/auth/lock.js?rev=ios27-7")}
 
 #{js(
 [
-"/assets/common/js/_.js"
+"/assets/common/js/_.js?rev=ios27-10"
 ],
 [
 "/assets/common/js/util/dict.js",
@@ -159,8 +159,8 @@
 "/assets/common/js/util.js",
 "/assets/common/js/layer/layer.js",
 "/assets/common/js/jquery.pjax.min.js",
-"/assets/common/js/message.js",
-"/assets/common/js/component.js"
+"/assets/common/js/message.js?rev=ios27-7",
+"/assets/common/js/component.js?rev=ios27-9"
 ])}
 </body>
 </html>

@@ -4,7 +4,8 @@
     let searchSkuRevision = 0;
     let controllerActive = true;
     const exportControllers = new Set();
-    const escapeHtml = value => $('<div>').text(String(value ?? '')).html();
+    const mobileAdminEnabled = () => Boolean(window.AdminMobile?.isEnabled?.());
+    const escapeHtml = value => $('<div>').text(String(value ?? '')).html().replace(/"/g, '&quot;').replace(/'/g, '&#39;');
     // File cards (card_type 2) need card-file-upload.js; without it the page keeps the text-only forms.
     const fileUploader = () => window.CardFileUploader || null;
     const cardLabel = row => row?.file?.name || row?.secret || '';
@@ -23,6 +24,21 @@
                     `${i18n('所选')} ${cardCount} ${i18n('张卡密仍被未支付订单预选占用，暂不能删除；请先处理对应订单。')}`,
                     'warning'
                 );
+                return;
+            }
+            if (mobileAdminEnabled()) {
+                const sold = Number(impact.sold_count || 0);
+                const locked = Number(impact.locked_count || 0);
+                AdminMobile.ask({
+                    title: i18n('删除 {count} 张卡密？').replace('{count}', deletableCount),
+                    text: [
+                        sold > 0 ? i18n('其中 {count} 张已出售，发货内容仍保留在订单中。').replace('{count}', sold) : '',
+                        locked > 0 ? i18n('其中 {count} 张已锁定。').replace('{count}', locked) : '',
+                        blockedCount > 0 ? i18n('另有 {count} 张被未支付订单占用，自动跳过。').replace('{count}', blockedCount) : '',
+                        i18n('删除后不可恢复。')
+                    ],
+                    action: i18n('删除')
+                }, () => controllerActive && done());
                 return;
             }
             const skipped = blockedCount > 0
@@ -108,6 +124,7 @@
             if (controllerActive && table) table.refresh();
         };
         const fileCards = fileUploader() ? fileUploader().cardForm({isActive: () => controllerActive, done: refresh}) : null;
+        const arrange = fileCards ? fileCards.arrange : fields => fields.filter(Boolean);
         component.popup({
             submit: fileCards ? fileCards.submit : '/admin/api/card/save',
             submitRoute: '/admin/api/card/save',
@@ -115,7 +132,7 @@
             tab: [
                 {
                     name: util.icon("fa-duotone fa-regular fa-folder-arrow-up") + i18n(" 上传卡密"),
-                    form: [
+                    form: arrange([
                         {
                             title: "选择商品",
                             name: "commodity_id",
@@ -268,7 +285,7 @@ ACC_JP_6M_0KLD-22MM-PP31║${i18n('地区')}:${i18n('日区')}·${i18n('时长')
                             type: "switch",
                             text: "启用（保持数据唯一，会占用CPU资源）"
                         },
-                    ].filter(Boolean)
+                    ])
                 },
             ],
             autoPosition: true,
@@ -280,6 +297,8 @@ ACC_JP_6M_0KLD-22MM-PP31║${i18n('地区')}:${i18n('日区')}·${i18n('时长')
     const modal = (title, assign = {}) => {
         // A file card's content is the stored archive: show it read-only and never post `secret`.
         const file = assign?.file || null;
+        const phone = mobileAdminEnabled();
+        const optional = phone ? "" : "非自选类型卡密请留空";
         component.popup({
             submit: '/admin/api/card/edit',
             tab: [
@@ -307,26 +326,26 @@ ACC_JP_6M_0KLD-22MM-PP31║${i18n('地区')}:${i18n('日区')}·${i18n('时长')
                             title: "预告内容",
                             name: "draft",
                             type: "textarea",
-                            placeholder: "非自选类型卡密请留空",
+                            placeholder: optional,
                         },
                         {
                             title: "自选加价",
                             name: "draft_premium",
                             type: "number",
-                            placeholder: "非自选类型卡密请留空",
+                            placeholder: optional,
                         },
                         {
                             title: "自选成本",
                             name: "cost",
                             type: "number",
-                            placeholder: "非自选类型卡密请留空",
-                            tips: "用来统计利润，如果你自选的卡密有成本，则需要填写"
+                            placeholder: optional,
+                            tips: phone ? "以上三项仅自选卡密需要，成本用于统计利润" : "用来统计利润，如果你自选的卡密有成本，则需要填写"
                         },
                         {
                             title: "备注信息",
                             name: "note",
                             type: "input",
-                            placeholder: "备注信息(可空)，方便查询某次添加的卡密"
+                            placeholder: phone ? "" : "备注信息(可空)，方便查询某次添加的卡密"
                         },
                     ].filter(Boolean)
                 }
@@ -394,7 +413,7 @@ ACC_JP_6M_0KLD-22MM-PP31║${i18n('地区')}:${i18n('日区')}·${i18n('时长')
             field: 'commodity', title: '商品', formatter: (_, __) => {
                 const c = _ || {};
                 const cover = c.cover
-                    ? `<img src="${c.cover}" class="md-commodity-cell__cover" alt="">`
+                    ? `<img src="${escapeHtml(c.cover)}" class="md-commodity-cell__cover" alt="">`
                     : `<span class="md-commodity-cell__cover md-commodity-cell__cover--ph"><i class="fa-duotone fa-regular fa-image"></i></span>`;
                 const owner = (__.owner && __.owner.username) ? __.owner.username : i18n('主站');
                 return `<div class="md-commodity-cell md-commodity-cell--sm">${cover}<div class="md-commodity-cell__text"><span class="md-commodity-cell__name">${c.name || ''}</span><span class="md-commodity-cell__sub">${owner}</span></div></div>`;
@@ -564,13 +583,18 @@ ACC_JP_6M_0KLD-22MM-PP31║${i18n('地区')}:${i18n('日区')}·${i18n('时长')
             return;
         }
 
-        message.ask(`${i18n('确认锁定选中的')} <b>${data.length} ${i18n('张卡密')}</b>${i18n('吗？锁定后未出售卡密将暂时不可用。')}`, () => {
+        const lock = () => {
             util.post("/admin/api/card/lock", {list: data}, res => {
                 if (!controllerActive || !table) return;
                 message.success(`${i18n('已锁定')} ${Number(res.data?.count || 0)} ${i18n('张卡密')}`)
                 table.refresh();
             });
-        }, i18n('确认锁定卡密'), i18n('确认锁定'));
+        };
+        if (mobileAdminEnabled()) {
+            AdminMobile.ask({title: i18n('锁定 {count} 张卡密？').replace('{count}', data.length), text: i18n('锁定后不再出售。'), action: i18n('锁定')}, lock);
+            return;
+        }
+        message.ask(`${i18n('确认锁定选中的')} <b>${data.length} ${i18n('张卡密')}</b>${i18n('吗？锁定后未出售卡密将暂时不可用。')}`, lock, i18n('确认锁定卡密'), i18n('确认锁定'));
     });
 
     $('.btn-app-unlock').off(namespace).on('click' + namespace, () => {
@@ -579,13 +603,18 @@ ACC_JP_6M_0KLD-22MM-PP31║${i18n('地区')}:${i18n('日区')}·${i18n('时长')
             layer.msg(i18n("请至少勾选1个卡密进行操作！"));
             return;
         }
-        message.ask(`${i18n('确认解锁选中的')} <b>${data.length} ${i18n('张卡密')}</b>${i18n('吗？解锁后卡密将恢复可用。')}`, () => {
+        const unlock = () => {
             util.post("/admin/api/card/unlock", {list: data}, res => {
                 if (!controllerActive || !table) return;
                 message.success(`${i18n('已解锁')} ${Number(res.data?.count || 0)} ${i18n('张卡密')}`)
                 table.refresh();
             });
-        }, i18n('确认解锁卡密'), i18n('确认解锁'));
+        };
+        if (mobileAdminEnabled()) {
+            AdminMobile.ask({title: i18n('解锁 {count} 张卡密？').replace('{count}', data.length), text: i18n('解锁后恢复出售。'), action: i18n('解锁')}, unlock);
+            return;
+        }
+        message.ask(`${i18n('确认解锁选中的')} <b>${data.length} ${i18n('张卡密')}</b>${i18n('吗？解锁后卡密将恢复可用。')}`, unlock, i18n('确认解锁卡密'), i18n('确认解锁'));
     });
 
 
@@ -601,50 +630,57 @@ ACC_JP_6M_0KLD-22MM-PP31║${i18n('地区')}:${i18n('日区')}·${i18n('时长')
             message.warning(`${i18n('选中的卡密中有')} ${invalid.length} ${i18n('张不是')}“${i18n('未出售')}”${i18n('状态；锁定卡密请先解锁，已售卡密不能重复处理')}`);
             return;
         }
-        message.ask(`${i18n('将把选中的')} <b>${data.length} ${i18n('张未出售卡密')}</b>${i18n('永久标记为已售。')}<br><br>${i18n('此操作不会生成真实订单、会立即移出可售库存，而且没有恢复入口；锁定卡密必须先显式解锁。')}`, () => {
+        const sell = () => {
             util.post("/admin/api/card/sell", {list: data}, res => {
                 if (!controllerActive || !table) return;
                 message.success(`${i18n('已标记')} ${Number(res.data?.count || data.length)} ${i18n('张卡密为已售')}`)
                 table.refresh();
             });
-        }, i18n('确认标记卡密已售'), i18n('确认标记已售'));
+        };
+        if (mobileAdminEnabled()) {
+            AdminMobile.ask({title: i18n('将 {count} 张卡密标为已售？').replace('{count}', data.length), text: i18n('不会生成订单，标记后不可恢复。'), action: i18n('标为已售')}, sell);
+            return;
+        }
+        message.ask(`${i18n('将把选中的')} <b>${data.length} ${i18n('张未出售卡密')}</b>${i18n('永久标记为已售。')}<br><br>${i18n('此操作不会生成真实订单、会立即移出可售库存，而且没有恢复入口；锁定卡密必须先显式解锁。')}`, sell, i18n('确认标记卡密已售'), i18n('确认标记已售'));
     });
 
 
     $('.btn-app-export').off(namespace).on('click' + namespace, function () {
+        const phone = mobileAdminEnabled();
         component.popup({
             tab: [
                 {
                     name: util.icon("fa-duotone fa-regular fa-file-export") + i18n(" 导出卡密"),
                     form: [
-                        {
+                        ...(phone ? [] : [{
                             name: "custom",
                             type: "custom",
                             complete: (obj, dom) => {
                                 dom.closest("form").addClass("md-card-export-form");
                                 dom.html('<div class="alert alert-warning mb-4"><b>' + i18n('敏感数据导出') + '</b><br>' + i18n('系统只会按当前查询条件导出，并在下载前显示精确命中数量。筛选条件和卡密内容使用 POST 传输，不会写入浏览器地址与历史记录。单次最多 5000 张。') + '</div>');
                             }
-                        },
+                        }]),
                         {
                             title: "导出数量",
                             name: "export_num",
                             type: "number",
-                            placeholder: "0 或留空表示当前筛选范围内全部导出（最多 5000 张）"
+                            placeholder: phone ? "全部" : "0 或留空表示当前筛选范围内全部导出（最多 5000 张）",
+                            tips: phone ? "单次最多 5000 张" : undefined
                         }, {
-                            title: "导出备注",
+                            title: phone ? "备注改为" : "导出备注",
                             name: "note",
                             type: "input",
-                            placeholder: "导出备注",
-                            tips: "填写后会批量修改本次导出卡密的备注；留空则保持原备注"
+                            placeholder: phone ? "不修改" : "导出备注",
+                            tips: phone ? undefined : "填写后会批量修改本次导出卡密的备注；留空则保持原备注"
                         },
                         {
-                            title: "导出后执行",
+                            title: phone ? "导出后" : "导出后执行",
                             name: "export_status",
                             type: "radio",
                             dict: [
-                                {id: 0, name: "仅下载，不改变状态"},
-                                {id: 1, name: "下载后锁定未出售卡密"},
-                                {id: 3, name: "下载后永久标记为已售（高危）"},
+                                {id: 0, name: phone ? "不变" : "仅下载，不改变状态"},
+                                {id: 1, name: phone ? "锁定未出售" : "下载后锁定未出售卡密"},
+                                {id: 3, name: phone ? "标为已售" : "下载后永久标记为已售（高危）"},
                             ]
                         }
                     ]
@@ -653,7 +689,7 @@ ACC_JP_6M_0KLD-22MM-PP31║${i18n('地区')}:${i18n('日区')}·${i18n('时长')
             height: "auto",
             width: "480px",
             assign: {},
-            confirmText: i18n("开始导出"),
+            confirmText: phone ? i18n("下一步") : i18n("开始导出"),
             maxmin: false,
             autoPosition: true,
             submit: async (data, index) => {
@@ -688,9 +724,23 @@ ACC_JP_6M_0KLD-22MM-PP31║${i18n('地区')}:${i18n('日区')}·${i18n('时长')
                         layer.close(index);
                         downloadCardExport(payload, Number(impact.count || 0));
                     };
-                    if (Number(impact.export_status) === 3) {
+                    if (phone && Number(impact.export_status) !== 3) {
+                        AdminMobile.ask({
+                            title: i18n('导出 {count} 张卡密？').replace('{count}', Number(impact.count || 0)),
+                            text: [
+                                impact.has_filter ? '' : i18n('未设置筛选条件，从全部卡密中导出。'),
+                                i18n('未出售 {available} 张，已出售 {sold} 张，锁定 {locked} 张。')
+                                    .replace('{available}', Number(impact.available_count || 0))
+                                    .replace('{sold}', Number(impact.sold_count || 0))
+                                    .replace('{locked}', Number(impact.locked_count || 0)),
+                                Number(impact.export_status) === 1 ? i18n('下载后锁定其中未出售卡密') : '',
+                                impact.will_change_note ? i18n('备注改为「{note}」').replace('{note}', () => data.note) : ''
+                            ],
+                            action: i18n('下载')
+                        }, proceed);
+                    } else if (Number(impact.export_status) === 3) {
                         const phrase = `${i18n('确认标记已售并导出')}${Number(impact.count || 0)}${i18n('张卡密')}`;
-                        message.dangerPrompt(`${detail}<br><br>${i18n('标记已售不会生成真实订单，且没有恢复入口。')}`, phrase, proceed);
+                        message.dangerPrompt(phone ? i18n('导出后将 {count} 张卡密标为已售，不可恢复。').replace('{count}', Number(impact.count || 0)) : `${detail}<br><br>${i18n('标记已售不会生成真实订单，且没有恢复入口。')}`, phrase, proceed);
                     } else {
                         message.ask(detail, proceed, i18n('确认导出敏感卡密'), i18n('确认下载'));
                     }

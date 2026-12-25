@@ -190,10 +190,19 @@
                     : (at + (event.key === 'ArrowRight' ? 1 : keys.length - 1)) % keys.length;
             select(keys[next], {user: true, focus: true});
         });
+        //手机没有这一排：收益和 AI 是清单上方的入口，链接带的 #earnings、#mcp 交给 onLink 打开那一页
+        const phone = () => document.documentElement.getAttribute('data-admin-layout') === 'mobile';
+        const follow = key => {
+            window.history.replaceState(window.history.state, '', window.location.pathname + window.location.search);
+            if (key !== 'plugins' && typeof opts.onLink === 'function') opts.onLink(key);
+        };
         listen(window, 'hashchange', () => {
             const key = fromHash();
-            if (key && key !== page.current) select(key, {user: true});
+            if (key && phone()) follow(key);
+            else if (key && key !== page.current) select(key, {user: true});
         });
+        //电脑版停在收益或 AI 时改成手机版面：那两块在手机上是另外的页面，清单要露出来
+        listen(document, 'admin:mobile:mount', () => select('plugins', {}));
         if ('ResizeObserver' in window) {
             page.observer = new ResizeObserver(() => placeThumb(false));
             page.observer.observe(list);
@@ -202,7 +211,10 @@
 
         //a deep link counts as a visit; otherwise reopen the last tab
         const linked = fromHash();
-        if (linked && select(linked, {})) save(linked);
+        if (phone()) {
+            select('plugins', {});
+            if (linked) follow(linked);
+        } else if (linked && select(linked, {})) save(linked);
         else if (!select(readSaved(), {})) select('plugins', {});
         syncBar();
 
@@ -300,14 +312,6 @@ html:has(#dev-center){scrollbar-gutter:stable}
 .dvt-sr{position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip:rect(0 0 0 0);clip-path:inset(50%);white-space:nowrap;border:0}
 .dvt-panel{animation:dvt-fade .24s ease}
 @keyframes dvt-fade{from{opacity:0}to{opacity:1}}
-html[data-admin-layout="mobile"] .dvt-bar{--dvt-surface:var(--admin-mobile-surface,#fff);--dvt-text:var(--admin-mobile-text,#111315);--dvt-muted:var(--admin-mobile-muted,#626970);
- --dvt-line:var(--admin-mobile-line,rgba(17,19,21,.06));--dvt-primary:var(--admin-mobile-primary-ink,#006b45);--dvt-ink:var(--admin-mobile-primary-ink,#006b45);
- --dvt-tint:var(--admin-mobile-primary-soft,rgba(0,217,130,.13));--dvt-warn:var(--admin-mobile-warning,#d98919);--dvt-lift:var(--admin-mobile-card-shadow,none);
- margin:0 0 14px;overflow-x:auto;scrollbar-width:none;overscroll-behavior-x:contain;
- scroll-margin-top:calc(var(--admin-mobile-appbar-height,110px) + var(--admin-mobile-tabs-height,0px) + env(safe-area-inset-top) + 12px)}
-html[data-admin-layout="mobile"] .dvt-bar::-webkit-scrollbar{display:none}
-html[data-admin-layout="mobile"] .dvt{flex:1 0 auto;min-width:100%;box-shadow:var(--dvt-lift)}
-html[data-admin-layout="mobile"] .dvt-tab{flex:1 0 auto;height:40px;padding:0 14px;font-size:13.5px}
 @media (prefers-reduced-motion:reduce){
  .dvt.is-animated .dvt-thumb,.dvt-tab,.dvt-tab .material-icons-outlined{transition:none}
  .dvt-tab:active .material-icons-outlined{transform:none}

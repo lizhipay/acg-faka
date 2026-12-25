@@ -8,542 +8,364 @@
     max-width: 100%;
 }
 
-.admin-wiki-menu-error {
-    display: grid;
-    justify-items: center;
-    gap: 7px;
-    padding: 26px 12px 12px;
-    color: var(--admin-mobile-text);
-    text-align: center;
-}
-
-.admin-wiki-menu-error > .material-icons-outlined {
-    display: grid;
-    width: 54px;
-    height: 54px;
-    margin-bottom: 7px;
-    place-items: center;
-    border-radius: 18px;
-    background: var(--admin-mobile-surface-2);
-    color: var(--admin-mobile-muted);
-    font-size: 27px;
-}
-
-.admin-wiki-menu-error strong {
-    font-size: 17px;
-}
-
-.admin-wiki-menu-error small {
-    color: var(--admin-mobile-muted);
-}
-
-.admin-wiki-menu-error a {
-    display: inline-flex;
-    min-height: 46px;
-    align-items: center;
-    justify-content: center;
-    margin-top: 16px;
-    border-radius: 15px;
-    padding: 0 22px;
-    background: var(--admin-mobile-primary);
-    color: var(--admin-mobile-on-primary);
-    font-weight: 700;
-    text-decoration: none;
-}
-
 @media (max-width: 991.98px) {
-    html[data-admin-layout="mobile"][data-admin-mobile-recipe="admin-wiki"] {
-        --admin-mobile-tabs-height: 0px;
+    /* A text to read: the page itself is the paper */
+    html[data-admin-layout="mobile"][data-theme][data-theme="light"]:has(> .admin-wiki-page):not([data-admin-mobile-view]) {
+        --admin-mobile-bg: #fff;
+        --admin-mobile-bar: rgba(255, 255, 255, calc(.56 + var(--admin-mobile-glass) * .4));
     }
-
-    html[data-admin-layout="mobile"][data-admin-mobile-recipe="admin-wiki"] .admin-mobile-context-tabs {
-        display: none !important;
-    }
-
-    html[data-admin-layout="mobile"] body.admin-wiki-page {
+    html[data-admin-layout="mobile"][data-theme] .admin-wiki-page {
         --theme-color: var(--admin-mobile-primary);
-        background: var(--admin-mobile-bg) !important;
-        color: var(--admin-mobile-text);
-        font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Segoe UI", sans-serif;
+        --wiki-block: #f2f2f7;
+        --wiki-keyword: #9b2393;
+        --wiki-string: #c41a16;
+        --wiki-number: #1c00cf;
+        --wiki-name: #6c36a9;
+        --wiki-property: #326d74;
+    }
+    html[data-admin-layout="mobile"][data-theme][data-theme="dark"] .admin-wiki-page {
+        --wiki-block: #1c1c1e;
+        --wiki-keyword: #ff7ab2;
+        --wiki-string: #ff8170;
+        --wiki-number: #d9c97c;
+        --wiki-name: #b281eb;
+        --wiki-property: #78c2b3;
     }
 
-    html[data-admin-layout="mobile"] .admin-wiki-page:not(.ready) {
-        overflow: hidden;
-    }
-
-    html[data-admin-layout="mobile"] .admin-wiki-page div#app {
-        margin: 31vh auto 0;
-        color: var(--admin-mobile-muted);
-        font-size: 0;
-        font-weight: 600;
-    }
-
-    html[data-admin-layout="mobile"] .admin-wiki-page div#app:empty::before {
-        content: "正在加载文档";
-        display: inline-flex;
-        min-height: 44px;
-        align-items: center;
-        border-radius: 99px;
-        padding: 0 18px;
-        background: var(--admin-mobile-surface);
-        box-shadow: 0 8px 24px rgba(18, 35, 29, .06);
-        font-size: 14px;
-    }
-
-    html[data-admin-layout="mobile"] .admin-wiki-page > main {
-        width: 100%;
-        min-height: calc(var(--admin-mobile-vh) - var(--admin-mobile-appbar-height) - var(--admin-mobile-nav-height) - env(safe-area-inset-top) - env(safe-area-inset-bottom));
-        height: auto;
-        overflow: visible;
-    }
-
-    html[data-admin-layout="mobile"] .admin-wiki-page main > .sidebar,
-    html[data-admin-layout="mobile"] .admin-wiki-page .sidebar-toggle,
-    html[data-admin-layout="mobile"] .admin-wiki-page .app-nav,
-    html[data-admin-layout="mobile"] .admin-wiki-page .github-corner {
-        display: none !important;
-    }
-
-    html[data-admin-layout="mobile"] .admin-wiki-page .content,
-    html[data-admin-layout="mobile"] .admin-wiki-page.close .content {
-        position: static;
-        inset: auto;
-        max-width: none;
-        padding: 12px 12px 30px !important;
-        transform: none;
-    }
-
-    html[data-admin-layout="mobile"] .admin-wiki-page .markdown-section {
-        box-sizing: border-box;
-        width: auto;
-        max-width: 760px;
-        min-height: 45vh;
-        margin: 0 auto;
-        border: 1px solid var(--admin-mobile-line);
-        border-radius: 24px;
-        padding: 24px 19px 34px;
-        background: var(--admin-mobile-surface);
-        box-shadow: 0 8px 28px rgba(18, 35, 29, .045);
-        color: var(--admin-mobile-text);
-        font-size: 15px;
-        line-height: 1.75;
-    }
-
-    html[data-admin-layout="mobile"] .admin-wiki-page .markdown-section h1,
-    html[data-admin-layout="mobile"] .admin-wiki-page .markdown-section h2,
-    html[data-admin-layout="mobile"] .admin-wiki-page .markdown-section h3,
-    html[data-admin-layout="mobile"] .admin-wiki-page .markdown-section h4,
-    html[data-admin-layout="mobile"] .admin-wiki-page .markdown-section h5,
-    html[data-admin-layout="mobile"] .admin-wiki-page .markdown-section strong,
-    html[data-admin-layout="mobile"] .admin-wiki-page .markdown-section .anchor span {
-        color: var(--admin-mobile-text);
-    }
-
-    html[data-admin-layout="mobile"] .admin-wiki-page .markdown-section h1 {
-        margin: 0 0 21px;
-        font-size: clamp(25px, 7vw, 30px);
-        line-height: 1.25;
-        letter-spacing: -.025em;
-    }
-
-    html[data-admin-layout="mobile"] .admin-wiki-page .markdown-section h2 {
-        margin: 38px 0 13px;
-        font-size: 21px;
-        line-height: 1.35;
-        letter-spacing: -.015em;
-    }
-
-    html[data-admin-layout="mobile"] .admin-wiki-page .markdown-section h3 {
-        margin: 30px 0 10px;
-        font-size: 18px;
-        line-height: 1.4;
-    }
-
-    html[data-admin-layout="mobile"] .admin-wiki-page .markdown-section h4 {
-        margin-top: 25px;
-        font-size: 16px;
-    }
-
-    html[data-admin-layout="mobile"] .admin-wiki-page .markdown-section h5,
-    html[data-admin-layout="mobile"] .admin-wiki-page .markdown-section h6,
-    html[data-admin-layout="mobile"] .admin-wiki-page .markdown-section em {
-        color: var(--admin-mobile-muted);
-    }
-
-    html[data-admin-layout="mobile"] .admin-wiki-page .markdown-section p,
-    html[data-admin-layout="mobile"] .admin-wiki-page .markdown-section ol,
-    html[data-admin-layout="mobile"] .admin-wiki-page .markdown-section ul {
-        line-height: 1.75;
-        word-spacing: 0;
-    }
-
-    html[data-admin-layout="mobile"] .admin-wiki-page .markdown-section a {
-        color: var(--admin-mobile-primary-ink);
-        text-decoration-thickness: 1px;
-        text-underline-offset: 3px;
-    }
-
-    html[data-admin-layout="mobile"] .admin-wiki-page .markdown-section hr,
-    html[data-admin-layout="mobile"] .admin-wiki-page .markdown-section iframe,
-    html[data-admin-layout="mobile"] .admin-wiki-page .markdown-section kbd {
-        border-color: var(--admin-mobile-line);
-    }
-
-    html[data-admin-layout="mobile"] .admin-wiki-page .markdown-section kbd {
-        background: var(--admin-mobile-surface-2);
-        color: var(--admin-mobile-text);
-    }
-
-    html[data-admin-layout="mobile"] .admin-wiki-page .markdown-section blockquote {
-        margin: 23px 0;
-        border: 0;
-        border-radius: 16px;
-        padding: 14px 16px;
-        background: color-mix(in srgb, var(--admin-mobile-primary) 9%, var(--admin-mobile-surface));
-        color: var(--admin-mobile-muted);
-    }
-
-    html[data-admin-layout="mobile"] .admin-wiki-page .markdown-section blockquote p {
+    html[data-admin-layout="mobile"][data-theme] .admin-wiki-page div#app {
+        display: grid;
+        height: 56vh;
         margin: 0;
+        place-items: center;
     }
-
-    html[data-admin-layout="mobile"] .admin-wiki-page .markdown-section p.tip,
-    html[data-admin-layout="mobile"] .admin-wiki-page .markdown-section p.warn {
-        color: var(--admin-mobile-text);
+    html[data-admin-layout="mobile"][data-theme] .admin-wiki-page div#app:empty::before {
+        width: 28px;
+        height: 28px;
+        background: var(--admin-mobile-muted);
+        -webkit-mask: var(--admin-mobile-glyph-spokes) center / contain no-repeat;
+        mask: var(--admin-mobile-glyph-spokes) center / contain no-repeat;
+        animation: admin-mobile-spokes .9s steps(8, end) infinite;
+        content: "";
     }
-
-    html[data-admin-layout="mobile"] .admin-wiki-page .markdown-section p.tip {
-        background: color-mix(in srgb, var(--admin-mobile-danger) 8%, var(--admin-mobile-surface));
-    }
-
-    html[data-admin-layout="mobile"] .admin-wiki-page .markdown-section p.tip em {
-        color: var(--admin-mobile-text);
-    }
-
-    html[data-admin-layout="mobile"] .admin-wiki-page .markdown-section p.tip code {
-        background: var(--admin-mobile-surface-2);
-    }
-
-    html[data-admin-layout="mobile"] .admin-wiki-page .markdown-section p.warn {
-        background: color-mix(in srgb, var(--admin-mobile-primary) 9%, var(--admin-mobile-surface));
-    }
-
-    html[data-admin-layout="mobile"] .admin-wiki-page .markdown-section pre,
-    html[data-admin-layout="mobile"] .admin-wiki-page .markdown-section output {
-        max-width: 100%;
-        border: 1px solid var(--admin-mobile-line);
-        border-radius: 17px;
-        background: var(--admin-mobile-surface-2);
-        overflow: auto;
-    }
-
-    html[data-admin-layout="mobile"] .admin-wiki-page .markdown-section pre > code {
-        min-width: max-content;
-        padding: 2.2em 4px 1.45em;
-        background: transparent;
-        color: var(--admin-mobile-text);
-        font-size: 12px;
-        line-height: 1.65;
-    }
-
-    html[data-admin-layout="mobile"] .admin-wiki-page .markdown-section :not(pre) > code {
-        border-radius: 7px;
-        background: var(--admin-mobile-surface-2);
-        color: var(--admin-mobile-warning-ink);
-        overflow-wrap: anywhere;
-    }
-
-    html[data-admin-layout="mobile"] .admin-wiki-page .markdown-section table {
-        max-width: 100%;
-        border-radius: 14px;
-        font-size: 13px;
-        -webkit-overflow-scrolling: touch;
-    }
-
-    html[data-admin-layout="mobile"] .admin-wiki-page .markdown-section th,
-    html[data-admin-layout="mobile"] .admin-wiki-page .markdown-section td {
-        border-color: var(--admin-mobile-line);
-        padding: 9px 11px;
-        white-space: nowrap;
-    }
-
-    html[data-admin-layout="mobile"] .admin-wiki-page .markdown-section tr,
-    html[data-admin-layout="mobile"] .admin-wiki-page .markdown-section tr:nth-child(2n) {
-        border-color: var(--admin-mobile-line);
-        background: transparent;
-    }
-
-    html[data-admin-layout="mobile"] .admin-wiki-page .markdown-section img {
-        border-radius: 14px;
-    }
-
-    html[data-admin-layout="mobile"] .admin-wiki-page .progress {
-        top: calc(var(--admin-mobile-appbar-height) + env(safe-area-inset-top));
-        height: 3px;
+    html[data-admin-layout="mobile"][data-theme] .admin-wiki-page .progress {
+        top: calc(var(--admin-mobile-appbar-height) + var(--admin-mobile-safe-top));
         background: var(--admin-mobile-primary);
     }
 
-    .admin-wiki-docs-sheet .admin-mobile-overlay__body {
-        padding: 10px max(14px, env(safe-area-inset-right)) max(18px, calc(10px + env(safe-area-inset-bottom))) max(14px, env(safe-area-inset-left));
-        background: var(--admin-mobile-bg);
-    }
-
-    .admin-wiki-docs-sheet .sidebar {
-        position: static !important;
-        inset: auto !important;
-        display: block !important;
-        visibility: visible !important;
+    html[data-admin-layout="mobile"][data-theme] .admin-wiki-page > main {
         width: 100%;
         height: auto;
-        min-height: 100%;
+        min-height: 0;
+        margin: 0;
+        border-radius: 0;
+        padding: 0;
+        background: none;
+        box-shadow: none;
+        overflow: visible;
+    }
+    html[data-admin-layout="mobile"][data-theme][data-admin-mobile-view] .admin-wiki-page > main,
+    html[data-admin-layout="mobile"][data-theme] .admin-wiki-page :is(main > .sidebar, .sidebar-toggle, .app-nav, .github-corner) { display: none; }
+    html[data-admin-layout="mobile"][data-theme] .admin-wiki-page .content {
+        position: static;
+        max-width: none;
+        padding: 0;
+        transform: none;
+    }
+
+    /* The text */
+    html[data-admin-layout="mobile"][data-theme] .admin-wiki-page .markdown-section {
+        max-width: 720px;
+        margin: 0 auto;
+        padding: 4px calc(20px + var(--admin-mobile-safe-right)) 36px calc(20px + var(--admin-mobile-safe-left));
+        color: var(--admin-mobile-text);
+        font-size: 17px;
+        line-height: 1.6;
+        overflow-wrap: break-word;
+    }
+    html[data-admin-layout="mobile"][data-theme] .markdown-section :is(h1, h2, h3, h4, h5, h6, strong, .anchor span) { color: var(--admin-mobile-text); }
+    html[data-admin-layout="mobile"][data-theme] .markdown-section :is(h1, h2, h3, h4) { font-weight: 700; letter-spacing: -.01em; }
+    html[data-admin-layout="mobile"][data-theme] .markdown-section > h1:first-child { display: none; }
+    html[data-admin-layout="mobile"][data-theme] .markdown-section > h1:first-child + * { margin-top: 0; }
+    html[data-admin-layout="mobile"][data-theme] .markdown-section h1 { margin: 40px 0 14px; font-size: 28px; line-height: 34px; }
+    html[data-admin-layout="mobile"][data-theme] .markdown-section h2 { margin: 36px 0 12px; font-size: 22px; line-height: 28px; }
+    html[data-admin-layout="mobile"][data-theme] .markdown-section h3 { margin: 28px 0 10px; font-size: 20px; font-weight: 600; line-height: 25px; }
+    html[data-admin-layout="mobile"][data-theme] .markdown-section h4 { margin: 24px 0 8px; font-size: 17px; font-weight: 600; line-height: 22px; }
+    html[data-admin-layout="mobile"][data-theme] .markdown-section :is(h5, h6) { margin: 20px 0 6px; font-size: 15px; font-weight: 600; line-height: 20px; }
+    html[data-admin-layout="mobile"][data-theme] .markdown-section :is(h6, em) { color: var(--admin-mobile-muted); }
+    html[data-admin-layout="mobile"][data-theme] .markdown-section .anchor:hover { text-decoration: none; }
+    html[data-admin-layout="mobile"][data-theme] .markdown-section :is(p, ul, ol, figure) { margin: 0 0 16px; line-height: inherit; word-spacing: 0; }
+    html[data-admin-layout="mobile"][data-theme] .markdown-section :is(ul, ol) { padding-inline-start: 24px; }
+    html[data-admin-layout="mobile"][data-theme] .markdown-section li { margin: 0 0 8px; }
+    html[data-admin-layout="mobile"][data-theme] .markdown-section li > :is(p, ul, ol) { margin: 8px 0 0; }
+    html[data-admin-layout="mobile"][data-theme] .markdown-section li::marker { color: var(--admin-mobile-muted); font-variant-numeric: tabular-nums; }
+    html[data-admin-layout="mobile"][data-theme] .markdown-section a { color: var(--admin-mobile-primary-ink); font-weight: inherit; text-decoration: none; overflow-wrap: anywhere; }
+    html[data-admin-layout="mobile"][data-theme] .markdown-section hr { margin: 30px 0; border-bottom: .5px solid var(--admin-mobile-line); }
+    html[data-admin-layout="mobile"][data-theme] .markdown-section :is(img, iframe) { border: 0; border-radius: 14px; }
+    html[data-admin-layout="mobile"][data-theme] .markdown-section kbd {
+        margin: 0;
         border: 0;
-        border-radius: 23px;
-        padding: 0 0 18px;
-        background: var(--admin-mobile-surface);
+        border-radius: 6px;
+        padding: 3px 7px;
+        background: var(--admin-mobile-fill);
+        color: var(--admin-mobile-text);
+        font-size: 13px !important;
+        line-height: 18px;
+        vertical-align: baseline;
+    }
+
+    html[data-admin-layout="mobile"][data-theme] .markdown-section :is(blockquote, p.tip, p.warn) {
+        margin: 20px 0;
+        border: 0;
+        border-radius: 18px;
+        padding: 14px 16px;
+        background: var(--wiki-block);
+        color: var(--admin-mobile-text);
+        font-size: 16px;
+    }
+    html[data-admin-layout="mobile"][data-theme] .markdown-section blockquote > * { margin: 0; font-weight: 400; }
+    html[data-admin-layout="mobile"][data-theme] .markdown-section blockquote > * + * { margin-top: 10px; }
+    html[data-admin-layout="mobile"][data-theme] .markdown-section :is(p.tip, p.warn) { position: relative; padding-inline-start: 48px; }
+    html[data-admin-layout="mobile"][data-theme] .markdown-section :is(p.tip, p.warn)::before {
+        position: absolute;
+        top: 16px;
+        left: 16px;
+        width: 21px;
+        height: 21px;
+        border-radius: 0;
+        background: var(--admin-mobile-primary-ink);
+        -webkit-mask: var(--admin-mobile-glyph-info) center / contain no-repeat;
+        mask: var(--admin-mobile-glyph-info) center / contain no-repeat;
+        content: "";
+    }
+    html[data-admin-layout="mobile"][data-theme] .markdown-section p.tip::before {
+        background: var(--admin-mobile-danger-ink);
+        -webkit-mask-image: var(--admin-mobile-glyph-alert);
+        mask-image: var(--admin-mobile-glyph-alert);
+    }
+    html[data-admin-layout="mobile"][data-theme] .markdown-section p.tip em { color: inherit; }
+
+    html[data-admin-layout="mobile"][data-theme] .markdown-section :is(code, pre, output) { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+    html[data-admin-layout="mobile"][data-theme] .markdown-section :not(pre) > code {
+        margin: 0 1px;
+        border-radius: 6px;
+        padding: 2px 5px;
+        background: var(--wiki-block);
+        color: inherit;
+        font-size: .88em;
+        overflow-wrap: anywhere;
+    }
+    html[data-admin-layout="mobile"][data-theme] .markdown-section :is(blockquote, p.tip, p.warn) code { background: var(--admin-mobile-fill); }
+    html[data-admin-layout="mobile"][data-theme] .markdown-section :is(pre, output) {
+        margin: 20px 0;
+        border: 0;
+        border-radius: 18px;
+        padding: 0;
+        background: var(--wiki-block);
+        color: var(--admin-mobile-text);
+        overflow: auto;
+        overscroll-behavior-x: contain;
+        scrollbar-width: none;
+    }
+    html[data-admin-layout="mobile"][data-theme] .markdown-section pre::after {
+        top: 11px;
+        right: auto;
+        left: 16px;
+        height: auto;
+        padding: 0;
+        color: var(--admin-mobile-muted);
+        font-family: -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+        font-size: 12px;
+        font-weight: 500;
+        letter-spacing: 0;
+        line-height: 16px;
+    }
+    html[data-admin-layout="mobile"][data-theme] .markdown-section pre > code {
+        display: block;
+        width: max-content;
+        min-width: 100%;
+        box-sizing: border-box;
+        margin: 0;
+        padding: 34px 16px 14px;
+        background: none;
+        color: inherit;
+        font-size: 14px;
+        line-height: 21px;
+        white-space: pre;
+    }
+    html[data-admin-layout="mobile"][data-theme] .markdown-section pre:is(:not([data-lang]), [data-lang=""], [data-lang="undefined"]) > code { padding-top: 14px; }
+    html[data-admin-layout="mobile"][data-theme] .markdown-section pre[data-lang="undefined"]::after { content: none; }
+    html[data-admin-layout="mobile"][data-theme] .markdown-section output { padding: 16px; }
+
+    /* Wide tables slide under the edge of the screen */
+    html[data-admin-layout="mobile"][data-theme] .markdown-section table {
+        width: auto;
+        margin: 20px -20px;
+        padding: 0 20px;
+        font-size: 15px;
+        line-height: 20px;
+        overscroll-behavior-x: contain;
+        scrollbar-width: none;
+    }
+    html[data-admin-layout="mobile"][data-theme] .markdown-section :is(pre, output, table)::-webkit-scrollbar { display: none; width: 0; height: 0; }
+    html[data-admin-layout="mobile"][data-theme] .markdown-section :is(tr, tr:nth-child(2n)) { border: 0; background: none; }
+    html[data-admin-layout="mobile"][data-theme] .markdown-section :is(th, td) {
+        min-width: 5.5em;
+        max-width: 17em;
+        border: 0;
+        border-bottom: .5px solid var(--admin-mobile-line);
+        padding: 11px 18px 11px 0;
+        text-align: start;
+        vertical-align: top;
+        font-variant-numeric: tabular-nums;
+    }
+    html[data-admin-layout="mobile"][data-theme] .markdown-section th { padding-block: 6px 8px; color: var(--admin-mobile-muted); font-size: 13px; font-weight: 600; line-height: 18px; white-space: nowrap; }
+    html[data-admin-layout="mobile"][data-theme] .markdown-section tr:last-child td { border-bottom: 0; }
+    html[data-admin-layout="mobile"][data-theme] .markdown-section :is(th, td) > code { overflow-wrap: normal; white-space: normal; }
+
+    html[data-admin-layout="mobile"][data-theme] .markdown-section .token:is(.comment, .prolog, .doctype, .cdata) { color: var(--admin-mobile-muted); }
+    html[data-admin-layout="mobile"][data-theme] .markdown-section .token:is(.punctuation, .operator) { color: inherit; }
+    html[data-admin-layout="mobile"][data-theme] .markdown-section .token:is(.keyword, .atrule, .boolean, .important, .statement) { color: var(--wiki-keyword); }
+    html[data-admin-layout="mobile"][data-theme] .markdown-section .token:is(.string, .char, .attr-value, .regex, .url, .inserted) { color: var(--wiki-string); }
+    html[data-admin-layout="mobile"][data-theme] .markdown-section .token.number { color: var(--wiki-number); }
+    html[data-admin-layout="mobile"][data-theme] .markdown-section .token:is(.function, .class-name, .selector, .builtin, .directive) { color: var(--wiki-name); }
+    html[data-admin-layout="mobile"][data-theme] .markdown-section .token:is(.property, .tag, .attr-name, .constant, .symbol, .variable, .placeholder, .unit, .entity, .deleted) { color: var(--wiki-property); }
+
+    /* The list of documents and the search over them */
+    html[data-admin-layout="mobile"][data-theme] .admin-wiki-docs-sheet .sidebar {
+        position: static;
+        width: auto;
+        border: 0;
+        padding: 2px 0 0;
+        background: none;
         color: var(--admin-mobile-text);
         overflow: visible;
-        transform: none !important;
+        transform: none;
+        transition: none;
     }
-
-    .admin-wiki-docs-sheet .sidebar > h1 {
-        margin: 0;
-        padding: 17px 18px 4px;
-        text-align: left;
-    }
-
-    .admin-wiki-docs-sheet .app-name .app-name-link {
+    html[data-admin-layout="mobile"][data-theme] .admin-wiki-docs-sheet .sidebar > .app-name { display: none; }
+    html[data-admin-layout="mobile"][data-theme] .admin-wiki-docs-sheet .search { margin: 0 0 20px; border: 0; padding: 0; }
+    html[data-admin-layout="mobile"][data-theme] .admin-wiki-docs-sheet .search .input-wrap {
         display: flex;
+        height: 44px;
+        box-sizing: border-box;
         align-items: center;
-        gap: 11px;
-        color: var(--admin-mobile-text);
-        cursor: pointer !important;
-        font-size: 16px;
-        font-weight: 700;
-        pointer-events: auto !important;
+        gap: 9px;
+        border-radius: 22px;
+        padding: 0 0 0 14px;
+        background: var(--admin-mobile-fill);
     }
-
-    .admin-wiki-docs-sheet .app-name .app-name-link img {
-        width: 44px;
-        height: 44px !important;
-        object-fit: cover;
-        border-radius: 13px !important;
+    html[data-admin-layout="mobile"][data-theme] .admin-wiki-docs-sheet .search .input-wrap::before {
+        width: 21px;
+        height: 21px;
+        flex: none;
+        background: var(--admin-mobile-muted);
+        -webkit-mask: var(--admin-mobile-glyph-search) center / contain no-repeat;
+        mask: var(--admin-mobile-glyph-search) center / contain no-repeat;
+        content: "";
     }
-
-    .admin-wiki-docs-sheet .search {
-        position: sticky;
-        z-index: 2;
-        top: -10px;
-        margin: 0;
-        border: 0;
-        padding: 14px 14px 9px;
-        background: color-mix(in srgb, var(--admin-mobile-surface) 94%, transparent);
-        backdrop-filter: blur(18px) saturate(1.25);
-    }
-
-    .admin-wiki-docs-sheet .search .input-wrap {
-        min-height: 50px;
-        border: 1px solid var(--admin-mobile-line);
-        border-radius: 17px;
-        padding: 0 4px 0 7px;
-        background: var(--admin-mobile-surface-2);
-    }
-
-    .admin-wiki-docs-sheet .search .input-wrap::before {
-        content: "search";
-        width: 34px;
-        flex: 0 0 34px;
-        color: var(--admin-mobile-muted);
-        font-family: "Material Icons Outlined";
-        font-size: 22px;
-        line-height: 1;
-        text-align: center;
-    }
-
-    .admin-wiki-docs-sheet .search input,
-    .admin-wiki-docs-sheet .search input:focus {
+    html[data-admin-layout="mobile"][data-theme] .admin-wiki-docs-sheet .search input,
+    html[data-admin-layout="mobile"][data-theme] .admin-wiki-docs-sheet .search input:focus {
         min-width: 0;
+        height: 100%;
+        flex: 1;
         border: 0;
-        padding: 0 6px;
-        background: transparent;
+        outline: 0;
+        padding: 0;
+        background: none;
         box-shadow: none;
-        color: var(--admin-mobile-text);
+        color: inherit;
         font-family: inherit;
-        font-size: 15px;
+        font-size: 17px;
+        -webkit-appearance: none;
+        appearance: none;
+    }
+    html[data-admin-layout="mobile"][data-theme] .admin-wiki-docs-sheet .search input::placeholder { color: var(--admin-mobile-muted); opacity: 1; }
+    html[data-admin-layout="mobile"][data-theme] .admin-wiki-docs-sheet .search input::-webkit-search-cancel-button { display: none; }
+    html[data-admin-layout="mobile"][data-theme] .admin-wiki-docs-sheet .search .clear-button { display: none; width: 44px; height: 44px; flex: none; padding: 0; }
+    html[data-admin-layout="mobile"][data-theme] .admin-wiki-docs-sheet .search .clear-button.show { display: grid; place-items: center; }
+    html[data-admin-layout="mobile"][data-theme] .admin-wiki-docs-sheet .search .clear-button svg { display: none; }
+    html[data-admin-layout="mobile"][data-theme] .admin-wiki-docs-sheet .search .clear-button::before {
+        width: 18px;
+        height: 18px;
+        background: var(--admin-mobile-muted);
+        -webkit-mask: var(--admin-mobile-glyph-close) center / contain no-repeat;
+        mask: var(--admin-mobile-glyph-close) center / contain no-repeat;
+        content: "";
     }
 
-    .admin-wiki-docs-sheet .search input::placeholder {
-        color: var(--admin-mobile-muted);
-        opacity: .85;
-    }
-
-    .admin-wiki-docs-sheet .search .clear-button {
-        width: 44px;
-        min-width: 44px;
-        min-height: 44px;
-        padding-right: 6px;
-    }
-
-    .admin-wiki-docs-sheet .search .clear-button.show {
-        display: flex;
-        align-items: center;
-        justify-content: flex-end;
-    }
-
-    .admin-wiki-docs-sheet .search .results-panel {
-        margin-top: 11px;
-        border: 1px solid var(--admin-mobile-line);
-        border-radius: 17px;
-        padding: 4px 14px;
-        background: var(--admin-mobile-surface);
-    }
-
-    .admin-wiki-docs-sheet .search .matching-post {
-        border-color: var(--admin-mobile-line);
-        padding: 5px 0;
-    }
-
-    .admin-wiki-docs-sheet .search h2 {
-        color: var(--admin-mobile-text);
-        font-size: 15px;
-    }
-
-    .admin-wiki-docs-sheet .search .search-keyword,
-    .admin-wiki-docs-sheet .search a:hover {
-        color: var(--admin-mobile-primary-ink);
-    }
-
-    .admin-wiki-docs-sheet .search p {
-        color: var(--admin-mobile-muted);
-        line-height: 1.55;
-    }
-
-    .admin-wiki-docs-sheet .sidebar-nav {
-        padding: 6px 14px 28px;
-        line-height: 1.45;
-    }
-
-    .admin-wiki-docs-sheet .sidebar ul {
+    html[data-admin-layout="mobile"][data-theme] .admin-wiki-docs-sheet .search .results-panel.show,
+    html[data-admin-layout="mobile"][data-theme] .admin-wiki-docs-sheet .sidebar-nav > ul {
         margin: 0;
+        border-radius: var(--admin-mobile-radius);
+        padding: 0;
+        background: var(--admin-mobile-surface);
+        overflow: hidden;
     }
-
-    .admin-wiki-docs-sheet .sidebar ul li {
-        margin: 3px 0;
-    }
-
-    .admin-wiki-docs-sheet .sidebar ul li a {
-        display: flex;
-        min-height: 45px;
-        align-items: center;
-        border: 0;
-        border-radius: 14px;
-        padding: 9px 13px;
-        color: var(--admin-mobile-text);
+    html[data-admin-layout="mobile"][data-theme] .admin-wiki-docs-sheet .search .results-panel.show { margin-top: 20px; }
+    html[data-admin-layout="mobile"][data-theme] .admin-wiki-docs-sheet .search:has(.results-panel.show) ~ .sidebar-nav { display: none; }
+    html[data-admin-layout="mobile"][data-theme] .admin-wiki-docs-sheet .search .matching-post { position: relative; border: 0; padding: 0; }
+    html[data-admin-layout="mobile"][data-theme] .admin-wiki-docs-sheet .search .matching-post > a { display: block; padding: 12px 18px; color: inherit; text-decoration: none; }
+    html[data-admin-layout="mobile"][data-theme] .admin-wiki-docs-sheet :is(.search .matching-post, .sidebar-nav li) > a:active { background: var(--admin-mobile-press); }
+    html[data-admin-layout="mobile"][data-theme] .admin-wiki-docs-sheet .search h2 { margin: 0; color: var(--admin-mobile-text); font-size: 17px; font-weight: 600; line-height: 22px; }
+    html[data-admin-layout="mobile"][data-theme] .admin-wiki-docs-sheet .search p {
+        display: -webkit-box;
+        margin: 3px 0 0;
+        color: var(--admin-mobile-muted);
         font-size: 14px;
-        font-weight: 550;
+        line-height: 19px;
+        overflow: hidden;
+        overflow-wrap: anywhere;
+        -webkit-box-orient: vertical;
+        -webkit-line-clamp: 3;
+    }
+    html[data-admin-layout="mobile"][data-theme] .admin-wiki-docs-sheet .search p.empty { display: block; margin: 0; padding: 28px 18px; font-size: 15px; line-height: 20px; text-align: center; }
+    html[data-admin-layout="mobile"][data-theme] .admin-wiki-docs-sheet .search .search-keyword { color: var(--admin-mobile-primary-ink); font-weight: 600; }
+
+    html[data-admin-layout="mobile"][data-theme] .admin-wiki-docs-sheet .sidebar-nav { padding: 0; line-height: inherit; }
+    html[data-admin-layout="mobile"][data-theme] .admin-wiki-docs-sheet .sidebar-nav ul { margin: 0; padding: 0; }
+    html[data-admin-layout="mobile"][data-theme] .admin-wiki-docs-sheet .sidebar-nav > ul + ul { margin-top: 16px; }
+    html[data-admin-layout="mobile"][data-theme] .admin-wiki-docs-sheet .sidebar-nav li { margin: 0; }
+    html[data-admin-layout="mobile"][data-theme] .admin-wiki-docs-sheet .sidebar-nav li::before { display: none; }
+    html[data-admin-layout="mobile"][data-theme] .admin-wiki-docs-sheet .sidebar-nav li > a {
+        --inset: 18px;
+        position: relative;
+        display: flex;
+        min-height: var(--admin-mobile-row);
+        box-sizing: border-box;
+        align-items: center;
+        justify-content: space-between;
+        gap: 14px;
+        border: 0;
+        padding: 8px 18px 8px var(--inset);
+        color: var(--admin-mobile-text);
+        font-size: 17px;
+        font-weight: 400;
+        line-height: 22px;
+        text-decoration: none;
         white-space: normal;
     }
-
-    .admin-wiki-docs-sheet .sidebar ul li a:active {
-        background: var(--admin-mobile-surface-2);
+    html[data-admin-layout="mobile"][data-theme] .admin-wiki-docs-sheet .search .matching-post + .matching-post::before,
+    html[data-admin-layout="mobile"][data-theme] .admin-wiki-docs-sheet .sidebar-nav > ul > li:not(:first-child) > a::before,
+    html[data-admin-layout="mobile"][data-theme] .admin-wiki-docs-sheet .sidebar-nav li li > a::before {
+        position: absolute;
+        top: 0;
+        right: 18px;
+        left: var(--inset, 18px);
+        height: .5px;
+        background: var(--admin-mobile-line);
+        content: "";
     }
-
-    .admin-wiki-docs-sheet .sidebar ul li.active > a {
-        border: 0;
-        background: color-mix(in srgb, var(--admin-mobile-primary) 11%, var(--admin-mobile-surface));
-        color: var(--admin-mobile-primary-ink);
-        font-weight: 700;
+    html[data-admin-layout="mobile"][data-theme] .admin-wiki-docs-sheet .sidebar-nav li li > a { --inset: 34px; min-height: 44px; color: var(--admin-mobile-muted); font-size: 15px; line-height: 20px; }
+    html[data-admin-layout="mobile"][data-theme] .admin-wiki-docs-sheet .sidebar-nav li li li > a { --inset: 50px; }
+    html[data-admin-layout="mobile"][data-theme] .admin-wiki-docs-sheet .sidebar-nav li.active > a { color: var(--admin-mobile-primary-ink); font-weight: 600; }
+    html[data-admin-layout="mobile"][data-theme] .admin-wiki-docs-sheet .sidebar-nav > ul > li.active > a::after {
+        width: 20px;
+        height: 20px;
+        flex: none;
+        background: currentColor;
+        -webkit-mask: var(--admin-mobile-glyph-check) center / contain no-repeat;
+        mask: var(--admin-mobile-glyph-check) center / contain no-repeat;
+        content: "";
     }
-
-    .admin-wiki-docs-sheet .sidebar ul li ul {
-        padding-left: 13px;
-    }
-
-    .admin-wiki-docs-sheet .app-sub-sidebar li::before {
-        display: none;
-    }
-
-    html[data-theme="dark"][data-admin-layout="mobile"] .admin-wiki-page .markdown-section .token.comment,
-    html[data-theme="dark"][data-admin-layout="mobile"] .admin-wiki-page .markdown-section .token.prolog,
-    html[data-theme="dark"][data-admin-layout="mobile"] .admin-wiki-page .markdown-section .token.doctype,
-    html[data-theme="dark"][data-admin-layout="mobile"] .admin-wiki-page .markdown-section .token.cdata {
-        color: #9298aa;
-    }
-
-    html[data-theme="dark"][data-admin-layout="mobile"] .admin-wiki-page .markdown-section .token.punctuation,
-    html[data-theme="dark"][data-admin-layout="mobile"] .admin-wiki-page .markdown-section .token.operator {
-        color: #c9d1d9;
-    }
-
-    html[data-theme="dark"][data-admin-layout="mobile"] .admin-wiki-page .markdown-section .token.property,
-    html[data-theme="dark"][data-admin-layout="mobile"] .admin-wiki-page .markdown-section .token.tag,
-    html[data-theme="dark"][data-admin-layout="mobile"] .admin-wiki-page .markdown-section .token.constant,
-    html[data-theme="dark"][data-admin-layout="mobile"] .admin-wiki-page .markdown-section .token.symbol,
-    html[data-theme="dark"][data-admin-layout="mobile"] .admin-wiki-page .markdown-section .token.deleted {
-        color: #ff7b72;
-    }
-
-    html[data-theme="dark"][data-admin-layout="mobile"] .admin-wiki-page .markdown-section .token.boolean,
-    html[data-theme="dark"][data-admin-layout="mobile"] .admin-wiki-page .markdown-section .token.number {
-        color: #79c0ff;
-    }
-
-    html[data-theme="dark"][data-admin-layout="mobile"] .admin-wiki-page .markdown-section .token.selector,
-    html[data-theme="dark"][data-admin-layout="mobile"] .admin-wiki-page .markdown-section .token.attr-name,
-    html[data-theme="dark"][data-admin-layout="mobile"] .admin-wiki-page .markdown-section .token.string,
-    html[data-theme="dark"][data-admin-layout="mobile"] .admin-wiki-page .markdown-section .token.char,
-    html[data-theme="dark"][data-admin-layout="mobile"] .admin-wiki-page .markdown-section .token.builtin,
-    html[data-theme="dark"][data-admin-layout="mobile"] .admin-wiki-page .markdown-section .token.inserted {
-        color: #7ee787;
-    }
-
-    html[data-theme="dark"][data-admin-layout="mobile"] .admin-wiki-page .markdown-section .token.atrule,
-    html[data-theme="dark"][data-admin-layout="mobile"] .admin-wiki-page .markdown-section .token.attr-value,
-    html[data-theme="dark"][data-admin-layout="mobile"] .admin-wiki-page .markdown-section .token.keyword {
-        color: #ffa657;
-    }
-
-    html[data-theme="dark"][data-admin-layout="mobile"] .admin-wiki-page .markdown-section .token.function,
-    html[data-theme="dark"][data-admin-layout="mobile"] .admin-wiki-page .markdown-section .token.class-name {
-        color: #d2a8ff;
-    }
-
-    html[data-theme="dark"][data-admin-layout="mobile"] .admin-wiki-page .markdown-section .token.regex,
-    html[data-theme="dark"][data-admin-layout="mobile"] .admin-wiki-page .markdown-section .token.important,
-    html[data-theme="dark"][data-admin-layout="mobile"] .admin-wiki-page .markdown-section .token.variable {
-        color: #a5d6ff;
-    }
-}
-
-@media (max-width: 359px) {
-    html[data-admin-layout="mobile"] .admin-wiki-page .content {
-        padding-inline: 8px !important;
-    }
-
-    html[data-admin-layout="mobile"] .admin-wiki-page .markdown-section {
-        border-radius: 20px;
-        padding-inline: 15px;
-    }
-}
-
-@media (min-width: 768px) and (max-width: 991.98px) {
-    html[data-admin-layout="mobile"] .admin-wiki-page .content {
-        padding: 20px max(24px, env(safe-area-inset-right)) 38px max(24px, env(safe-area-inset-left)) !important;
-    }
-
-    html[data-admin-layout="mobile"] .admin-wiki-page .markdown-section {
-        padding: 34px 40px 48px;
-    }
-
-    .admin-wiki-docs-sheet .admin-mobile-overlay__body {
-        padding-right: max(24px, env(safe-area-inset-right), calc((100vw - 720px) / 2));
-        padding-left: max(24px, env(safe-area-inset-left), calc((100vw - 720px) / 2));
-    }
-}
-
-@media (prefers-reduced-motion: reduce) {
-    .admin-wiki-page *,
-    .admin-wiki-page *::before,
-    .admin-wiki-page *::after {
-        scroll-behavior: auto !important;
-    }
+    html[data-admin-layout="mobile"][data-theme] .admin-wiki-docs-sheet .sidebar-nav li > p { margin: 0; padding: 14px 18px 6px; color: var(--admin-mobile-muted); font-size: 15px; font-weight: 600; line-height: 20px; }
 }

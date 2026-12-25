@@ -15,7 +15,7 @@
     }
 
     const STYLE_ID = 'store-social-style';
-    const STYLE_REV = 'social-10';
+    const STYLE_REV = 'social-11';
     const API = '/admin/api/app/social';
     const UNAVAILABLE = 503;
     const MAX_LENGTH = 500;
@@ -23,6 +23,7 @@
     //和顶栏的商店账号小红点共用：同一页用窗口事件，其它分页用广播频道
     const UNREAD_EVENT = 'acg:store-unread';
     const UNREAD_CHANNEL = 'acg-store-notices';
+    const LAYOUT_EVENTS = ['admin:mobile:mount', 'admin:mobile:unmount'];
     const ID_MAX = 2147483647;
     //文案一律直接写成 i18n 字面量调用：词条提取脚本只认这种写法
     const kindLabel = kind => [i18n('一般讨论'), i18n('问题反馈'), i18n('功能建议')][kind] || i18n('一般讨论');
@@ -66,6 +67,8 @@
     const matches = query => typeof window.matchMedia === 'function' && window.matchMedia(query).matches;
     const reducedMotion = () => matches('(prefers-reduced-motion: reduce)');
     const mobileLayout = () => document.documentElement.getAttribute('data-admin-layout') === 'mobile';
+    //手机版：每个视图是推进来的一整页，版面由 js/mobile/market.js 和 css/mobile/store.css 决定，本文件的样式停用
+    const phone = () => (window.AdminMobile && AdminMobile.isEnabled() && AdminMobile.market ? AdminMobile.market : null);
     const notify = (type, text) => {
         if (text && typeof message !== 'undefined' && message && typeof message[type] === 'function') message[type](text);
     };
@@ -89,8 +92,12 @@
         });
         return node;
     };
-    const svg = (name, cls) => h('span', {class: 'ss-svg' + (cls ? ' ' + cls : ''), 'aria-hidden': 'true', html: SVG[name]});
-    const mi = (name, cls) => h('span', {class: 'material-icons-outlined' + (cls ? ' ' + cls : ''), 'aria-hidden': 'true', text: name});
+    const svg = (name, cls) => (name === 'send' && phone()
+        ? AdminMobile.iconNode('up', cls)
+        : h('span', {class: 'ss-svg' + (cls ? ' ' + cls : ''), 'aria-hidden': 'true', html: SVG[name]}));
+    const mi = (name, cls) => (phone()
+        ? AdminMobile.iconNode(name, cls)
+        : h('span', {class: 'material-icons-outlined' + (cls ? ' ' + cls : ''), 'aria-hidden': 'true', text: name}));
 
     const locale = () => {
         const lang = String((typeof getVar === 'function' && getVar('LANG')) || document.documentElement.lang || 'zh-cn').toLowerCase();
@@ -353,25 +360,24 @@
 
     /* ---------- 通知铃铛 ---------- */
 
-    const createBell = (target, variant, onToggle) => {
+    const createBell = (target, variant) => {
         const appbar = variant === 'appbar';
-        const badge = h('span', {class: 'ss-bell__badge', hidden: true});
+        const badge = h('span', {class: appbar ? 'admin-mobile-pill__badge is-alert' : 'ss-bell__badge', hidden: true});
         const button = h('button', {
             type: 'button',
-            class: appbar ? 'admin-mobile-icon-button ss-appbell' : 'ss-bell',
+            class: appbar ? 'ss-appbell' : 'ss-bell',
             'aria-haspopup': 'dialog',
             hidden: true
-        }, mi('notifications_none', 'ss-bell__icon'), appbar ? null : h('span', {class: 'ss-bell__label', text: i18n('通知')}), badge);
+        }, appbar ? AdminMobile.iconNode('bell') : mi('notifications_none', 'ss-bell__icon'), appbar ? null : h('span', {class: 'ss-bell__label', text: i18n('通知')}), badge);
         button.addEventListener('click', () => openNotices(button));
         const bell = {
             node: button,
             sync(ring) {
                 const unread = count(state.unread);
                 button.hidden = state.available !== true;
-                if (onToggle) onToggle(!button.hidden);
                 badge.hidden = unread <= 0;
                 badge.textContent = unread > 99 ? '99+' : String(unread);
-                button.querySelector('.ss-bell__icon').textContent = unread > 0 ? 'notifications' : 'notifications_none';
+                if (!appbar) button.querySelector('.ss-bell__icon').textContent = unread > 0 ? 'notifications' : 'notifications_none';
                 const label = unread > 0 ? `${i18n('通知')} · ${fill(i18n('{count} 条未读'), {count: unread})}` : i18n('通知');
                 button.setAttribute('aria-label', label);
                 button.title = label;
@@ -383,7 +389,6 @@
             },
             destroy() {
                 state.bells.delete(bell);
-                if (onToggle) onToggle(false);
                 (button.closest('.ss-bellslot') || button).remove();
             }
         };
@@ -531,7 +536,7 @@
 
     const syncHead = () => {
         const view = topView();
-        if (!view) return;
+        if (!view || view.sheet) return;
         shell.back.hidden = shell.views.length < 2;
         shell.title.textContent = view.heading();
         shell.title.classList.toggle('is-quiet', Boolean(view.quietTitle));
@@ -540,7 +545,47 @@
         if (typeof view.onScroll === 'function') view.onScroll();
     };
 
+    let pages = 0;
+    //手机：返回、焦点、滚动和历史记录都归 js/mobile/overlay.js 管，这里只接上视图栈
+    const pushPage = view => {
+        const current = topView();
+        if (current && typeof current.pause === 'function') current.pause();
+        shell.views.push(view);
+        view.enter(AdminMobile.openSheet({
+            id: 'store-view-' + (++pages),
+            title: view.heading(),
+            page: true,
+            hero: view.quietTitle,
+            className: 'admin-mobile-overlay--store' + (view.options && view.options.place ? ' is-still' : ''),
+            content: view.scroller,
+            footer: view.composer || null,
+            onClose: () => leavePage(view)
+        }));
+        shell.live = h('div', {class: 'visually-hidden', 'aria-live': 'polite', role: 'status'});
+        view.node.append(shell.live);
+        shell.root = shell.panel = view.node;
+        view.mount();
+    };
+    const leavePage = view => {
+        if (media()) media().closeLightbox();
+        shell.views = shell.views.filter(item => item !== view);
+        view.destroy();
+        const current = topView();
+        shell.root = shell.panel = current ? current.node : null;
+        shell.live = current ? current.node.querySelector(':scope > [aria-live]') : null;
+        if (current && typeof current.resume === 'function') current.resume();
+        if (!current && state.available && state.pages.size) refreshUnread(true);
+    };
+    //购买、安装、更新都会弹自己的窗口：抽屉先收起来，免得叠在一起；手机上窗口就盖在这一页上面，办完还回到这里
+    const stepAside = () => {
+        if (!phone()) closeShell(true);
+    };
+
     const pushView = (view, opener) => {
+        if (phone()) {
+            pushPage(view);
+            return;
+        }
         if (shell.closing) teardownShell();
         if (!shell.root) {
             shell.opener = opener || document.activeElement;
@@ -577,6 +622,10 @@
 
     const closeShell = immediate => {
         if (!shell.root || shell.closing) return;
+        if (topView() && topView().sheet) {
+            shell.views.slice().reverse().forEach(view => view.sheet.commit());
+            return;
+        }
         shell.root.classList.remove('is-open');
         const opener = shell.opener;
         shell.opener = null;
@@ -604,7 +653,7 @@
     };
 
     const openShell = (view, opener) => {
-        if (shell.root && !shell.closing) {
+        if (shell.root && !shell.closing && !phone()) {
             //已经开着：换成新的视图栈
             shell.views.forEach(item => {
                 item.destroy();
@@ -814,6 +863,10 @@
             return false;
         }
 
+        toThread(behavior) {
+            this.scroller.scrollTo({top: Math.max(0, this.thread.offsetTop - 4), behavior: behavior});
+        }
+
         onScroll() {
             if (topView() !== this || !shell.panel) return;
             const top = this.scroller.scrollTop;
@@ -935,8 +988,7 @@
                 }, deal.primary.label);
                 primary.addEventListener('click', () => {
                     if (!deal.primary.run) return;
-                    //购买、安装、更新都会弹自己的窗口，先把抽屉收起来，免得叠在一起
-                    closeShell(true);
+                    stepAside();
                     deal.primary.run();
                 });
                 acts.append(primary);
@@ -961,9 +1013,7 @@
                 h('span', {class: 'ss-like__num'}));
             this.likeButton.addEventListener('click', () => this.toggleLike());
             const gotoComments = h('button', {type: 'button', class: 'ss-pill', title: i18n('评论')}, svg('bubble'), h('span', {class: 'ss-pill__num'}));
-            gotoComments.addEventListener('click', () => {
-                this.scroller.scrollTo({top: Math.max(0, this.thread.offsetTop - 4), behavior: reducedMotion() ? 'auto' : 'smooth'});
-            });
+            gotoComments.addEventListener('click', () => this.toThread(reducedMotion() ? 'auto' : 'smooth'));
             this.commentsPill = gotoComments;
             const acts = h('div', {class: 'ss-engage__acts'}, this.likeButton, gotoComments);
 
@@ -1614,7 +1664,7 @@
                         || this.listNode.querySelector('.ss-c__foot button');
                     if (node) node.focus({preventScroll: true});
                 });
-                this.scroller.scrollTo({top: Math.max(0, this.thread.offsetTop - 4), behavior: 'auto'});
+                this.toThread('auto');
             } catch (error) {
                 button.disabled = false;
                 if (this.alive) notify('error', reasonOf(error));
@@ -1836,7 +1886,8 @@
                 //「购买」只给缺使用权的人：被暂停发言、作者、官方、本机已授权的都不显示
                 //和列表、购买窗口用同一行数据判断（商店详情与列表理应一致，以列表这一行为准）
                 const exclusive = enterpriseOnly(owned || plugin);
-                const buy = this.options.purchase && !me.muted_until && Number(plugin.price) > 0 && !me.is_author && !me.is_official
+                //手机上购买钮就在这一页的顶部，这里不再放第二颗
+                const buy = !phone() && this.options.purchase && !me.muted_until && Number(plugin.price) > 0 && !me.is_author && !me.is_official
                     && !(owned && owned.has && owned.has.has)
                     ? h('button', {type: 'button', class: 'ss-btn ss-btn--primary'},
                         mi(exclusive ? 'workspace_premium' : 'shopping_cart'), exclusive ? i18n('开通企业版') : i18n('购买'))
@@ -1845,7 +1896,7 @@
                     buy.addEventListener('click', () => {
                         const row = this.options.row ? this.options.row() : null;
                         const purchase = this.options.purchase;
-                        closeShell(true);
+                        stepAside();
                         purchase(row || {
                             id: this.id,
                             plugin_name: plugin.plugin_name,
@@ -2283,12 +2334,13 @@
             const plugin = item.plugin || {};
             if (!count(plugin.id)) return;
             const context = this.context || {};
-            pushView(new PluginView(plugin.id, {
+            pushView(pluginView(plugin.id, {
                 focus: item.comment_id,
                 thread: item.thread_id,
                 seed: (context.rowFor && context.rowFor(plugin.id)) || {id: plugin.id, plugin_name: plugin.name, icon: plugin.icon},
                 purchase: context.purchase || null,
                 offer: context.offer || null,
+                menu: context.menu || null,
                 row: context.rowFor ? () => context.rowFor(plugin.id) : null
             }));
         }
@@ -2330,6 +2382,226 @@
         }
     }
 
+    /* ---------- 手机：同一份数据和操作，换成一整页 ---------- */
+
+    //打开后才转成电脑版型的话，收掉之前还会再画一次：这几个类不看当下的版型，一律用手机的画法
+    const enterPage = (view, sheet) => {
+        view.sheet = sheet;
+        view.node = sheet.element;
+        view.scroller = sheet.element.querySelector('.admin-mobile-overlay__body');
+    };
+
+    class PhonePluginView extends PluginView {
+        enter(sheet) {
+            enterPage(this, sheet);
+            this.node.addEventListener('paste', event => this.onPaste(event));
+            const wake = () => this.later(() => this.syncActive(), this.composer.contains(document.activeElement) ? 0 : 240);
+            ['focusin', 'focusout', 'input', 'click'].forEach(type => this.composer.addEventListener(type, wake));
+            AdminMobile.market.fitFoot(this.node);
+            this.syncFoot();
+            this.paintBar();
+        }
+
+        onScroll() {
+            this.checkNearEnd();
+        }
+
+        toThread(behavior) {
+            this.thread.scrollIntoView({block: 'start', behavior: behavior});
+        }
+
+        offerModel() {
+            const row = this.options.offer ? this.currentRow() : null;
+            const deal = row ? this.options.offer(row) : null;
+            return {row: row, deal: deal, capsule: deal ? AdminMobile.market.capsule(row, deal) : null};
+        }
+
+        async loadDetail() {
+            await super.loadDetail();
+            const place = this.options.place;
+            if (!this.alive || !place) return;
+            this.scroller.scrollTop = place.top;
+            this.options.place = null;
+        }
+
+        paintBar() {
+            if (!this.sheet) return;
+            const {row, deal, capsule} = this.offerModel();
+            AdminMobile.market.bar(this.node, {
+                icon: this.info().icon,
+                title: this.heading(),
+                offer: capsule,
+                menu: this.options.menu ? this.options.menu(row || this.seed || {id: this.id}) : (deal ? deal.menu : [])
+            });
+        }
+
+        facts() {
+            const info = this.info();
+            const row = this.offerModel().row;
+            const stats = this.detail ? this.detail.stats : null;
+            const updated = /^(\d{4}-\d{2}-\d{2})/.exec(String(info.update_date || ''));
+            const rated = Boolean(stats && count(stats.rating_count) > 0);
+            const type = row && typeof _Dict !== 'undefined' ? plainText(_Dict.result('_store_plugin_type', row.type)) : '';
+            return [
+                stats ? {
+                    label: rated ? fill(i18n('{count} 个评分'), {count: formatCount(stats.rating_count)}) : i18n('评分'),
+                    value: rated ? formatRating(stats.rating) : '—',
+                    caption: rated ? starRow(stats.rating) : i18n('暂无评分'),
+                    run: () => this.engage.scrollIntoView({block: 'start', behavior: reducedMotion() ? 'auto' : 'smooth'})
+                } : null,
+                stats ? {label: i18n('评论'), value: formatCount(stats.comments), caption: svg('bubble'), run: () => this.toThread(reducedMotion() ? 'auto' : 'smooth')} : null,
+                info.version ? {label: i18n('版本'), value: String(info.version), caption: updated ? updated[1] : ''} : null,
+                type ? {label: i18n('类型'), value: mi('extension'), caption: type} : null
+            ].filter(Boolean);
+        }
+
+        //评分、评论数变了，顶部那排数字跟着变
+        syncFacts() {
+            const strip = this.hero.querySelector('.admin-mobile-app__facts');
+            if (strip) strip.replaceWith(AdminMobile.market.facts(this.facts()));
+        }
+
+        paintCounts() {
+            super.paintCounts();
+            this.syncFacts();
+        }
+
+        paintRating() {
+            super.paintRating();
+            this.syncFacts();
+        }
+
+        paintHero() {
+            const info = this.info();
+            const {row, deal, capsule} = this.offerModel();
+            const price = Number(info.price);
+            const group = Number(info.group);
+            AdminMobile.market.product(this.hero, {
+                icon: info.icon,
+                name: h('h2', {html: inlineHtml(info.plugin_name || '')}),
+                maker: info.author && info.author.name ? {
+                    face: authorAvatar(info.author, 22),
+                    name: userText(info.author.name),
+                    official: Boolean(info.author.official)
+                } : null,
+                locked: this.isPrivate(),
+                offer: capsule,
+                price: capsule ? null : (deal ? {text: deal.price.text, note: ''} : (info.price === undefined || info.price === null || info.price === '' ? null : {
+                    text: enterpriseOnly(info) ? i18n('企业版专享') : (price > 0 ? formatPrice(price) : i18n('免费')),
+                    note: price > 0 && !enterpriseOnly(info) ? [group === 1 ? i18n('专业版免费') : '', group === 1 || group === 2 ? i18n('企业版免费') : ''].filter(Boolean).join(' · ') : ''
+                })),
+                like: this.detail ? this.likeButton : null,
+                facts: this.facts(),
+                description: info.description ? h('p', {html: inlineHtml(info.description)}) : null,
+                demo: deal && deal.demo ? deal.demo : '',
+                notes: this.detail && String(info.update_content || '').trim() ? {text: String(info.update_content).trim(), version: info.version ? 'v' + info.version : ''} : null,
+                rights: row && row.has && row.has.has === true && price > 0 ? String(row.has.expire || '') : '',
+                error: this.detailError ? {text: this.detailError, run: () => this.loadDetail()} : null
+            });
+            this.paintBar();
+        }
+
+        paintEngage() {
+            super.paintEngage();
+            if (!this.detail) return;
+            this.engage.replaceChildren(h('h3', {class: 'admin-mobile-group__title', text: i18n('评分')}),
+                h('div', {class: 'admin-mobile-group'}, this.rateBox, this.mineBox));
+            this.paintHero();
+        }
+
+        //一行只留「回复」，其余收进更多菜单
+        renderFoot(data, isThread) {
+            const can = data.can || {};
+            const visible = data.state !== 'hidden';
+            const more = (isThread && visible && (can.pin || (can.resolve && (data.kind === 1 || data.kind === 2)))) || can.delete;
+            return h('div', {class: 'ss-c__foot'},
+                timeNode(data.create_date, 'ss-c__time'),
+                can.reply && visible ? h('button', {type: 'button', class: 'ss-act', 'data-act': 'reply', 'data-id': data.id}, i18n('回复')) : null,
+                more ? h('button', {type: 'button', class: 'ss-act ss-act--more', 'data-act': 'more', 'data-id': data.id, 'aria-haspopup': 'menu', 'aria-label': i18n('更多操作')}, mi('more_horiz')) : null);
+        }
+
+        renderConfirm() {
+            return null;
+        }
+
+        onListClick(event) {
+            const button = event.target.closest('[data-act="more"]');
+            if (!button || !this.listNode.contains(button)) {
+                super.onListClick(event);
+                return;
+            }
+            const found = this.findComment(count(button.getAttribute('data-id')));
+            if (found) this.openMore(found, button);
+        }
+
+        openMore(found, button) {
+            const data = found.item;
+            const can = data.can || {};
+            const visible = found.isThread && data.state !== 'hidden';
+            AdminMobile.openActions({
+                id: 'store-comment',
+                anchor: button,
+                actions: [
+                    visible && can.pin ? {icon: 'pin', label: data.pinned ? i18n('取消置顶') : i18n('置顶'), run: () => this.pin(found.thread, button)} : null,
+                    visible && can.resolve && (data.kind === 1 || data.kind === 2)
+                        ? {icon: 'check-circle', label: data.resolved ? i18n('改为未处理') : i18n('标为已处理'), run: () => this.resolve(found.thread, button)} : null,
+                    can.delete ? {icon: 'trash', label: i18n('删除'), danger: true, run: () => {
+                        const text = !found.isThread ? i18n('删除这条回复？') : (count(data.reply_count) > 0 ? i18n('删除这条评论？回复也会一并隐藏') : i18n('删除这条评论？'));
+                        message.ask(text, () => this.remove(found, button), i18n('删除'), i18n('删除'));
+                    }} : null
+                ].filter(Boolean)
+            });
+        }
+
+        paintComposer() {
+            super.paintComposer();
+            this.composer.querySelectorAll('.ss-compose__box, .ss-tool:first-child').forEach(node => node.classList.add('admin-mobile-glass'));
+            this.syncFoot();
+            this.syncActive();
+        }
+
+        syncFoot() {
+            if (this.sheet) this.composer.parentNode.hidden = this.composer.hidden;
+        }
+
+        //类型只在写的时候出现：平时底部就一行输入框
+        syncActive() {
+            const images = this.tray ? this.tray.state() : null;
+            this.composer.classList.toggle('is-active', Boolean(this.input && (this.composer.contains(document.activeElement) || this.input.value || this.reply
+                || (images && images.usable > 0) || (this.picker && this.picker.isOpen()))));
+        }
+
+        //买完、装完、解绑之后，这一页的按钮和能不能评论都跟着变
+        rowChanged() {
+            const row = this.currentRow();
+            const next = row ? JSON.stringify([row.has, row.owned, row.install, row.version, row.local_version]) : '';
+            if (!next || next === this.rowState) return;
+            const known = this.rowState !== undefined;
+            this.rowState = next;
+            this.paintHero();
+            if (known) this.refreshMe();
+        }
+    }
+
+    class PhoneNoticesView extends NoticesView {
+        enter(sheet) {
+            enterPage(this, sheet);
+        }
+
+        tools() {
+            return [];
+        }
+
+        paint(snapshot) {
+            super.paint(snapshot);
+            const title = this.groupsNode.querySelector('.ss-ngroup__title');
+            super.tools();
+            if (title && !this.markAll.disabled) title.append(this.markAll);
+        }
+    }
+
+    const pluginView = (id, options) => new (phone() ? PhonePluginView : PluginView)(id, options);
+
     /* ---------- 打开入口 ---------- */
 
     let activePage = null;
@@ -2342,20 +2614,22 @@
         const page = opts.page || activePage;
         //列表刷新后要拿新的那一行（装完、买完状态会变），这一页没有时才用打开时给的
         const lookup = () => (page && page.rowFor ? page.rowFor(id) : null) || row;
-        openShell(new PluginView(id, {
+        openShell(pluginView(id, {
             seed: lookup(),
             focus: opts.focus,
             thread: opts.thread,
             preload: opts.preload || null,
             purchase: opts.purchase || (page && page.purchase) || null,
             offer: (page && page.offer) || null,
-            row: lookup
+            menu: (page && page.menu) || null,
+            row: lookup,
+            place: opts.place || null
         }), opts.opener || document.activeElement);
     };
 
     const openNotices = opener => {
         const page = activePage;
-        openShell(new NoticesView(page ? {purchase: page.purchase, rowFor: page.rowFor, offer: page.offer} : null), opener || document.activeElement);
+        openShell(new (phone() ? PhoneNoticesView : NoticesView)(page ? {purchase: page.purchase, rowFor: page.rowFor, offer: page.offer, menu: page.menu} : null), opener || document.activeElement);
     };
 
     /* ---------- 页面链接：#notices 打开通知；#comment=插件:主评论:评论 打开那条评论（顶栏通知点进来） ---------- */
@@ -2477,6 +2751,8 @@
                     return null;
                 }
             } : null,
+            //手机详情页右上角的「更多」：页面给出这个插件还能做的事
+            menu: typeof opts.menu === 'function' ? opts.menu : null,
             alive: true,
             observer: null,
             bells: [],
@@ -2532,31 +2808,13 @@
         const paintDesktop = () => {
             cardBody.querySelectorAll('.ss-meta[data-ss-meta]').forEach(node => paintMeta(node));
         };
-        //手机卡片是后台移动端按行数据另画的，没有经过表格 formatter：按顺序对上行数据，再核对一次名字，对不上就不画
+        //手机列表把统计写在每一行的副文里（js/mobile/market.js）：统计变了才请它重画
         const paintMobile = () => {
             if (!mobileLayout()) return;
-            const list = cardBody.querySelector('[data-admin-mobile-table]');
-            if (!list) return;
-            const cards = list.querySelectorAll('.admin-mobile-data-card');
-            const rows = page.rows();
-            if (!cards.length || cards.length !== rows.length) return;
-            cards.forEach((card, index) => {
-                const row = rows[index];
-                const id = count(row && row.id);
-                const header = card.querySelector(':scope > header');
-                if (!id || !header) return;
-                let node = header.querySelector(':scope > .ss-meta');
-                if (!node || count(node.getAttribute('data-ss-meta')) !== id) {
-                    const heading = header.querySelector('.admin-mobile-card-heading strong');
-                    if (heading && plainText(heading.textContent) !== plainText(row.plugin_name)) return;
-                    if (node) node.remove();
-                    const holder = document.createElement('div');
-                    holder.innerHTML = metaPlaceholder(id, scope, 'ss-meta--card');
-                    node = holder.firstElementChild;
-                    header.append(node);
-                }
-                paintMeta(node);
-            });
+            const signature = JSON.stringify(page.rows().map(row => metaData(count(row && row.id), scope)));
+            if (signature === page.mobileSignature) return;
+            page.mobileSignature = signature;
+            nudgeMobile();
         };
         const paint = () => {
             if (!page.alive) return;
@@ -2620,13 +2878,7 @@
             }, 'header'));
         }
         const appbar = document.querySelector('#admin-mobile-shell .admin-mobile-appbar__top');
-        if (appbar) {
-            //顶栏是固定三列的网格，铃铛出现时要跟着加一列，不然最后一个按钮会被挤到下一行
-            page.bells.push(createBell(button => {
-                const anchor = appbar.querySelector('[data-admin-mobile-appearance]');
-                appbar.insertBefore(button, anchor || null);
-            }, 'appbar', visible => appbar.classList.toggle('ss-with-bell', visible)));
-        }
+        if (appbar && window.AdminMobile?.iconNode) page.bells.push(createBell(button => appbar.append(button), 'appbar'));
 
         //商店一次最多收 100 个编号，每页 200 条时分两批取
         const fetchStats = rows => {
@@ -2745,8 +2997,12 @@
                 if (scope === 'developer') fetchSummary(rows);
                 else fetchStats(rows);
             },
-            painted: () => paint(),
-            open: (rowOrId, opener) => open(rowOrId, {page: page, opener: opener}),
+            painted: () => {
+                paint();
+                shell.views.forEach(view => typeof view.rowChanged === 'function' && view.rowChanged());
+            },
+            //place：手机版返回商店时把离开前的应用页原样打开，{top: 滚动位置}
+            open: (rowOrId, opener, place) => open(rowOrId, {page: page, opener: opener, place: place}),
             //别处要显示统计时（例如今日推荐的主推卡）先确保拿到这些编号的数据；已有的不重取
             ensure(ids) {
                 const list = Array.from(new Set((Array.isArray(ids) ? ids : []).map(count).filter(id => id && !state.stats.has(id))));
@@ -2829,7 +3085,7 @@
                 if (page.observer) page.observer.disconnect();
                 page.bells.forEach(bell => bell.destroy());
                 if (header) header.classList.remove('ss-has-bell');
-                if (appbar) appbar.classList.remove('ss-with-bell');
+
                 state.pages.delete(page);
                 if (activePage === page) {
                     activePage = null;
@@ -2857,10 +3113,15 @@
         style.setAttribute('data-rev', STYLE_REV);
         style.textContent = CSS;
         if (!existing) document.head.appendChild(style);
+        syncStyle();
+    }
+    function syncStyle() {
+        const style = document.getElementById(STYLE_ID);
+        if (style) style.media = phone() ? 'not all' : 'all';
     }
 
     const CSS = `
-.ss,.ss-meta,.ss-bell,.ss-bellslot,.ss-appbell{
+.ss,.ss-meta,.ss-bell,.ss-bellslot{
  --ss-surface:var(--md-surface,#fff);--ss-text:var(--md-on-surface,rgba(0,0,0,.87));--ss-muted:var(--md-on-surface-med,rgba(0,0,0,.6));
  --ss-faint:var(--md-on-surface-dis,rgba(0,0,0,.38));--ss-line:var(--md-divider,rgba(0,0,0,.12));--ss-hover:var(--md-hover-overlay,rgba(0,0,0,.04));
  --ss-primary:var(--md-primary,#1976d2);--ss-on-primary:var(--md-on-primary,#fff);--ss-danger:var(--md-error,#d32f2f);
@@ -2869,11 +3130,6 @@
  --ss-ease:cubic-bezier(.2,.8,.2,1);--ss-spring:cubic-bezier(.34,1.56,.64,1)}
 :root[data-theme="dark"] .ss,:root[data-theme="dark"] .ss-meta,:root[data-theme="dark"] .ss-bell,:root[data-theme="dark"] .ss-bellslot{
  --ss-like:#ff5a78;--ss-star:#ffc145;--ss-official:#b4a2ff;--ss-exclusive:#f4c269;--ss-soft:color-mix(in srgb,var(--ss-text) 7%,var(--ss-surface))}
-html[data-admin-layout="mobile"] .ss,html[data-admin-layout="mobile"] .ss-meta{
- --ss-surface:var(--admin-mobile-surface,#fff);--ss-text:var(--admin-mobile-text,#111315);--ss-muted:var(--admin-mobile-muted,#626970);
- --ss-faint:color-mix(in srgb,var(--admin-mobile-muted,#626970) 72%,transparent);--ss-line:var(--admin-mobile-line,rgba(17,19,21,.06));
- --ss-primary:var(--admin-mobile-primary-ink,#006b45);--ss-on-primary:#fff;--ss-soft:var(--admin-mobile-surface-2,#e9eef1);
- --ss-danger:var(--admin-mobile-danger,#df3f50)}
 .ss-svg{display:inline-flex;flex:none}.ss-svg svg{width:100%;height:100%;fill:currentColor;display:block}
 .ss-sr{position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}
 
@@ -2896,7 +3152,7 @@ html[data-admin-layout="mobile"] .ss,html[data-admin-layout="mobile"] .ss-meta{
 .ss-meta__pill--private{gap:3px;padding:0 7px 0 5px;color:var(--ss-text);background:color-mix(in srgb,var(--ss-text) 9%,transparent)}
 .ss-meta__lock{font-size:12px}
 .ss-meta__pill--grants{color:var(--ss-ok);background:color-mix(in srgb,var(--ss-ok) 11%,transparent)}
-.ss-meta--card{grid-column:2/-1;justify-self:start;margin:2px 0 0 -8px;font-size:12.5px}
+
 .ss-meta--tile{margin:0 0 0 -8px}
 .bootstrap-table.ss-ready .md-plugin{cursor:pointer;transition:box-shadow .15s ease,transform .15s ease}
 .bootstrap-table.ss-ready .md-plugin:hover{transform:translateY(-1px)}
@@ -2915,12 +3171,7 @@ html[data-admin-layout="mobile"] .ss,html[data-admin-layout="mobile"] .ss-meta{
 .ss-bell__badge{min-width:18px;height:18px;padding:0 5px;border-radius:9px;background:var(--ss-like);color:#fff;font-size:11px;font-weight:700;line-height:18px;
  text-align:center;font-variant-numeric:tabular-nums}
 .ss-bell__badge[hidden]{display:none}
-.ss-appbell{position:relative}
-.ss-appbell[hidden]{display:none}
-.admin-mobile-appbar__top.ss-with-bell{grid-template-columns:minmax(0,1fr) 44px 44px 44px}
-.ss-appbell .ss-bell__badge{position:absolute;top:3px;right:1px;min-width:16px;height:16px;padding:0 4px;line-height:16px;font-size:10px;
- box-shadow:0 0 0 2px var(--admin-mobile-bg,#f3f6f8)}
-.ss-bell.is-ring .ss-bell__icon,.ss-appbell.is-ring .ss-bell__icon{animation:ss-ring .9s var(--ss-ease)}
+.ss-bell.is-ring .ss-bell__icon{animation:ss-ring .9s var(--ss-ease)}
 @keyframes ss-ring{0%,100%{transform:rotate(0)}15%{transform:rotate(14deg)}30%{transform:rotate(-12deg)}45%{transform:rotate(8deg)}60%{transform:rotate(-5deg)}75%{transform:rotate(2deg)}}
 
 /* 外壳 */
@@ -3218,7 +3469,6 @@ html[data-admin-layout="mobile"] .ss,html[data-admin-layout="mobile"] .ss-meta{
 .ss-compose__input{flex:1 1 160px;min-width:0;height:34px;max-height:168px;margin:0;padding:6px 0;border:0;outline:0;resize:none;background:transparent;color:var(--ss-text);
  font:400 14px/22px var(--md-font,inherit);overflow-y:auto;overscroll-behavior:contain;box-shadow:none}
 .ss-compose__input::placeholder{color:var(--ss-faint)}
-html[data-admin-layout="mobile"] .ss-compose__input{font-size:16px}
 .ss-send{flex:none;display:grid;place-items:center;width:36px;height:36px;padding:0;border:0;border-radius:50%;background:var(--ss-primary);color:var(--ss-on-primary);cursor:pointer;
  transition:transform .15s var(--ss-spring),opacity .15s ease,filter .15s ease}
 .ss-send .ss-svg{width:18px;height:18px;margin-left:2px}
@@ -3308,6 +3558,7 @@ html[data-admin-layout="mobile"] .ss-compose__input{font-size:16px}
         activePage = null;
         if (typeof $ !== 'undefined') $(document).off(NS);
         window.removeEventListener(UNREAD_EVENT, onUnreadEvent);
+        LAYOUT_EVENTS.forEach(type => document.removeEventListener(type, syncStyle));
         if (unreadLink.channel) {
             try {
                 unreadLink.channel.close();
@@ -3319,6 +3570,7 @@ html[data-admin-layout="mobile"] .ss-compose__input{font-size:16px}
     };
 
     window.addEventListener(UNREAD_EVENT, onUnreadEvent);
+    LAYOUT_EVENTS.forEach(type => document.addEventListener(type, syncStyle));
     if (typeof BroadcastChannel === 'function') {
         try {
             unreadLink.channel = new BroadcastChannel(UNREAD_CHANNEL);

@@ -10,7 +10,7 @@
     #{css(
     [
     "/assets/common/css/_.css",
-    "/assets/admin/css/_login.css"
+    "/assets/admin/css/_login.css?rev=ios27-7"
     ],
     [
     "/assets/admin/css/style.bundle.css",
@@ -21,13 +21,13 @@
     "/assets/common/css/toastr.min.css",
     "/assets/common/js/table/bootstrap-table.css",
     "/assets/common/js/layer/theme/default/layer.css",
-    "/assets/admin/css/login/base.css",
-    "/assets/admin/css/login/glass.css",
+    "/assets/admin/css/login/base.css?rev=ios27-7",
+    "/assets/admin/css/login/glass.css?rev=ios27-7",
     "/assets/admin/css/login/lock.css",
-    "/assets/admin/css/login/app.css"
+    "/assets/admin/css/login/app.css?rev=ios27-7"
     ])}
 
-    #{js("/assets/common/js/ready.js")}
+    #{js("/assets/common/js/ready.js?rev=ios27-7")}
     #{admin_var()}
 </head>
 <!-- The default wallpaper path is served as the built-in light/dark/portrait set -->
@@ -168,6 +168,7 @@
                     <input id="lk-code" name="code" class="lk-input lk-input--digits" type="text" inputmode="numeric"
                            pattern="[0-9]*" maxlength="6" autocomplete="one-time-code"
                            placeholder="#{t('请输入 6 位数字动态码')}">
+                    <span class="lk-cells" id="lk-cells" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i></span>
                 </div>
                 <button type="submit" class="lk-go" aria-label="#{t('登录')}" title="#{t('登录')}">
                     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h13.5M13 6.5l5.5 5.5-5.5 5.5"/></svg>
@@ -211,11 +212,11 @@
 
 #{js("/assets/admin/js/login/scene.js")}
 #{js("/assets/admin/js/webauthn.js")}
-#{ready("/assets/admin/controller/auth/login.js")}
+#{ready("/assets/admin/controller/auth/login.js?rev=ios27-7")}
 
 #{js(
 [
-"/assets/common/js/_.js"
+"/assets/common/js/_.js?rev=ios27-10"
 ],
 [
 "/assets/common/js/util/dict.js",
@@ -227,19 +228,19 @@
 "/assets/common/js/jquery.pjax.min.js",
 "/assets/common/js/jquery.qrcode.min.js",
 "/assets/common/js/format.js",
-"/assets/common/js/message.js",
-"/assets/common/js/component.js",
+"/assets/common/js/message.js?rev=ios27-7",
+"/assets/common/js/component.js?rev=ios27-9",
 "/assets/common/js/layui/layui.js",
 "/assets/common/js/jquery.treegrid.min.js",
 "/assets/common/js/bootstrap/bootstrap.bundle.min.js",
 "/assets/common/js/table/bootstrap-table.min.js",
 "/assets/common/js/table/bootstrap-table-treegrid.min.js",
-"/assets/common/js/component/form.js",
-"/assets/common/js/component/search.js",
+"/assets/common/js/component/form.js?rev=ios27-9",
+"/assets/common/js/component/search.js?rev=ios27-7",
 "/assets/common/js/component/xm-select.js",
 "/assets/common/js/component/tree.select.js",
 "/assets/common/js/component/authtree.js",
-"/assets/common/js/component/table.js",
+"/assets/common/js/component/table.js?rev=ios27-10",
 "/assets/common/js/component/select2.min.js",
 "/assets/common/js/cache.js",
 "/assets/common/js/editor/editor.js",

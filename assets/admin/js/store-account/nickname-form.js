@@ -81,7 +81,7 @@
                 autocapitalize: 'off', enterkeyhint: 'done', 'aria-describedby': this.helpId + ' ' + this.errorId
             });
             this.counter = h('span', {class: 'sa-input__counter', 'aria-hidden': 'true'});
-            this.submit = SA.dialog.button(i18n('提交审核'), {variant: 'primary', className: 'sa-nick__submit', type: 'submit'});
+            this.submit = SA.dialog.button(i18n('提交审核'), {variant: 'primary', className: 'sa-nick__submit', type: 'submit', head: true});
             this.badge = h('span', {class: 'sa-field__badge', hidden: true});
             this.help = h('p', {class: 'sa-field__help', id: this.helpId});
             this.error = h('p', {class: 'sa-field__error', id: this.errorId, role: 'alert', hidden: true});
@@ -99,6 +99,11 @@
                     this.submit),
                 this.error, this.help, this.progress, this.meta, this.status);
             this.element = this.form;
+            if (SA.phone()) {
+                // the button sits in the sheet's title bar, outside the form
+                this.form.id = id + '-form';
+                this.submit.setAttribute('form', this.form.id);
+            }
 
             this.input.addEventListener('input', () => {
                 this.touched = true;
@@ -291,6 +296,7 @@
                     this.input.focus();
                     this.input.select();
                 }
+                if (approved && this.options.onApproved) this.options.onApproved(profile);
             }, error => {
                 this.setReviewing(false);
                 const text = SA.errorText(error);
@@ -314,6 +320,17 @@
         }
     }
 
+    /** One line for where the nickname is only listed: what stands in its way, or what others see instead. */
+    const summary = profile => {
+        const next = storeStamp(profile.nextChangeAt);
+        if (profile.nicknameLocked) return i18n('昵称已被商店锁定，暂时不能修改');
+        if (profile.nicknameState === 'rejected' && profile.lastRejection && profile.lastRejection.nickname) return fill(i18n('「{name}」没有通过审核'), {name: profile.lastRejection.nickname});
+        if (profile.nicknameState === 'reset') return i18n('昵称已被商店重置');
+        if (Number.isFinite(next) && next > Date.now()) return fill(i18n('下次可修改：{time}（{left}）'), {time: shortTime(next), left: untilText(next)});
+        return profile.nicknameState !== 'active' && profile.alias ? fill(i18n('还没有昵称，大家现在看到的是 {alias}。'), {alias: profile.alias}) : '';
+    };
+
+    NicknameForm.summary = summary;
     NicknameForm.check = check;
     NicknameForm.categoryText = categoryText;
     NicknameForm.key = keyOf;

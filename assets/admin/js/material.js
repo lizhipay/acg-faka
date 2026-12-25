@@ -324,16 +324,21 @@
   /* reusable MUI user cell (avatar-left + name-top / id-below) for table columns.
    * Exposed globally so per-page controllers (loaded individually in prod) can use it
    * without editing the shared format.user (which many other tables rely on). */
+  /* Text for an attribute. Leaves & alone: stored text already has it as an entity. */
+  function safeAttr(v) {
+    return String(v == null ? '' : v).replace(/["'<>`]/g, function (c) { return '&#' + c.charCodeAt(0) + ';'; });
+  }
+
   window.mdUserCell = function (item) {
     if (!item) return '-';
     var name = item.username == null ? '' : String(item.username);
     var id = item.id == null ? '' : String(item.id);
     var av = item.avatar
-      ? '<img src="' + item.avatar + '" class="md-user-cell__avatar" alt="">'
-      : '<span class="md-user-cell__avatar md-user-cell__avatar--ph">' + ((name.charAt(0) || '?').toUpperCase()) + '</span>';
+      ? '<img src="' + safeAttr(item.avatar) + '" class="md-user-cell__avatar" alt="">'
+      : '<span class="md-user-cell__avatar md-user-cell__avatar--ph">' + safeAttr((name.charAt(0) || '?').toUpperCase()) + '</span>';
     return '<div class="md-user-cell">' + av +
-      '<div class="md-user-cell__text"><span class="md-user-cell__name">' + name +
-      '</span><span class="md-user-cell__id">' + id + '</span></div></div>';
+      '<div class="md-user-cell__text"><span class="md-user-cell__name">' + safeAttr(name) +
+      '</span><span class="md-user-cell__id">' + safeAttr(id) + '</span></div></div>';
   };
 
   /* owner 变体：无所属者（owner=0）时只显示绿色「主站」，否则复用 mdUserCell。

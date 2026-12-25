@@ -9,9 +9,11 @@
     var media = window.matchMedia ? window.matchMedia('(max-width: 991.98px)') : null;
     var resizeFrame = 0;
     var focusVisibilityTimer = 0;
+    var keyboardSettleTimer = 0;
     var stableViewportHeight = window.innerHeight;
     var stableViewportWidth = window.innerWidth;
     var keyboardOpen = false;
+    var panned = null;
 
     function readMode() {
         try {
@@ -121,7 +123,16 @@
         // elements already sit above the keyboard and must not be lifted twice.
         document.documentElement.style.setProperty('--admin-mobile-keyboard', visualKeyboard + 'px');
         document.documentElement.style.setProperty('--admin-mobile-offset-top', offsetTop + 'px');
-        document.documentElement.toggleAttribute('data-admin-mobile-keyboard-open', keyboardOpen && (media ? media.matches : window.innerWidth < BREAKPOINT));
+        var root = document.documentElement;
+        var shown = keyboardOpen && (media ? media.matches : window.innerWidth < BREAKPOINT);
+        if (shown !== root.hasAttribute('data-admin-mobile-keyboard-open')) {
+            // Floating bars wait until the keyboard has gone. Safari remembers whatever its edge passes on the way down
+            // and then keeps a solid band under the page.
+            window.clearTimeout(keyboardSettleTimer);
+            root.toggleAttribute('data-admin-mobile-keyboard-closing', !shown);
+            if (!shown) keyboardSettleTimer = window.setTimeout(function () { root.removeAttribute('data-admin-mobile-keyboard-closing'); }, 520);
+            root.toggleAttribute('data-admin-mobile-keyboard-open', shown);
+        }
     }
 
     function scheduleViewportUpdate() {
@@ -134,29 +145,45 @@
         });
     }
 
+    /** The browser brings a focused field above the keyboard but knows nothing of the app bar that floats over the page */
     function keepPageFieldVisible(event) {
         scheduleViewportUpdate();
         window.clearTimeout(focusVisibilityTimer);
         var target = event && event.target;
-        if (!target || !(media ? media.matches : window.innerWidth < BREAKPOINT)) return;
-        if (!target.matches('input:not([type="hidden"]), textarea, select, [contenteditable="true"], [role="textbox"]')) return;
-        if (!target.closest('#data-form') || target.closest('.layui-layer, [data-admin-mobile-overlay-host]')) return;
+        if (!target || !target.matches || !api.isEnabled()) return;
+        if (!target.matches('input:not([type="hidden"], [type="checkbox"], [type="radio"]), textarea, [contenteditable="true"], [role="textbox"]')) return;
+        if (target.closest('.layui-layer, .swal2-container, .admin-mobile-shell, [data-admin-mobile-overlay-host]')) return;
 
         focusVisibilityTimer = window.setTimeout(function () {
-            if (!target.isConnected || document.activeElement !== target) return;
-            var actions = document.querySelector('[data-admin-mobile-native-actions]');
-            if (!actions || actions.offsetParent === null) return;
+            if (!keyboardOpen || !target.isConnected || document.activeElement !== target) return;
             var viewport = window.visualViewport;
-            var viewportTop = viewport ? viewport.offsetTop : 0;
-            var viewportBottom = viewport ? viewport.offsetTop + viewport.height : window.innerHeight;
-            var appbar = document.querySelector('[data-admin-mobile-appbar]');
-            var topLimit = Math.max(viewportTop, appbar && appbar.offsetParent !== null ? appbar.getBoundingClientRect().bottom : 0) + 16;
-            var bottomLimit = Math.min(viewportBottom, actions.getBoundingClientRect().top) - 16;
-            var rect = target.getBoundingClientRect();
-            if (rect.top >= topLimit && rect.bottom <= bottomLimit) return;
-            var reduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-            target.scrollIntoView({block: 'center', inline: 'nearest', behavior: reduced ? 'auto' : 'smooth'});
-        }, 120);
+            var top = viewport ? viewport.offsetTop : 0;
+            var bottom = top + (viewport ? viewport.height : window.innerHeight) - 16;
+            var appbar = document.querySelector('.admin-mobile-appbar__row');
+            top = Math.max(top, appbar ? appbar.getBoundingClientRect().bottom : 0) + 16;
+            var box = target.getBoundingClientRect();
+            if (box.height > bottom - top || (box.top >= top && box.bottom <= bottom)) return;
+            target.scrollIntoView({block: 'center', inline: 'nearest', behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth'});
+        }, 360);
+    }
+
+    /**
+     * Browsers also ring a control that a script focuses, which only helps while a real keyboard is in use.
+     * And Safari keeps what a finger first touched pressed while the page scrolls under it.
+     */
+    function trackInput(event) {
+        var root = document.documentElement;
+        var target = event.target && event.target.closest ? event.target : null;
+        if (event.type === 'keydown') {
+            // The keyboard on the screen sends the same events, but only into a field and never a Tab
+            if (event.key !== 'Tab' && target && target.matches('input, textarea, select, [contenteditable="true"], [role="textbox"]')) return;
+            root.toggleAttribute('data-admin-mobile-keys', api.isEnabled());
+            return;
+        }
+        if (panned) panned.removeAttribute('data-admin-mobile-panned');
+        panned = event.type === 'pointercancel' && target && api.isEnabled() ? target.closest('.admin-mobile-field, .md-cat__row') || target.closest('button, a, label') : null;
+        if (panned) panned.setAttribute('data-admin-mobile-panned', '');
+        if (event.type === 'pointerdown') root.removeAttribute('data-admin-mobile-keys');
     }
 
     function releasePageField(event) {
@@ -179,13 +206,15 @@
     api.isEnabled = function () {
         return api.isViewportEligible() && readMode() !== 'desktop';
     };
+    // While pjax fetches a page: the address of the one still on screen. pjax changes window.location as soon as it asks
+    api.leaving = null;
+    api.page = function () { return api.leaving || window.location; };
     api.getContext = function (extra) {
         return Object.assign({
-            route: window.location.pathname,
-            url: window.location.href,
+            route: api.page().pathname,
+            url: api.page().href,
             mode: readMode(),
-            enabled: api.isEnabled(),
-            viewport: {width: window.innerWidth, height: window.innerHeight}
+            enabled: api.isEnabled()
         }, extra || {});
     };
     api.setLayoutMode = function (mode) {
@@ -242,6 +271,7 @@
     window.addEventListener('orientationchange', scheduleViewportUpdate, {passive: true});
     document.addEventListener('focusin', keepPageFieldVisible, {passive: true});
     document.addEventListener('focusout', releasePageField, {passive: true});
+    ['keydown', 'pointerdown', 'pointercancel'].forEach(function (type) { document.addEventListener(type, trackInput, {capture: true, passive: true}); });
     // 截图/切后台回来时 visualViewport 未必再派发事件，这里主动补一次重算，
     // 把上面可能残留的错误采样冲掉。
     document.addEventListener('visibilitychange', scheduleViewportUpdate);

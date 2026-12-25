@@ -140,7 +140,7 @@
 
     const pages = new Set();
 
-    //options: {host (element the card goes into), onState(state, info): 'ready' | 'error' | 'unavailable'}
+    //options: {host (element the card goes into), onState(state, info): 'ready' | 'error' | 'unavailable', phone (the phone's side of the page)}
     const attach = options => {
         const opts = options || {};
         const host = typeof opts.host === 'string' ? document.querySelector(opts.host) : opts.host;
@@ -155,6 +155,25 @@
         page.card = card;
         host.append(card);
 
+        //手机的收益页（js/mobile/developer.js）用同一份资料；不支持提现的商店传 null，入口就不出现
+        const tellPhone = (status, error) => {
+            if (!page.alive || !opts.phone) return;
+            opts.phone.earnings(status === 'unavailable' ? null : {
+                status: status,
+                info: page.info && page.info.eligible ? page.info : null,
+                error: error || '',
+                cny: cny,
+                usdt: usdt,
+                date: shortDate,
+                tronscan: safeTronscan,
+                reload: load,
+                withdraw: openWithdraw,
+                records: number => request('developerWithdrawList', {page: number, limit: PAGE_LIMIT}).then(data => ({
+                    list: Array.isArray(data.list) ? data.list : [],
+                    has_more: Boolean(data.has_more)
+                }), error => Promise.reject({msg: error.msg || i18n('明细加载失败')}))
+            });
+        };
         const notify = (state, info) => {
             if (!page.alive || typeof opts.onState !== 'function') return;
             try {
@@ -167,17 +186,22 @@
         const load = () => {
             const seqNow = ++page.seq;
             card.setAttribute('aria-busy', 'true');
-            if (!page.info || card.classList.contains('is-error')) paintSkeleton();
+            if (!page.info || card.classList.contains('is-error')) {
+                paintSkeleton();
+                tellPhone('loading');
+            }
             request('developerWithdrawInfo').then(info => {
                 if (!page.alive || seqNow !== page.seq) return;
                 page.info = info;
                 card.removeAttribute('aria-busy');
                 if (!info.eligible) {
                     card.hidden = true;
+                    tellPhone('unavailable');
                     notify('unavailable');
                     return;
                 }
                 paint(info);
+                tellPhone('ready');
                 notify('ready', info);
             }, error => {
                 if (!page.alive || seqNow !== page.seq) return;
@@ -185,10 +209,12 @@
                 //old stores have no withdrawal APIs: no card, no tab
                 if (error.code === UNSUPPORTED) {
                     card.hidden = true;
+                    tellPhone('unavailable');
                     notify('unavailable');
                     return;
                 }
                 paintError(error);
+                tellPhone('error', errorText(error));
                 notify('error');
             });
         };
@@ -321,6 +347,7 @@
                 h('span', {class: 'se-sr', role: 'status', text: i18n('正在加载')}));
         };
 
+        const errorText = error => error.code === -1 ? i18n('网络异常，请稍后重试') : (error.msg || i18n('应用商店暂时无法连接'));
         const paintError = error => {
             card.hidden = false;
             card.classList.remove('is-loading');
@@ -329,7 +356,7 @@
             retry.addEventListener('click', load);
             card.replaceChildren(h('div', {class: 'se-state', role: 'alert'},
                 mi('cloud_off', 'se-state__icon'),
-                h('div', null, h('strong', {text: i18n('收益与提现加载失败')}), h('p', {text: error.code === -1 ? i18n('网络异常，请稍后重试') : (error.msg || i18n('应用商店暂时无法连接'))})),
+                h('div', null, h('strong', {text: i18n('收益与提现加载失败')}), h('p', {text: errorText(error)})),
                 retry));
         };
 
@@ -436,9 +463,6 @@
  --se-primary-ink:color-mix(in srgb,var(--se-primary) 80%,var(--se-text))}
 :root[data-theme="dark"] .se,:root[data-theme="dark"] .se-history{--se-soft:color-mix(in srgb,var(--se-text) 7%,var(--se-surface));--se-warn-ink:var(--se-warn);--se-ok-ink:var(--se-ok);
  --se-info-ink:color-mix(in srgb,var(--se-info) 85%,var(--se-text));--se-danger-ink:color-mix(in srgb,var(--se-danger) 85%,var(--se-text))}
-html[data-admin-layout="mobile"] .se,html[data-admin-layout="mobile"] .se-history{--se-surface:var(--admin-mobile-surface,#fff);--se-text:var(--admin-mobile-text,#111315);
- --se-muted:var(--admin-mobile-muted,#626970);--se-line:var(--admin-mobile-line,rgba(17,19,21,.08));--se-primary:var(--admin-mobile-primary-ink,#006b45);
- --se-danger:var(--admin-mobile-danger-ink,#a92035);--se-soft:var(--admin-mobile-surface-2,#e9eef1);--se-warn-ink:var(--admin-mobile-warning-ink,#7a4300)}
 .se *,.se-history *{box-sizing:border-box}
 .se[hidden],.se [hidden]{display:none!important}
 .se{position:relative;container:se/inline-size;margin:0 0 24px;padding:24px 32px 22px;border:1px solid var(--se-line);border-radius:24px;background:var(--se-surface);color:var(--se-text);
@@ -577,12 +601,6 @@ html[data-admin-layout="mobile"] .se,html[data-admin-layout="mobile"] .se-histor
  .se-fig--lead .se-fig__num{font-size:26px}
  .se-fig__num{font-size:19px}
 }
-html[data-admin-layout="mobile"] .se{margin:0 0 16px;padding:16px;border:0;border-radius:20px;box-shadow:var(--admin-mobile-card-shadow,none)}
-html[data-admin-layout="mobile"] .se-acts{width:100%}
-html[data-admin-layout="mobile"] .se-acts .se-btn{flex:1;height:44px;border-radius:14px}
-html[data-admin-layout="mobile"] .se-figs{grid-template-columns:repeat(2,minmax(0,1fr))}
-html[data-admin-layout="mobile"] .se-fig{padding:0 12px}
-html[data-admin-layout="mobile"] .se-fig:nth-child(odd){padding-left:0;border-left:0}
 @media (prefers-reduced-motion:reduce){
  .se{animation:none}
  .se-btn,.se-iconbtn{transition:none}

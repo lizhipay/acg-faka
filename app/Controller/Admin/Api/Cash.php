@@ -85,6 +85,9 @@ class Cash extends Manage
                 throw new JSONException("该记录无法操作");
             }
 
+            //事务内、提现行已加锁：插件（如区块链钱包）领单/打款前锁的也是这一行，两边因此互斥，订阅方抛异常即否决
+            hook(\App\Consts\Hook::ADMIN_API_CASH_DECIDE_LOCKED, $cash, $status);
+
             $cash->arrive_time = Date::current();
 
             if ($status == 0) {
@@ -105,8 +108,8 @@ class Cash extends Manage
                 $cash->save();
                 $user = \App\Model\User::query()->lockForUpdate()->find($cash->user_id);
                 if ($user instanceof \App\Model\User) {
-                    //驳回钱款
-                    \App\Model\Bill::create($user, $cash->amount + (float)$cash->cost, \App\Model\Bill::TYPE_ADD, "兑现被拒绝", 1);
+                    //驳回钱款：退回的是会员自己的硬币，不计入累计收入（total_coin）
+                    \App\Model\Bill::create($user, $cash->amount + (float)$cash->cost, \App\Model\Bill::TYPE_ADD, "兑现被拒绝", 1, false);
                     ManageLog::log($this->getManage(), "驳回了用户($user->username)的提现");
                 }
             }

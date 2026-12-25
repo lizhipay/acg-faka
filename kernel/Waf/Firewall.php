@@ -36,7 +36,7 @@ class Firewall
     public function __construct()
     {
         if (!is_dir(BASE_PATH . "/runtime/waf")) mkdir(BASE_PATH . "/runtime/waf", 0777, true);
-        $this->cache = new Cache(BASE_PATH . "runtime/waf/PACKET", Cache::OPTIONS_STRING);
+        $this->cache = new Cache(BASE_PATH . "/runtime/waf/PACKET", Cache::OPTIONS_STRING);
     }
 
     private function HTMLPurifierInit(): void

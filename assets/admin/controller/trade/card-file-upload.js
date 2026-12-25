@@ -1139,6 +1139,20 @@ window.CardFileUploader = (() => {
      *   card_type dict gets kit.typeOption, its change() calls kit.switchType(form, value),
      *   kit.field() goes next to the secret textarea.
      */
+    // On a phone the cards come before the optional note, and what a row says already is not explained again
+    const PHONE_FIELDS = {
+        race: {placeholder: ''},
+        note: {placeholder: '选填'},
+        general_card: {complete: (form, dom) => dom.text(T('一行一张，付款后发出整行内容'))}
+    };
+
+    function arrange(fields) {
+        const list = fields.filter(Boolean);
+        if (!isMobileAdmin()) return list;
+        list.forEach(field => Object.assign(field, PHONE_FIELDS[field.name]));
+        return [...list.filter(field => field.name !== 'note'), ...list.filter(field => field.name === 'note')];
+    }
+
     function cardForm(options = {}) {
         let uploader = null;
         let saving = false;
@@ -1242,6 +1256,7 @@ window.CardFileUploader = (() => {
         return {
             route: SAVE_ROUTE,
             typeOption: {id: FILE_TYPE, name: '文件'},
+            arrange: arrange,
             switchType: switchType,
             submit: submit,
             renderComplete: renderComplete,

@@ -1,0 +1,213 @@
+/* One record: its page, with the extra parts members and products have (record-drawer/phone.js) */
+@media (max-width: 991.98px) {
+    /* A record the reader comes back to is simply there; one opened by a link has no list to show underneath */
+    html[data-admin-layout="mobile"][data-theme] .admin-mobile-overlay--record.is-still:not(.is-closing) { transition: none; }
+    html[data-admin-layout="mobile"][data-theme].admin-mobile-record-only :is(#pjax-container, [data-admin-mobile-heading]) { visibility: hidden; }
+
+    html[data-admin-layout="mobile"][data-theme] .admin-mobile-record__hero { display: flex; flex-direction: column; align-items: center; padding: 6px 12px 0; text-align: center; }
+    html[data-admin-layout="mobile"][data-theme] .admin-mobile-record__preview { margin: 0; border: 0; border-radius: 20px; padding: 0; background: none; }
+    html[data-admin-layout="mobile"][data-theme] .admin-mobile-record__media {
+        position: relative;
+        display: grid;
+        width: 72px;
+        height: 72px;
+        place-items: center;
+        border-radius: 20px;
+        background: var(--admin-mobile-surface);
+        color: var(--admin-mobile-muted);
+        overflow: hidden;
+    }
+    html[data-admin-layout="mobile"][data-theme] .admin-mobile-record__media.is-circle { border-radius: 50%; }
+    html[data-admin-layout="mobile"][data-theme] .admin-mobile-record__media > .admin-mobile-icon { width: 36px; height: 36px; stroke-width: 1.5; }
+    html[data-admin-layout="mobile"][data-theme] .admin-mobile-record__media > .admin-mobile-avatar { width: 100%; height: 100%; font-size: 30px; }
+    html[data-admin-layout="mobile"][data-theme] .admin-mobile-record__media > img { position: absolute; width: 100%; height: 100%; inset: 0; border-radius: inherit; object-fit: cover; opacity: 0; }
+    html[data-admin-layout="mobile"][data-theme] .admin-mobile-record__media.has-image { background: none; }
+    html[data-admin-layout="mobile"][data-theme] .admin-mobile-record__media.has-image > img { opacity: 1; }
+    html[data-admin-layout="mobile"][data-theme] .admin-mobile-record__media.has-image > .admin-mobile-icon { visibility: hidden; }
+    html[data-admin-layout="mobile"][data-theme] .admin-mobile-record__title { max-width: 100%; margin: 12px 0 0; color: var(--admin-mobile-text); font-size: 20px; font-weight: 600; line-height: 25px; overflow-wrap: anywhere; text-wrap: balance; }
+    html[data-admin-layout="mobile"][data-theme] .admin-mobile-record__title.is-long { font-size: 17px; line-height: 22px; }
+    html[data-admin-layout="mobile"][data-theme] .admin-mobile-record__note { margin: 2px 0 0; color: var(--admin-mobile-muted); font-size: 15px; line-height: 20px; overflow-wrap: anywhere; }
+    html[data-admin-layout="mobile"][data-theme] .admin-mobile-record__amount { max-width: 100%; margin-top: 2px; font-size: 34px; font-weight: 700; letter-spacing: -.02em; line-height: 41px; overflow-wrap: anywhere; }
+    html[data-admin-layout="mobile"][data-theme] .admin-mobile-record__amount.is-long { font-size: 28px; line-height: 34px; }
+    html[data-admin-layout="mobile"][data-theme] .admin-mobile-record__state { max-width: 100%; margin: 3px 0 0; color: var(--admin-mobile-muted); font-size: 15px; font-weight: 500; line-height: 20px; overflow-wrap: anywhere; }
+
+    html[data-admin-layout="mobile"][data-theme] .admin-mobile-record__tiles { display: grid; grid-auto-columns: minmax(0, 1fr); grid-auto-flow: column; gap: 8px; margin-top: 20px; }
+    html[data-admin-layout="mobile"][data-theme] .admin-mobile-record__tiles > button {
+        display: flex;
+        min-width: 0;
+        min-height: 68px;
+        flex-direction: column;
+        align-items: center;
+        gap: 5px;
+        margin: 0;
+        border: 0;
+        border-radius: 20px;
+        padding: 11.5px 4px;
+        background: var(--admin-mobile-surface);
+        color: var(--admin-mobile-primary-ink);
+        font-size: 13px;
+        font-weight: 500;
+        line-height: 16px;
+        transition: transform .3s var(--admin-mobile-spring);
+    }
+    html[data-admin-layout="mobile"][data-theme] .admin-mobile-record__tiles > button:active { transform: scale(.95); }
+    html[data-admin-layout="mobile"][data-theme] .admin-mobile-record__tiles > button.is-danger { color: var(--admin-mobile-danger-ink); }
+    html[data-admin-layout="mobile"][data-theme] .admin-mobile-record__tiles .admin-mobile-icon { width: 24px; height: 24px; stroke-width: 1.8; }
+    html[data-admin-layout="mobile"][data-theme] .admin-mobile-record__tiles > button:disabled { color: var(--admin-mobile-faint); }
+    html[data-admin-layout="mobile"][data-theme] .admin-mobile-record__tiles span { display: -webkit-box; max-width: 100%; overflow: hidden; hyphens: auto; overflow-wrap: anywhere; text-align: center; text-wrap: balance; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+    html[data-admin-layout="mobile"][data-theme] .admin-mobile-record > :is(.admin-mobile-record__hero, .admin-mobile-record__tiles, .md-rd-pane) + :is(.admin-mobile-section, .admin-mobile-group) { margin-top: 26px; }
+    html[data-admin-layout="mobile"][data-theme] .admin-mobile-record > .admin-mobile-group + .admin-mobile-section { margin-top: 16px; }
+
+    /* Fields: name on the left, value on the right; what does not fit goes underneath */
+    html[data-admin-layout="mobile"][data-theme] .admin-mobile-record__field .admin-mobile-row__text { flex: 0 1 auto; }
+    html[data-admin-layout="mobile"][data-theme] .admin-mobile-record__field .admin-mobile-row__value { max-width: none; flex: 1; overflow-wrap: anywhere; white-space: normal; }
+    html[data-admin-layout="mobile"][data-theme] .admin-mobile-record__field.is-stacked { flex-wrap: wrap; gap: 1px 12px; padding-block: 11px; }
+    html[data-admin-layout="mobile"][data-theme] .admin-mobile-record__field.is-stacked .admin-mobile-row__text { flex: 1 0 100%; color: var(--admin-mobile-muted); font-size: 14px; line-height: 19px; }
+    html[data-admin-layout="mobile"][data-theme] .admin-mobile-record__field.is-stacked .admin-mobile-row__value { color: var(--admin-mobile-text); text-align: start; white-space: pre-wrap; }
+    html[data-admin-layout="mobile"][data-theme] .admin-mobile-record__field.is-prose .admin-mobile-row__text { display: none; }
+    html[data-admin-layout="mobile"][data-theme] .admin-mobile-record__field.is-prose .admin-mobile-row__value { color: var(--admin-mobile-text); text-align: start; white-space: pre-wrap; }
+    html[data-admin-layout="mobile"][data-theme] .admin-mobile-record__quick .admin-mobile-row__text { flex: 1 0 auto; }
+    html[data-admin-layout="mobile"][data-theme] .admin-mobile-record__quick .admin-mobile-row__value { max-width: none; flex: 0 1 auto; }
+    html[data-admin-layout="mobile"][data-theme] .admin-mobile-record__copy { width: 18px; height: 18px; flex: none; color: var(--admin-mobile-faint); stroke-width: 1.9; }
+    html[data-admin-layout="mobile"][data-theme] .admin-mobile-record__pictures { flex-wrap: wrap; }
+    html[data-admin-layout="mobile"][data-theme] .admin-mobile-record__pictures > span:last-child { display: flex; flex-wrap: wrap; gap: 8px; }
+    html[data-admin-layout="mobile"][data-theme] .admin-mobile-record__pictures button { width: 56px; height: 56px; margin: 0; border: 0; border-radius: 12px; padding: 0; background: var(--admin-mobile-surface-2); overflow: hidden; }
+    html[data-admin-layout="mobile"][data-theme] .admin-mobile-record__pictures img { width: 100%; height: 100%; object-fit: cover; }
+    html[data-admin-layout="mobile"][data-theme] .admin-mobile-record__custom { padding: 16px 18px; font-size: 16px; line-height: 22px; overflow-wrap: anywhere; overflow-x: auto; }
+    html[data-admin-layout="mobile"][data-theme] .admin-mobile-record__custom img { max-width: 100%; height: auto; border-radius: 12px; }
+
+    html[data-admin-layout="mobile"][data-theme] .admin-mobile-list-field > input {
+        width: 100%;
+        height: 36px;
+        margin: 0;
+        border: 0;
+        outline: 0;
+        padding: 0;
+        background: none;
+        box-shadow: none;
+        color: var(--admin-mobile-text);
+        font-size: 17px;
+        line-height: 22px;
+    }
+
+    /* Links inside a record: a member's sponsor, the button beside a heading or an alert */
+    html[data-admin-layout="mobile"][data-theme] .admin-mobile-record :is(.md-rd-link, .admin-mobile-record__link) {
+        position: relative;
+        flex: none;
+        margin: 0;
+        border: 0;
+        padding: 0;
+        background: none;
+        color: var(--admin-mobile-primary-ink);
+        font: inherit;
+        text-decoration: none;
+    }
+    html[data-admin-layout="mobile"][data-theme] .admin-mobile-record :is(.md-rd-link, button.admin-mobile-record__link)::after { position: absolute; inset: -12px -8px; content: ""; }
+    html[data-admin-layout="mobile"][data-theme] .admin-mobile-record .admin-mobile-record__link.is-danger { color: var(--admin-mobile-danger-ink); }
+    html[data-admin-layout="mobile"][data-theme] .admin-mobile-record .admin-mobile-group__title { position: relative; z-index: 1; }
+    html[data-admin-layout="mobile"][data-theme] .admin-mobile-group__title .admin-mobile-record__link { font-size: 15px; font-weight: 500; line-height: 20px; }
+    html[data-admin-layout="mobile"][data-theme] .admin-mobile-record :is(.md-rd-link, .admin-mobile-record__link):active { opacity: .5; }
+
+    /* Key figures, two by two */
+    html[data-admin-layout="mobile"][data-theme] .admin-mobile-record__figures { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    html[data-admin-layout="mobile"][data-theme] .admin-mobile-record__figures > * {
+        position: relative;
+        display: flex;
+        min-width: 0;
+        min-height: 86px;
+        flex-direction: column;
+        justify-content: center;
+        margin: 0;
+        border: 0;
+        padding: 13px 18px;
+        background: none;
+        color: var(--admin-mobile-text);
+        text-align: start;
+    }
+    html[data-admin-layout="mobile"][data-theme] .admin-mobile-record__figures > button:active { background: var(--admin-mobile-press); }
+    html[data-admin-layout="mobile"][data-theme] .admin-mobile-record__figures > * > * { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    html[data-admin-layout="mobile"][data-theme] .admin-mobile-record__figures span { color: var(--admin-mobile-muted); font-size: 13px; line-height: 18px; }
+    html[data-admin-layout="mobile"][data-theme] .admin-mobile-record__figures strong { font-size: 20px; font-weight: 600; letter-spacing: -.01em; line-height: 25px; }
+    html[data-admin-layout="mobile"][data-theme] .admin-mobile-record__figures strong.is-long { font-size: 17px; }
+    html[data-admin-layout="mobile"][data-theme] .admin-mobile-record__figures strong.is-longest { font-size: 14px; }
+    html[data-admin-layout="mobile"][data-theme] .admin-mobile-record__figures strong :is(span, b) { color: inherit; font: inherit; }
+    html[data-admin-layout="mobile"][data-theme] .admin-mobile-record__figures small { color: var(--admin-mobile-muted); font-size: 12px; line-height: 16px; white-space: normal; }
+    html[data-admin-layout="mobile"][data-theme] .admin-mobile-record__figures > :nth-child(2n)::before { position: absolute; top: 14px; bottom: 14px; left: 0; width: .5px; background: var(--admin-mobile-line); content: ""; }
+    html[data-admin-layout="mobile"][data-theme] .admin-mobile-record__figures > :nth-child(n + 3)::after { position: absolute; top: 0; right: 18px; left: 18px; height: .5px; background: var(--admin-mobile-line); content: ""; }
+
+    /* What belongs to a record, one kind at a time. The row of names stays below the bar */
+    html[data-admin-layout="mobile"][data-theme] .admin-mobile-record__tabs {
+        position: sticky;
+        z-index: 3;
+        top: 0;
+        display: flex;
+        gap: 8px;
+        margin: 18px calc((var(--admin-mobile-gutter) + var(--admin-mobile-safe-right)) * -1) 0 calc((var(--admin-mobile-gutter) + var(--admin-mobile-safe-left)) * -1);
+        padding: 8px var(--admin-mobile-gutter) 6px;
+        background: var(--admin-mobile-bg);
+        overflow-x: auto;
+        overscroll-behavior-x: contain;
+        scrollbar-width: none;
+    }
+    html[data-admin-layout="mobile"][data-theme] .admin-mobile-record__tabs + .md-rd-pane { padding-top: 6px; }
+    html[data-admin-layout="mobile"][data-theme] .admin-mobile-record__tabs + .md-rd-pane > .admin-mobile-section:first-child { padding-top: 6px; }
+    html[data-admin-layout="mobile"][data-theme] .md-rd-pane > .admin-mobile-group + .admin-mobile-section { margin-top: 26px; }
+    html[data-admin-layout="mobile"][data-theme] .admin-mobile-record__tabs::-webkit-scrollbar { display: none; }
+    html[data-admin-layout="mobile"][data-theme] .admin-mobile-record__tabs > .admin-mobile-chip { flex: none; }
+    html[data-admin-layout="mobile"][data-theme] .admin-mobile-record__tabs small { color: var(--admin-mobile-muted); font-size: 13px; font-weight: 500; line-height: 18px; }
+    html[data-admin-layout="mobile"][data-theme] .admin-mobile-record__tabs .is-active small { color: inherit; }
+    html[data-admin-layout="mobile"][data-theme] .admin-mobile-record__tabs small:empty { display: none; }
+    html[data-admin-layout="mobile"][data-theme] .admin-mobile-record .admin-mobile-card-line.is-words > small { overflow-wrap: anywhere; white-space: normal; }
+    html[data-admin-layout="mobile"][data-theme] .admin-mobile-record__none { display: grid; min-height: 88px; align-content: center; gap: 2px; padding: 18px; color: var(--admin-mobile-muted); font-size: 16px; line-height: 21px; text-align: center; }
+    html[data-admin-layout="mobile"][data-theme] .admin-mobile-record__none small { font-size: 14px; line-height: 19px; }
+    html[data-admin-layout="mobile"][data-theme] .admin-mobile-record .admin-mobile-row > small { color: var(--admin-mobile-muted); font-size: 14px; }
+
+    /* Products: path of the category, stock and sales */
+    html[data-admin-layout="mobile"][data-theme] .md-rdc-path__sep { margin: 0 4px; }
+    html[data-admin-layout="mobile"][data-theme] .admin-mobile-record .md-rdc-cover { margin: 0; border: 0; border-radius: 20px; padding: 0; background: none; }
+    html[data-admin-layout="mobile"][data-theme] .md-rdc-amount { display: inline-flex; align-items: baseline; gap: 8px; }
+    html[data-admin-layout="mobile"][data-theme] .md-rdc-amount small { font-size: 14px; }
+    html[data-admin-layout="mobile"][data-theme] .md-rdc-stock__figures { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+    html[data-admin-layout="mobile"][data-theme] .md-rdc-figure { display: flex; min-width: 0; flex-direction: column; }
+    html[data-admin-layout="mobile"][data-theme] .md-rdc-figure__label { display: inline-flex; align-items: center; gap: 6px; color: var(--admin-mobile-muted); font-size: 13px; line-height: 18px; }
+    html[data-admin-layout="mobile"][data-theme] .md-rdc-figure__value { font-size: 20px; font-weight: 600; font-variant-numeric: tabular-nums; line-height: 25px; }
+    html[data-admin-layout="mobile"][data-theme] .md-rdc-dot { width: 8px; height: 8px; flex: none; border-radius: 50%; }
+    html[data-admin-layout="mobile"][data-theme] .md-rdc-bar { display: flex; width: 100%; height: 6px; gap: 2px; margin: 5px 0 3px; border-radius: 3px; background: var(--admin-mobile-surface-2); overflow: hidden; }
+    html[data-admin-layout="mobile"][data-theme] .md-rdc-bar.is-lg { height: 10px; margin: 14px 0 2px; border-radius: 5px; }
+    html[data-admin-layout="mobile"][data-theme] .md-rdc-bar__seg { min-width: 3px; height: 100%; flex: 1 1 0; }
+    html[data-admin-layout="mobile"][data-theme] :is(.md-rdc-bar__seg.is-unsold, .is-unsold .md-rdc-dot) { background: var(--admin-mobile-primary); }
+    html[data-admin-layout="mobile"][data-theme] :is(.md-rdc-bar__seg.is-locked, .is-locked .md-rdc-dot) { background: var(--admin-mobile-warning); }
+    html[data-admin-layout="mobile"][data-theme] :is(.md-rdc-bar__seg.is-sold, .is-sold .md-rdc-dot) { background: var(--admin-mobile-faint); }
+    html[data-admin-layout="mobile"][data-theme] .md-rd-trend { display: flex; height: 112px; align-items: flex-end; gap: 5px; touch-action: pan-y; }
+    html[data-admin-layout="mobile"][data-theme] .md-rd-trend__bar { min-height: 3px; flex: 1; border-radius: 4px; background: color-mix(in srgb, var(--admin-mobile-primary) 26%, transparent); }
+    html[data-admin-layout="mobile"][data-theme] .md-rd-trend__bar.is-today { background: var(--admin-mobile-primary); }
+    html[data-admin-layout="mobile"][data-theme] .md-rd-trend__axis { display: flex; justify-content: space-between; margin-top: 8px; color: var(--admin-mobile-muted); font-size: 12px; line-height: 16px; }
+    html[data-admin-layout="mobile"][data-theme] .md-rdc-readout { font-size: 13px; font-weight: 400; font-variant-numeric: tabular-nums; }
+    html[data-admin-layout="mobile"][data-theme] .md-rdc-readout b { font-weight: 600; }
+    html[data-admin-layout="mobile"][data-theme] .md-rdc-qr { display: flex; flex-direction: column; align-items: center; padding: 8px 0 12px; text-align: center; }
+    html[data-admin-layout="mobile"][data-theme] .md-rdc-qr__code { margin-bottom: 16px; border-radius: 26px; padding: 22px; background: #fff; }
+    html[data-admin-layout="mobile"][data-theme] .md-rdc-qr__code img { display: block; width: 208px; height: 208px; }
+    html[data-admin-layout="mobile"][data-theme] .md-rdc-qr__name { max-width: 100%; font-size: 17px; font-weight: 600; line-height: 22px; overflow-wrap: anywhere; }
+    html[data-admin-layout="mobile"][data-theme] .md-rdc-qr__link { max-width: 100%; margin-top: 2px; color: var(--admin-mobile-muted); font-size: 14px; line-height: 19px; overflow-wrap: anywhere; }
+
+    /* The member a message goes to, inside its form */
+    html[data-admin-layout="mobile"][data-theme] .md-rd-compose-to { border-radius: var(--admin-mobile-radius); padding: 15px 18px; background: var(--admin-mobile-surface); font-size: 17px; line-height: 22px; overflow-wrap: anywhere; }
+
+    /* The shape of a record while it is on its way */
+    html[data-admin-layout="mobile"][data-theme] .admin-mobile-record__bones { display: flex; flex-direction: column; align-items: center; animation: admin-mobile-record-wait .3s .16s backwards; }
+    html[data-admin-layout="mobile"][data-theme] .admin-mobile-record__bones > i { width: 120px; height: 14px; margin-top: 10px; border-radius: 7px; background: var(--admin-mobile-surface-2); }
+    html[data-admin-layout="mobile"][data-theme] .admin-mobile-record__bones > .is-picture { width: 72px; height: 72px; margin-top: 6px; border-radius: 20px; }
+    html[data-admin-layout="mobile"][data-theme] .admin-mobile-record--user .is-picture { border-radius: 50%; }
+    html[data-admin-layout="mobile"][data-theme] .admin-mobile-record__bones > .is-title { width: 148px; height: 18px; margin-top: 16px; border-radius: 9px; }
+    html[data-admin-layout="mobile"][data-theme] .admin-mobile-record__bones > .is-amount { width: 190px; height: 28px; border-radius: 10px; }
+    html[data-admin-layout="mobile"][data-theme] .admin-mobile-record__bones > div { width: 100%; }
+    html[data-admin-layout="mobile"][data-theme] .admin-mobile-record__bones > div:not(.admin-mobile-group) { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-top: 24px; }
+    html[data-admin-layout="mobile"][data-theme] .admin-mobile-record__bones > div > i { height: 68px; border-radius: 20px; background: var(--admin-mobile-surface); }
+    html[data-admin-layout="mobile"][data-theme] .admin-mobile-record__bones > .admin-mobile-group { margin-top: 26px; }
+}
+
+@keyframes admin-mobile-record-wait { from { opacity: 0; } }
+
+@media (max-width: 350px) {
+    html[data-admin-layout="mobile"][data-theme] .admin-mobile-record__title.is-long { font-size: 16px; line-height: 21px; }
+}

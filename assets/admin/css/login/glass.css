@@ -621,15 +621,16 @@ html[data-ink="dark"]:not([data-theme="dark"]) .lk-check input {
   display: none;
 }
 
-/* mobile-only full width button; app.css reveals it */
-.lk-submit {
+/* mobile-only full width button and one box per digit of the code; app.css reveals them */
+.lk-submit,
+.lk-cells {
   display: none;
 }
 
 /* ---------- menu extras (top right) ---------- */
 .lk-extras {
   position: fixed;
-  top: max(16px, env(safe-area-inset-top));
+  top: max(16px, var(--lk-safe-top));
   right: max(18px, env(safe-area-inset-right));
   z-index: 40;
   display: flex;
@@ -777,7 +778,7 @@ html:not([data-theme-pref]) .lk-orb__ico[data-pref="auto"] {
 
 /* ---------- notifications (toastr) as glass banners ---------- */
 .lk #toast-container {
-  top: max(16px, env(safe-area-inset-top));
+  top: max(16px, var(--lk-safe-top));
   right: max(16px, env(safe-area-inset-right));
 }
 

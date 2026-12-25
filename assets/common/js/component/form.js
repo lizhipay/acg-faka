@@ -13,6 +13,9 @@ class Form {
         this.layuiEvents = [];
         this.tipIndexes = new Set();
         this.isDestroyed = false;
+        this.shownSecrets = null;
+        // Rows of a grouped list on the mobile admin (assets/admin/js/mobile/fields.js); the desktop markup is untouched
+        this.mobile = window.AdminMobile?.isEnabled?.() === true;
 
         //html editor register
         if (window.ace && ace.config) {
@@ -25,7 +28,7 @@ class Form {
             if (item.hide === true) {
                 item.name = "";
             }
-            let d = `<div class="layui-card-body"><form class="layui-form layui-form-pane ${this.unique + index}" lay-filter="${this.unique + index}">`;
+            let d = `<div class="layui-card-body"><form class="layui-form ${this.mobile ? 'admin-mobile-fields' : 'layui-form-pane'} ${this.unique + index}" lay-filter="${this.unique + index}">`;
 
             item.form.forEach((form, ix) => {
                 form.title && (form.title = i18n(form.title));
@@ -118,6 +121,73 @@ class Form {
 
     setIndex(index) {
         this.index = index;
+    }
+
+    /**
+     * opt.secrets = {names: {field: type}, url, data, reveal?} lists the credentials the server keeps to itself. Their fields
+     * arrive empty, say that something is stored, and keep it when left empty.
+     */
+    keepsSecret(name) {
+        const names = this.opt.secrets?.names;
+        return !!names && Object.prototype.hasOwnProperty.call(names, name) && !this.shownSecrets;
+    }
+
+    secretHint(form) {
+        if (!this.keepsSecret(form.name)) {
+            return form.placeholder;
+        }
+        return this.mobile ? i18n('已设置') : i18n('已设置，不修改请留空');
+    }
+
+    secretButton(form) {
+        return this.keepsSecret(form.name) ? `<button type="button" class="component-secret">${i18n('查看')}</button>` : '';
+    }
+
+    /** Reading stored credentials back takes the login password */
+    revealSecrets() {
+        const secrets = this.opt.secrets;
+        util._verifyDialog({
+            title: '查看密钥',
+            desc: i18n('请输入后台登录密码，确认是你本人'),
+            password: true,
+            url: secrets.url,
+            data: secrets.data,
+            done: res => this.showSecrets(res?.data?.secrets ?? {})
+        });
+    }
+
+    showSecrets(values) {
+        if (this.isDestroyed) {
+            return;
+        }
+        this.shownSecrets = values;
+        this.opt.assign && Object.assign(this.opt.assign, values);
+        typeof this.opt.secrets.reveal === 'function' && this.opt.secrets.reveal(values);
+        const root = $('.' + this.unique);
+        root.find('.component-secret').remove();
+        Object.keys(values).forEach(name => {
+            const form = this.form[name];
+            const control = root.find('input, textarea').filter((_, element) => element.name === name);
+            if (!form || !control.length) {
+                return;
+            }
+            control.attr('placeholder', form.placeholder ?? '');
+            control.attr('type') === 'password' && control.attr('type', 'text');
+            // What was typed in the meantime is newer than what is stored
+            if (control.val() === '') {
+                control.val(String(values[name] ?? '')).trigger('input').trigger('change');
+            }
+        });
+    }
+
+    /** Credentials that were shown and then emptied: the only ones the server may delete */
+    clearedSecrets(data) {
+        return Object.keys(this.shownSecrets ?? {}).filter(name => data[name] === '');
+    }
+
+    submitUrl(url, data) {
+        const cleared = this.clearedSecrets(data);
+        return cleared.length ? url + (url.indexOf('?') < 0 ? '?' : '&') + 'cleared=' + encodeURIComponent(cleared.join(',')) : url;
     }
 
     getIndex() {
@@ -266,14 +336,14 @@ class Form {
             for (let j = 0; j < item.form.length; j++) {
                 let form = item.form[j];
                 let value = util.parseStringObject(data, util.replaceDotWithHyphen(form.name));
-                if (form.required === true && value === "") {
-                    layer.msg(`「${form.title ? util.plainText(form.title) : form.name}」${i18n('不能为空值')}`);
+                if (form.required === true && value === "" && !this.keepsSecret(form.name)) {
+                    this.reject(form, i, i18n('不能为空值'), `「${form.title ? util.plainText(form.title) : form.name}」${i18n('不能为空值')}`);
                     return false;
                 }
                 if (form.regex && value) {
                     const pattern = new RegExp(form.regex.value);
                     if (!pattern.test(value)) {
-                        layer.msg(`${form.regex.message}`);
+                        this.reject(form, i, i18n(form.regex.message), `${form.regex.message}`);
                         return false;
                     }
                 }
@@ -282,8 +352,22 @@ class Form {
         return true;
     }
 
+    /** The mobile form shows the reason below the row; everywhere else it is a message in the middle of the screen */
+    reject(form, tabIndex, reason, text) {
+        if (this.mobile && window.AdminMobile?.rejectField?.(this, form, tabIndex, reason)) {
+            return;
+        }
+        layer.msg(text);
+    }
+
     getBlockHtml(form, widgetHtml = "") {
         const title = form.title || '';
+        if (this.mobile) {
+            return `<div class="layui-form-item admin-mobile-field block-${form.name} ${this.data[form.name]['hide']}" data-admin-mobile-field="${this.escapeAttribute(form.type)}">
+            <label class="admin-mobile-field__label ${this.data[form.name].titleHide}">${title}${form.required === true ? '<span class="admin-mobile-field__required" aria-hidden="true"></span>' : ''}</label>
+            <div class="layui-input-block admin-mobile-field__control component-${form.name} component-content">${widgetHtml}</div>
+            </div>`;
+        }
         return `<div class="layui-form-item block-${form.name} ${this.data[form.name]['hide']}">
             <label class="layui-form-label ${this.data[form.name].titleHide}">${title}${form.required === true ? util.icon('fa-duotone fa-regular fa-asterisk text-danger fs-10 ms-1 icon-top-2') : ''}</label>
             <div class="${this.data[form.name].blockMarginZero} layui-input-block component-${form.name} component-content" >
@@ -296,7 +380,7 @@ class Form {
         const passwordAttributes = type === 'password'
             ? ' autocomplete="new-password" autocapitalize="none" spellcheck="false"'
             : '';
-        return this.getBlockHtml(form, `<input ${form.disabled ? "disabled" : ""} name="${this.escapeAttribute(form.name)}" placeholder="${this.escapeAttribute(form.placeholder)}" type="${this.escapeAttribute(type)}" class="layui-input" value="${this.escapeAttribute(form.default)}"${passwordAttributes}>`);
+        return this.getBlockHtml(form, `<input ${form.disabled ? "disabled" : ""} name="${this.escapeAttribute(form.name)}" placeholder="${this.escapeAttribute(this.secretHint(form))}" type="${this.escapeAttribute(type)}" class="layui-input" value="${this.escapeAttribute(form.default)}"${passwordAttributes}>${this.secretButton(form)}`);
     }
 
     selectHtml(form) {
@@ -308,7 +392,7 @@ class Form {
     }
 
     textareaHtml(form) {
-        return this.getBlockHtml(form, `<textarea ${form.disabled ? "disabled" : ""} ${form.hasOwnProperty('height') ? 'style="height:' + (Number.isInteger(form.height) ? form.height + "px" : form.height) + '"' : ''} name="${this.escapeAttribute(form.name)}" placeholder="${this.escapeAttribute(form.placeholder)}" class="layui-textarea">${this.escapeAttribute(form.default)}</textarea>`);
+        return this.getBlockHtml(form, `<textarea ${form.disabled ? "disabled" : ""} ${form.hasOwnProperty('height') ? 'style="height:' + (Number.isInteger(form.height) ? form.height + "px" : form.height) + '"' : ''} name="${this.escapeAttribute(form.name)}" placeholder="${this.escapeAttribute(this.secretHint(form))}" class="layui-textarea">${this.escapeAttribute(form.default)}</textarea>${this.secretButton(form)}`);
     }
 
     editorHtml(form) {
@@ -876,6 +960,10 @@ class Form {
                     return;
                 }
                 let percent = n + '%';
+                if (this.mobile) {
+                    imageContainer.html(n >= 100 ? '<span class="admin-mobile-spinner"></span>' : '<span class="admin-mobile-field__progress">' + percent + '</span>');
+                    return;
+                }
                 imageContainer.html('<div class="layui-progress layui-progress-fileUpload" lay-showpercent="true"><div class="layui-progress-bar" lay-percent="' + percent + '" style="width: ' + percent + ';"><span class="layui-progress-text">' + (n >= 100 ? 'RTX4090TI渲染中..' : percent) + '</span></div></div>');
             }
         });
@@ -946,6 +1034,10 @@ class Form {
                 }
                 let uploadProgress = util.getUploadProgress(fileSize, startTime, n / 100);
                 let instance = fileContainer.find('.file-upload');
+                if (this.mobile) {
+                    instance.html('<span class="admin-mobile-field__progress">' + (n >= 100 ? i18n('处理中') : n + '%') + '</span>');
+                    return;
+                }
 
                 let percent = '<span class="block-size-22 text-color-d044f1">' + util.icon("icon-round-loading", "icon-spin") + ' 进度:' + n + '%</span>' +
                     '<span class="block-size-22 text-color-ff7991">' + util.icon("icon-119") + ' 上行:' + uploadProgress.speed + '</span>' +
@@ -1113,6 +1205,7 @@ class Form {
             return;
         }
         let opt = this.opt;
+        $('.' + this.unique).on('click', '.component-secret', () => this.revealSecrets());
         opt.tab.forEach((item, index) => {
             item.form.forEach((form, ix) => {
                 //   (opt.hasOwnProperty('assign') && opt.assign.hasOwnProperty(form.name)) && (form.default = opt.assign[form.name]);
@@ -1188,28 +1281,21 @@ class Form {
         }
 
         const components = $('.' + this.unique + ' .component-' + form.name);
-        const mobileLayout = document.documentElement.getAttribute('data-admin-layout') === 'mobile';
 
-        if (mobileLayout) {
-            const helpText = String(i18n(form.tips) ?? '').replace(/<br\s*\/?>/gi, '\n');
+        if (this.mobile) {
+            // Treat plugin-provided tips as text. This keeps help readable
+            // without allowing markup or scripts to execute in the form.
+            const template = document.createElement('template');
+            template.innerHTML = String(i18n(form.tips) ?? '').replace(/<br\s*\/?>/gi, '\n');
+            const helpText = template.content.textContent.trim();
             components.each(function () {
                 const component = $(this);
-                const item = component.closest('.layui-form-item');
-                let help = item.children('.admin-mobile-form-help').filter(function () {
-                    return $(this).attr('data-admin-mobile-help-for') === form.name;
-                }).first();
-
+                let help = component.siblings('.admin-mobile-form-help').first();
                 if (!help.length) {
-                    help = $('<small>', {
-                        class: 'admin-mobile-form-help',
-                        'data-admin-mobile-help-for': form.name
-                    });
+                    help = $('<small>', {class: 'admin-mobile-form-help'});
                     component.after(help);
                 }
-
-                // Treat plugin-provided tips as text. This keeps help readable
-                // without allowing markup or scripts to execute in the form.
-                help.text(helpText);
+                help.attr('data-admin-mobile-help-for', form.name).text(helpText);
             });
             return;
         }
@@ -1594,6 +1680,7 @@ class Form {
                         return;
                     }
                     _this.setImage(form.name, data.url);
+                    _this.mobile && window.AdminMobile.touchPopup($externalInput[0]);
                     form.change && form.change(_this, data.url, {
                         append: {thumb_url: data.url}
                     });
@@ -1607,7 +1694,8 @@ class Form {
                                 title: false,
                                 name: "url",
                                 type: "input",
-                                placeholder: "图片外链，需要 http:// 或 https:// 开头",
+                                placeholder: _this.mobile ? "https://" : "图片外链，需要 http:// 或 https:// 开头",
+                                inputmode: "url",
                                 tips: "图片外链，需要 http:// 或 https:// 开头",
                                 default: defaultUrl
                             }
@@ -1661,6 +1749,7 @@ class Form {
                                                 events: {
                                                     'click .photo-album-selected': (event, path, item) => {
                                                         _this.setImage(form.name, path);
+                                                        _this.mobile && window.AdminMobile.touchPopup($photoAlbum[0]);
                                                         layer.close(popupIndex);
                                                         form.change && form.change(_this, path, {
                                                             append: {thumb_url: item.thumb_url ?? path}
@@ -1880,7 +1969,7 @@ class Form {
             });
         }
 
-        this.attributeConfig[name].allowEmpty && this.mountAttributeAdder(form.name);
+        (this.mobile || this.attributeConfig[name].allowEmpty) && this.mountAttributeAdder(form.name);
 
         form.complete && form.complete(this, form.default);
         layui.form.render();
@@ -1897,6 +1986,7 @@ class Form {
         if (container.find('.widget-attr-adder').length) {
             return;
         }
+        this.mobile && container.toggleClass('admin-mobile-attribute--required', !this.attributeConfig[name].allowEmpty);
         container.append('<a href="#" data-acg-noop class="widget-attr-adder">'
             + '<i class="layui-icon">&#xe61f;</i> ' + i18n('添加') + '</a>');
         container.find('.widget-attr-adder').click(function () {

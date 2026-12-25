@@ -4,7 +4,9 @@ declare(strict_types=1);
 namespace App\Service\Bind;
 
 use App\Consts\Hook;
+use App\Entity\CustomPrice;
 use App\Entity\PayEntity;
+use App\Entity\PriceFor;
 use App\Model\Bill;
 use App\Model\Business;
 use App\Model\BusinessLevel;
@@ -41,6 +43,7 @@ use Kernel\Exception\RuntimeException;
 use Kernel\Util\Arr;
 use Kernel\Util\Context;
 use Kernel\Util\Decimal;
+use Kernel\Util\Plugin;
 use Kernel\Waf\Firewall;
 
 class Order implements \App\Service\Order
@@ -181,12 +184,20 @@ class Order implements \App\Service\Order
             }
         }
 
+        $source = $commodity;
         $commodity = clone $commodity;
 
         $userDefinedConfig = Commodity::parseGroupConfig((string)$commodity->level_price, $group);
 
-        $this->parseConfig($commodity, $group);
+        $this->mergeLevelConfig($commodity, $group);
         $config = (array)$commodity->config;
+
+        $for = PriceFor::buyer($owner);
+        if ($this->customPrice($commodity, $group, $for)?->covers($race, $sku)) {
+            //有专属价就和下单用同一套算法，别在这里再写一份
+            $total = (float)$this->valuation($source, $num, $race, $sku, null, null, $group, $for);
+            return (int)(string)(($total + $num * $premium) * 100) / 100;
+        }
 
         //会员价留空(0)时回退零售价，避免"忘填会员价 = 登录用户 0 元白嫖"
         $price = $owner == 0 ? $commodity->price : $commodity->memberPrice();
@@ -242,7 +253,7 @@ class Order implements \App\Service\Order
         return (int)(string)(($num * $price) * 100) / 100;
     }
 
-    public function valuation(Commodity|int $commodity, int $num = 1, ?string $race = null, ?array $sku = [], ?int $cardId = null, ?string $coupon = null, ?UserGroup $group = null): string
+    public function valuation(Commodity|int $commodity, int $num = 1, ?string $race = null, ?array $sku = [], ?int $cardId = null, ?string $coupon = null, ?UserGroup $group = null, ?PriceFor $for = null): string
     {
         if (is_int($commodity)) {
             $commodity = Commodity::query()->find($commodity);
@@ -267,7 +278,13 @@ class Order implements \App\Service\Order
             $price = new Decimal($levelPrice['amount'], 2);
         }
 
-        $this->parseConfig($commodity, $group);
+        $this->mergeLevelConfig($commodity, $group);
+
+        //会员专属价：填了的部分是最终价，单独记在 $fixed，不套批发价和会员组折扣；没填的部分照旧算，最后相加
+        $for ??= PriceFor::current($group);
+        $custom = $this->customPrice($commodity, $group, $for);
+        $fixed = null;
+        $tier = false;
 
         if (!empty($race) && !empty($commodity->config['category'])) {
             $_race = $commodity->config['category'];
@@ -284,6 +301,7 @@ class Order implements \App\Service\Order
                     foreach ($list as $k => $v) {
                         if ($num >= $k) {
                             $price = (new Decimal($v, 2));
+                            $tier = true;
                             break;
                         }
                     }
@@ -298,9 +316,20 @@ class Order implements \App\Service\Order
                 foreach ($list as $k => $v) {
                     if ($num >= $k) {
                         $price = (new Decimal($v, 2));
+                        $tier = true;
                         break;
                     }
                 }
+            }
+        }
+
+        $own = $custom?->base($race);
+        if ($own !== null) {
+            $tierWins = $tier && $custom->allowsWholesale()
+                && bccomp($this->levelDiscount($commodity, $group, $price)->getAmount(), $own, 2) < 0;
+            if (!$tierWins) {
+                $fixed = new Decimal($own, 2);
+                $price = new Decimal("0", 2);
             }
         }
 
@@ -314,6 +343,12 @@ class Order implements \App\Service\Order
 
                 if (!isset($_sku[$k][$v])) {
                     throw new JSONException("此SKU不存在[" . $this->echoSafe($v) . "]");
+                }
+
+                $own = $custom?->premium((string)$k, (string)$v);
+                if ($own !== null) {
+                    $fixed = ($fixed ?? new Decimal("0", 2))->add($own);
+                    continue;
                 }
 
                 $_sku_price = $_sku[$k][$v] ?: 0;
@@ -345,17 +380,10 @@ class Order implements \App\Service\Order
 
         //会员等级折扣禁用（level_disable）只跳过「会员分组折扣」，不影响优惠券——历史上这里直接 return，
         //把下面整段优惠券校验也一并跳过了，导致带券的 level_disable 商品可绕过归属校验。
-        if ($commodity->level_disable != 1 && $group && is_array($group->discount_config)) {
-            $discountConfig = $group->discount_config;
-            asort($discountConfig);
-            $commodityGroups = CommodityGroup::query()->whereIn("id", array_keys($discountConfig))->get();
+        $price = $this->levelDiscount($commodity, $group, $price);
 
-            foreach ($commodityGroups as $commodityGroup) {
-                if (is_array($commodityGroup->commodity_list) && in_array($commodity->id, $commodityGroup->commodity_list)) {
-                    $price = $price->mul((new Decimal($discountConfig[$commodityGroup->id], 3))->div(100)->getAmount());
-                    break;
-                }
-            }
+        if ($fixed !== null) {
+            $price = $price->add($fixed->getAmount());
         }
 
         //优惠券：无论会员等级折扣是否禁用、无论购买数量，只要带了券就必须完整校验（商品券开关 + 单件限制 +
@@ -368,6 +396,10 @@ class Order implements \App\Service\Order
             }
             if ($num != 1) {
                 throw new JSONException("优惠券仅限购买单件商品时使用");
+            }
+            //只拦买家自己：分站和推广人的拿货价也带着这张券算，在那里报错会让别人的单下不了
+            if ($fixed !== null && !$custom->allowsCoupon() && $for->role === PriceFor::BUYER) {
+                throw new JSONException(CustomPrice::COUPON_REFUSED);
             }
             $voucher = Coupon::query()->where("code", $coupon)->first();
             if (!$voucher) {
@@ -384,6 +416,51 @@ class Order implements \App\Service\Order
         }
 
         return $price->mul($num)->getAmount();
+    }
+
+    /** 会员组折扣：商品在哪个折扣组里就按那组打折，商品禁用了等级折扣则原样返回 */
+    private function levelDiscount(Commodity $commodity, ?UserGroup $group, Decimal $price): Decimal
+    {
+        if ($commodity->level_disable == 1 || !$group || !is_array($group->discount_config)) {
+            return $price;
+        }
+
+        $discountConfig = $group->discount_config;
+        asort($discountConfig);
+        $commodityGroups = CommodityGroup::query()->whereIn("id", array_keys($discountConfig))->get();
+
+        foreach ($commodityGroups as $commodityGroup) {
+            if (is_array($commodityGroup->commodity_list) && in_array($commodity->id, $commodityGroup->commodity_list)) {
+                return $price->mul((new Decimal($discountConfig[$commodityGroup->id], 3))->div(100)->getAmount());
+            }
+        }
+
+        return $price;
+    }
+
+    public function customPrice(Commodity $commodity, ?UserGroup $group, ?PriceFor $for = null): ?CustomPrice
+    {
+        if (getHookNum(Hook::SERVICE_ORDER_PRICE) <= 0) {
+            return null;
+        }
+        $for ??= PriceFor::current($group);
+        if ($for->userId <= 0) {
+            return null;
+        }
+        if (!is_array($commodity->config)) {
+            $commodity = clone $commodity;
+            $this->mergeLevelConfig($commodity, $group);
+        }
+
+        $custom = new CustomPrice($commodity, $group, $for);
+        //别的插件会在自己的钩子里问价，分发完要把「当前插件」还给它，否则它接着渲染页面会找错目录
+        $plugin = Plugin::$currentPluginName;
+        try {
+            hook(Hook::SERVICE_ORDER_PRICE, $custom);
+        } finally {
+            Plugin::$currentPluginName = $plugin;
+        }
+        return $custom->isEmpty() ? null : $custom;
     }
 
     /**
@@ -502,7 +579,17 @@ class Order implements \App\Service\Order
         return $price->getAmount();
     }
 
-    public function parseConfig(Commodity &$commodity, ?UserGroup $group): void
+    public function parseConfig(Commodity &$commodity, ?UserGroup $group, ?PriceFor $for = null): void
+    {
+        $this->mergeLevelConfig($commodity, $group);
+        $custom = $this->customPrice($commodity, $group, $for);
+        if ($custom) {
+            $commodity->config = $custom->overlay(fn(mixed $tier): string => $this->levelDiscount($commodity, $group, new Decimal($tier, 2))->getAmount());
+        }
+    }
+
+    /** 把商品配置解析成数组，并入会员等级的独立配置 */
+    private function mergeLevelConfig(Commodity $commodity, ?UserGroup $group): void
     {
         $parseConfig = Ini::toArray((string)$commodity->config);
 
@@ -816,7 +903,7 @@ class Order implements \App\Service\Order
         }
 
         $configCommodity = clone $commodity;
-        $this->parseConfig($configCommodity, $userGroup);
+        $this->mergeLevelConfig($configCommodity, $userGroup);
         $commodityConfig = is_array($configCommodity->config) ? $configCommodity->config : [];
 
         //类型与规格只收这件商品（按当前会员组）配置里有的。以前没配置的也照存进订单，
@@ -863,7 +950,7 @@ class Order implements \App\Service\Order
 
         PurchaseLimit::assert($commodity, (int)$owner, (int)$num);
 
-        $amount = $this->valuation($commodity, $num, $race, $sku, $cardId, $coupon, $userGroup);
+        $amount = $this->valuation($commodity, $num, $race, $sku, $cardId, $coupon, $userGroup, PriceFor::buyer($user));
         //对接商品的上游实时报价（询价失败为 0）；下面的 getCost 兜底只是本地估算，不能拿来判断亏本
         $quotedRent = $rent;
         $rent == 0 && $rent = $this->getCost($commodity, $num, $race, $sku, $cardId);
@@ -880,7 +967,7 @@ class Order implements \App\Service\Order
                 $amount = $shopService->getSubstationPrice($commodity, $amount);
                 $_userGroup = UserGroup::get($_user->recharge);
 
-                $rebate = (new Decimal($amount))->sub($this->valuation($commodity, $num, $race, $sku, $cardId, $coupon, $_userGroup))->getAmount();
+                $rebate = (new Decimal($amount))->sub($this->valuation($commodity, $num, $race, $sku, $cardId, $coupon, $_userGroup, PriceFor::substation($_user)))->getAmount();
             }
         } else {
             if ($commodity->owner > 0) {
@@ -908,13 +995,14 @@ class Order implements \App\Service\Order
         } else {
             $x_userGroup = UserGroup::get($x_user->recharge);
 
-            $x_amount = $this->valuation($commodity, $num, $race, $sku, $cardId, $coupon, $x_userGroup);
+            $x_amount = $this->valuation($commodity, $num, $race, $sku, $cardId, $coupon, $x_userGroup, PriceFor::promoter($x_user));
+            //推广人的拿货价与成交价同一口径，都含分站加价
+            $x_amount = $shopService->getSubstationPrice($commodity, $x_amount);
 
             if ($rebate > 0) {
-                $x_amount = $shopService->getSubstationPrice($commodity, $x_amount);
-
                 $x_divideAmount = (new Decimal($amount))->sub($x_amount)->getAmount();
-                if ($rebate > $x_divideAmount) {
+                //没有差价就没有分成
+                if ((float)$x_divideAmount > 0 && $rebate > $x_divideAmount) {
                     $rebate = (new Decimal($rebate))->sub($x_divideAmount)->getAmount();
                     $divideAmount = $x_divideAmount;
                 }
@@ -1068,9 +1156,11 @@ class Order implements \App\Service\Order
                 if ((float)$order->amount < 0) {
                     throw new JSONException("商品价格配置异常，暂时无法下单，请联系商家");
                 }
-                if ($this->commodityHasPositiveValue($lockedCommodity)
-                    && (empty($order->coupon_id)
-                        || bccomp($this->valuation($lockedCommodity, $num, $race, $sku, $cardId, null, $userGroup), "0", 2) <= 0)) {
+                $uncovered = empty($order->coupon_id)
+                    || bccomp($this->valuation($lockedCommodity, $num, $race, $sku, $cardId, null, $userGroup, PriceFor::buyer($user)), "0", 2) <= 0;
+                //后一个条件：本来要收钱的选择（例如只靠规格加价收费），被专属价压成了 0
+                if ($uncovered && ($this->commodityHasPositiveValue($lockedCommodity)
+                        || bccomp($this->valuation($lockedCommodity, $num, $race, $sku, $cardId, null, $userGroup, PriceFor::nobody()), "0", 2) > 0)) {
                     throw new JSONException("商品价格配置异常，暂时无法下单，请联系商家");
                 }
                 $order->amount = "0.00";
@@ -1727,6 +1817,11 @@ class Order implements \App\Service\Order
         $price = $amount / $num;
 
         if ($coupon != "") {
+            $custom = $this->customPrice($commodity, $userGroup, PriceFor::buyer($ow));
+            if ($custom && !$custom->allowsCoupon() && $custom->covers($race, $sku)) {
+                throw new JSONException(CustomPrice::COUPON_REFUSED);
+            }
+
             $voucher = Coupon::query()->where("code", $coupon)->first();
 
             if (!$voucher) {

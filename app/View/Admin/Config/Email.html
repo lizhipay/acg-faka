@@ -12,25 +12,6 @@
         margin: 0;
         vertical-align: 0;
     }
-
-    @media (max-width: 991.98px) {
-        html[data-admin-layout="mobile"] .md-config-test-layer .layui-layer-input {
-            box-sizing: border-box;
-            width: 100%;
-            height: 52px;
-            border: 0;
-            border-radius: 16px;
-            padding: 0 16px;
-            background: var(--admin-mobile-surface-2);
-            color: var(--admin-mobile-text);
-            font-size: 16px;
-            outline: 0;
-        }
-
-        html[data-admin-layout="mobile"] .md-config-test-layer .layui-layer-input:focus {
-            box-shadow: 0 0 0 3px color-mix(in srgb, var(--admin-mobile-primary) 20%, transparent);
-        }
-    }
 </style>
 
 <!--begin::Content-->
@@ -59,8 +40,7 @@
                     <form id="data-form" method="post" class="form" data-admin-mobile-settings-page="email">
                         <!--begin::Card body-->
                         <div class="card-body p-9">
-                            <h2 class="admin-mobile-settings-section-title" id="mobile-email-service"
-                                data-admin-mobile-description="配置发信服务器、加密方式、端口和邮箱账号，用于系统邮件通知。">#{t("SMTP 邮件服务")}</h2>
+                            <h2 class="admin-mobile-settings-section-title" data-admin-mobile-section="email">#{t("SMTP 邮件服务")}</h2>
                             <!--begin::Alert-->
                             <div class="alert alert-dismissible bg-light-primary d-flex flex-column flex-sm-row p-5 mb-10">
                                 <!--begin::Icon-->
@@ -69,7 +49,7 @@
                                 <!--begin::Wrapper-->
                                 <div class="d-flex flex-column pe-0 pe-sm-10">
                                     <!--begin::Content-->
-                                    <span>#{t("本系统默认内置SMTP发信功能，如果你想使用其他邮件服务，请通过安装插件来使用。")}</span>
+                                    <span data-admin-mobile-text="#{t('内置 SMTP 发信，其他邮件服务可安装插件。')}">#{t("本系统默认内置SMTP发信功能，如果你想使用其他邮件服务，请通过安装插件来使用。")}</span>
                                     <!--end::Content-->
                                 </div>
                                 <!--end::Wrapper-->
@@ -106,7 +86,7 @@
                                         <option value="2" #{if $email.secure == 2} selected #{/if}>#{t("不加密")}</option>
                                     </select>
                                     <!--end::Input-->
-                                    <div class="form-text">#{t("常见搭配：SSL 用 465 端口，TLS 用 587 端口，不加密用 25 端口。不加密时邮箱账号、密码和邮件内容都是明文传输，能用加密就别选它。")}</div>
+                                    <div class="form-text" data-admin-mobile-text="#{t('常见端口：SSL 465，TLS 587，不加密 25。不加密时账号、密码与邮件都以明文传输。')}">#{t("常见搭配：SSL 用 465 端口，TLS 用 587 端口，不加密用 25 端口。不加密时邮箱账号、密码和邮件内容都是明文传输，能用加密就别选它。")}</div>
                                 </div>
                                 <!--end::Col-->
                             </div>
@@ -175,7 +155,7 @@
                                            class="form-control form-control-lg form-control-solid"
                                            autocomplete="new-password" autocapitalize="none" spellcheck="false"
                                            maxlength="1024"
-                                           placeholder="#{t('留空则保留现有授权码')}" value=""/>
+                                           placeholder="#{t('留空则保留现有授权码')}" data-admin-mobile-hint="#{t('不修改请留空')}" value=""/>
                                 </div>
                                 <!--end::Col-->
                             </div>
@@ -187,8 +167,8 @@
                                 <div class="col-lg-8 fv-row">
                                     <textarea name="delivery_footer" rows="4" maxlength="1000"
                                               class="form-control form-control-lg form-control-solid"
-                                              placeholder="#{t('例如：卡密使用方法、售后规则、客服联系方式')}">#{$email.delivery_footer|default:''}</textarea>
-                                    <div class="form-text">#{t("附在每封自动发卡邮件的卡密和发货留言后面，所有商品通用；只支持纯文字，可换行，最多 1000 字，留空则不附加。")}</div>
+                                              placeholder="#{t('例如：卡密使用方法、售后规则、客服联系方式')}">#{$email.delivery_footer|default:''|escape:'html'}</textarea>
+                                    <div class="form-text" data-admin-mobile-text="#{t('附在自动发卡邮件末尾，纯文字，最多 1000 字。')}">#{t("附在每封自动发卡邮件的卡密和发货留言后面，所有商品通用；只支持纯文字，可换行，最多 1000 字，留空则不附加。")}</div>
                                 </div>
                             </div>
                             <!--end::Input group-->
@@ -216,5 +196,5 @@
 <!--end::Content-->
 
 
-#{ready("/assets/admin/controller/config/mail.js")}
+#{ready("/assets/admin/controller/config/mail.js?rev=ios27-7")}
 #{include file="../Footer.html"}

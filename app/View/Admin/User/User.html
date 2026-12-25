@@ -11,27 +11,6 @@
         place-items: center;
         overflow: hidden;
     }
-
-    @media (max-width: 991.98px) {
-        html[data-admin-layout="mobile"] .md-user-qr-layer .layui-layer-content {
-            display: grid;
-            place-items: center;
-        }
-
-        html[data-admin-layout="mobile"] .md-user-wechat-qr {
-            width: 100%;
-            min-height: 220px;
-        }
-
-        html[data-admin-layout="mobile"] .md-user-business-detail .md-detail__row {
-            grid-template-columns: minmax(82px, 32%) minmax(0, 1fr);
-        }
-
-        html[data-admin-layout="mobile"] .md-user-wechat-qr-trigger {
-            min-width: 72px;
-            min-height: 44px;
-        }
-    }
 </style>
 <!--start::HOOK-->
 #{hook(\App\Consts\Hook::ADMIN_VIEW_USER_HEADER)}
@@ -46,8 +25,7 @@
         <!--begin::Container-->
         <div id="kt_content_container" class="container-fluid">
             <!--begin::Row-->
-            <h2 class="admin-mobile-only-section">#{t("会员概览")}</h2>
-            <div class="md-stat-grid" data-admin-mobile-stats="mini" role="region" aria-label="#{t('会员数据概览')}">
+            <div class="md-stat-grid" data-admin-mobile-stats="mini" data-admin-mobile-stats-reload role="region" aria-label="#{t('会员数据概览')}">
                 #{include file="../Component/StatCard.html" accent="primary" icon="fa-users" label="总用户" value=$userCount}
                 #{include file="../Component/StatCard.html" accent="success" icon="fa-shop" label="商家" value=$businessCount}
                 #{include file="../Component/StatCard.html" accent="primary" icon="fa-wallet" label="当前余额" value=$balance itemClass="md-stat-grid__item--wide"}
@@ -58,7 +36,6 @@
             <!--end::Row-->
 
             <!--begin::Tables Widget 9-->
-            <h2 class="admin-mobile-only-section">#{t("会员列表")}</h2>
             <div class="card mb-5 mb-xl-8">
                 <!--begin::Header-->
                 <div class="card-header">
@@ -73,7 +50,7 @@
                 </div>
                 <!--end::Header-->
                 <div class="card-body py-3">
-                    <table id="user-table"></table>
+                    <table id="user-table" data-owner="#{if $user.type == 0}1#{/if}"></table>
                 </div>
             </div>
 
@@ -86,11 +63,11 @@
 <!--end::Content-->
 
 #{* 会员详情抽屉：框架（drawer/ui/插件扩充）→ 会员抽屉内容 → 页面控制器，ready() 按顺序执行 *}
-#{ready("/assets/admin/js/record-drawer/drawer.js?rev=rd-5")}
-#{ready("/assets/admin/js/record-drawer/ui.js?rev=rd-5")}
+#{ready("/assets/admin/js/record-drawer/drawer.js?rev=ios27-7")}
+#{ready("/assets/admin/js/record-drawer/ui.js?rev=ios27-7")}
 #{ready("/assets/admin/js/record-drawer/extensions.js?rev=rd-1")}
-#{ready("/assets/admin/controller/user/drawer.js?rev=rd-4")}
-#{ready("/assets/admin/controller/user/index.js?rev=rd-4")}
+#{ready("/assets/admin/controller/user/drawer.js?rev=ios27-7")}
+#{ready("/assets/admin/controller/user/index.js?rev=ios27-7")}
 <!--start::HOOK-->
 #{hook(\App\Consts\Hook::ADMIN_VIEW_USER_FOOTER)}
 <!--end::HOOK-->

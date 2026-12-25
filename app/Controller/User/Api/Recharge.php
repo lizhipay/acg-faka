@@ -39,6 +39,7 @@ class Recharge extends User
         \App\Util\Schema::ensurePayAmountLimit();
         $pay = Pay::query()->orderBy("sort", "asc")->where("recharge", 1)->whereRaw($let)
             ->get(array_merge(['id', 'name', 'icon', 'handle'], \App\Util\PayLimit::LIST_COLUMNS))->toArray();
+        $pay = \App\Util\PayConfig::available($pay);
         hook(\App\Consts\Hook::USER_API_RECHARGE_PAY_LIST, $pay);
         $pay = \App\Util\PayLimit::present($pay);
         //支付方式名是站长自定义的动态文案，出口统一走 dyn 翻译

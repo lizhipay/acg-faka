@@ -96,21 +96,22 @@
                     if (input.isConnected && input.value === value) input.value = '';
                 });
                 if (dirtyVersion === submittedVersion) formDirty = false;
-                layer.msg(res.msg || i18n("保存成功"));
+                if (mobileAdminEnabled()) message.success(res.msg || i18n("保存成功"));
+                else layer.msg(res.msg || i18n("保存成功"));
                 emitFormState('admin:mobile:form-saved', revision);
             },
             error: res => {
                 if (!controllerActive) return;
                 saveInFlight = false;
                 setSaveBusy(false);
-                if (mobileAdminEnabled()) window.AdminMobile?.pageWorkflows?.focusFormError?.(formElement(), res?.msg);
+                if (mobileAdminEnabled()) window.AdminMobile?.settings?.focusError?.(formElement(), res?.msg);
                 message.error(res?.msg || i18n('短信设置保存失败'));
             },
-            fail: () => {
+            fail: xhr => {
                 if (!controllerActive) return;
                 saveInFlight = false;
                 setSaveBusy(false);
-                message.error('网络异常，短信设置未保存');
+                message.error(mobileAdminEnabled() && xhr?.status ? '保存失败，请稍后重试' : '网络异常，短信设置未保存');
             }
         });
     });
@@ -129,7 +130,8 @@
         util.post("/admin/api/config/smsTest", {phone: normalized}, res => {
             testSending = false;
             if (!controllerActive) return;
-            layer.msg(res.msg);
+            if (mobileAdminEnabled()) message.success(res.msg);
+            else layer.msg(res.msg);
             closePrompt(index);
         }, res => {
             testSending = false;

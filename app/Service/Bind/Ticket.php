@@ -18,6 +18,7 @@ use App\Model\UserGroup;
 use App\Util\Client;
 use App\Util\UploadPurge;
 use App\Util\Date;
+use App\Util\Schema;
 use App\Util\Throttle;
 use Illuminate\Database\Capsule\Manager as DB;
 use Illuminate\Database\Eloquent\Builder;
@@ -47,10 +48,15 @@ class Ticket implements \App\Service\Ticket
     {
         try {
             $schema = DB::schema();
-            return $schema->hasTable('ticket') && $schema->hasTable('ticket_message');
+            if (!$schema->hasTable('ticket') || !$schema->hasTable('ticket_message')) {
+                return false;
+            }
         } catch (\Throwable) {
             return false;
         }
+        //关联订单要带退款状态；补列得赶在事务开始之前
+        Schema::ensureOrderRefund();
+        return true;
     }
 
     private function requireReady(): void
@@ -129,7 +135,7 @@ class Ticket implements \App\Service\Ticket
             'order' => function (Relation $relation) {
                 $relation->select([
                     'id', 'owner', 'trade_no', 'commodity_id', 'amount', 'card_num',
-                    'status', 'delivery_status', 'create_time', 'pay_time',
+                    'status', 'delivery_status', 'refund_status', 'create_time', 'pay_time',
                 ]);
             },
             'closedBy' => function (Relation $relation) {
@@ -289,6 +295,7 @@ class Ticket implements \App\Service\Ticket
                 'card_num' => (int)$order->card_num,
                 'status' => (int)$order->status,
                 'delivery_status' => (int)$order->delivery_status,
+                'refund_status' => (int)$order->refund_status,
                 'pay_time' => $order->pay_time,
             ];
         }

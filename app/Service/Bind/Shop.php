@@ -4,6 +4,7 @@ declare(strict_types=1);
 namespace App\Service\Bind;
 
 use App\Consts\Hook;
+use App\Entity\PriceFor;
 use App\Model\Business;
 use App\Model\Card;
 use App\Model\Category;
@@ -172,14 +173,20 @@ class Shop implements \App\Service\Shop
         }
 
         try {
-            $this->order->parseConfig($commodity, $group);
+            $for = PriceFor::buyer($user);
+            $custom = $this->order->customPrice($commodity, $group, $for);
+            $this->order->parseConfig($commodity, $group, $for);
         } catch (JSONException $e) {
             throw new JSONException("该商品配置异常，请商家检查商品[{$commodity->id}]的批发/规格/会员价配置：" . $e->getMessage());
         }
 
         //会员价留空(0)时回退零售价——必须在分站加价之前归一，
         //否则前台会显示 0 元而下单按零售价收费，两边对不上
-        $commodity->user_price = $commodity->memberPrice();
+        $commodity->user_price = $custom?->base(null) ?? $commodity->memberPrice();
+
+        if ($custom?->hidesCoupon()) {
+            $commodity->coupon = 0;
+        }
 
         $this->substationPriceIncrease($commodity);
 
@@ -221,6 +228,10 @@ class Shop implements \App\Service\Shop
 
         if ($commodity->widget) {
             $array['widget'] = json_decode($commodity->widget, true);
+            //商户的商品、从上游同步来的商品：自定义下单字段只输出纯文字
+            if ((int)$commodity->owner !== 0 || (int)$commodity->shared_id > 0) {
+                $array['widget'] = \App\Util\WidgetText::show($array['widget']);
+            }
         }
 
         $array['tags'] = Commodity::parseTags($array['tags'] ?? null);
