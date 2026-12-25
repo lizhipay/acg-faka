@@ -12,7 +12,7 @@ window.RecordDrawer = window.RecordDrawer || {};
     const STYLE_HREF = '/assets/admin/css/record-drawer.css';
     const STYLE_REV = 'rd-7';
     const PHONE_SRC = '/assets/admin/js/record-drawer/phone.js';
-    const PHONE_REV = 'rp-2';
+    const PHONE_REV = 'rp-3';
     const PARAM = 'view';
     //行里这些元素有自己的交互（勾选、开关、复制、拖动、放大图片、链接），点它们不打开抽屉
     const ROW_IGNORE = 'a, button, input, label, select, textarea, [role="button"], [contenteditable], .layui-form-switch, .layui-form-checkbox, .layui-form-radio, .md-drag-handle, [data-preview], .bs-checkbox, .detail-icon, [data-no-drawer], .layui-table-tips';
@@ -379,15 +379,29 @@ window.RecordDrawer = window.RecordDrawer || {};
             else again();
         }
 
+        /** The other way round, when the window becomes wide again: the drawer takes over from the page, on the same step of the history */
+        function onWide() {
+            if (open || !phone || !phone.isOpen) return;
+            const id = phone.handOver();
+            const state = Object.assign({}, window.history.state || {}, {recordDrawer: token});
+            delete state.recordDrawerRoot;
+            window.history.replaceState(state, '', urlWithView(id));
+            ensureStyle().then(() => {
+                if (!destroyed && !open && !isMobile()) show(id, {history: 'none', pushedEntry: true});
+            });
+        }
+
         function bindGlobal() {
             document.addEventListener('keydown', onKeydown, true);
             document.addEventListener('admin:mobile:mount', onLayout);
+            document.addEventListener('admin:mobile:unmount', onWide);
             window.addEventListener('popstate', onPopstate);
         }
 
         function unbindGlobal() {
             document.removeEventListener('keydown', onKeydown, true);
             document.removeEventListener('admin:mobile:mount', onLayout);
+            document.removeEventListener('admin:mobile:unmount', onWide);
             window.removeEventListener('popstate', onPopstate);
         }
 

@@ -1627,7 +1627,7 @@
             field: 'type', title: '协议', dict: "_shared_type"
         },
         {
-            field: 'operation', class: "nowrap", title: '操作', type: 'button', buttons: [
+            field: 'operation', class: 'nowrap action-col', title: '操作', type: 'button', buttons: [
                 {
                     icon: 'fa-duotone fa-regular fa-arrows-rotate',
                     tips: "一键同步此店铺下的所有本地商品数据",

@@ -1142,6 +1142,11 @@
 :root[data-theme] .bootstrap-table .fixed-table-body.is-overflowing:not(.is-scrolled-end) thead th.action-col { --md-sticky-surface: var(--acg-component-surface, var(--md-surface)); }
 :root[data-theme] .bootstrap-table .fixed-table-body.is-overflowing:not(.is-scrolled-end) tbody tr:hover td.action-col { box-shadow: -16px 0 16px -16px var(--md-sticky-shade), inset 0 0 0 100vmax var(--md-hover-overlay), inset 0 0 0 100vmax var(--md-sticky-surface); }
 :root[data-theme] .bootstrap-table .fixed-table-body.is-overflowing:not(.is-scrolled-end) tbody tr.selected td.action-col { box-shadow: -16px 0 16px -16px var(--md-sticky-shade), inset 0 0 0 100vmax var(--md-selected-overlay), inset 0 0 0 100vmax var(--md-sticky-surface); }
+/* several fixed columns side by side: each keeps clear of the ones to its right (table.js measures them) and only the first one draws the shade */
+:root[data-theme] .bootstrap-table .fixed-table-body.is-overflowing .action-col--2 { right: var(--md-action-right-2, 0px); }
+:root[data-theme] .bootstrap-table .fixed-table-body.is-overflowing .action-col--3 { right: var(--md-action-right-3, 0px); }
+:root[data-theme] .bootstrap-table .fixed-table-body.is-overflowing:not(.is-scrolled-end) .action-col + .action-col { --md-sticky-shade: transparent; }
+:root[data-theme] .bootstrap-table .fixed-table-body.is-actions-wide .action-col { position: static; box-shadow: none !important; }
 /* zebra off (Material tables use dividers, not stripes) */
 :root[data-theme] .table-striped > tbody > tr:nth-of-type(odd) > * { background-color: transparent; box-shadow: none; color: var(--md-on-surface); }
 /* sort affordance */
@@ -1322,6 +1327,8 @@
 :root[data-theme] .layui-layer-tips i.layui-layer-TipsT,
 :root[data-theme] .layui-layer-tips i.layui-layer-TipsR,
 :root[data-theme] .layui-layer-tips i.layui-layer-TipsL { display: none !important; }
+/* a tip that is fading out still lies over the control below it and would swallow the click */
+:root[data-theme] .layui-layer-tips.layer-anim-close { pointer-events: none; }
 
 /* ---- editors (frame only; wangEditor glass bg defeated) ---- */
 :root[data-theme] .editor-wrapper { border: 1px solid var(--md-divider); border-radius: var(--md-radius-lg); overflow: hidden; }

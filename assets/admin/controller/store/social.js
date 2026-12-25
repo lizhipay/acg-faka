@@ -37,7 +37,7 @@
         heartLine: '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M16.5 3c-1.74 0-3.41.81-4.5 2.09C10.91 3.81 9.24 3 7.5 3 4.42 3 2 5.42 2 8.5c0 3.78 3.4 6.86 8.55 11.54L12 21.35l1.45-1.32C18.6 15.36 22 12.28 22 8.5 22 5.42 19.58 3 16.5 3zm-4.4 15.55l-.1.1-.1-.1C7.14 14.24 4 11.39 4 8.5 4 6.5 5.5 5 7.5 5c1.54 0 3.04.99 3.57 2.36h1.87C13.46 5.99 14.96 5 16.5 5c2 0 3.5 1.5 3.5 3.5 0 2.89-3.14 5.74-7.9 10.05z"/></svg>',
         star: '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 17.27l5.18 3.12a.75.75 0 0 0 1.12-.81l-1.37-5.9 4.58-3.97a.75.75 0 0 0-.43-1.31l-6.03-.51-2.36-5.57a.75.75 0 0 0-1.38 0L8.95 7.9l-6.03.51a.75.75 0 0 0-.43 1.31l4.58 3.97-1.37 5.9a.75.75 0 0 0 1.12.81L12 17.27z"/></svg>',
         bubble: '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6.5 3.5h11a3 3 0 0 1 3 3v8a3 3 0 0 1-3 3h-5.6l-4.38 3.3a.75.75 0 0 1-1.2-.6V17.5h-.82a3 3 0 0 1-3-3v-8a3 3 0 0 1 3-3zm0 1.8a1.2 1.2 0 0 0-1.2 1.2v8a1.2 1.2 0 0 0 1.2 1.2h2.6v2.3l3.06-2.3h5.34a1.2 1.2 0 0 0 1.2-1.2v-8a1.2 1.2 0 0 0-1.2-1.2h-11z"/></svg>',
-        send: '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M3.4 20.4l17.45-7.48a1 1 0 0 0 0-1.84L3.4 3.6a.99.99 0 0 0-1.39.91L2 9.12c0 .5.37.93.87.99L17 12 2.87 13.88c-.5.07-.87.5-.87 1l.01 4.61c0 .71.73 1.2 1.39.91z"/></svg>'
+        send: '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M20 2H4c-1.1 0-1.99.9-1.99 2L2 22l4-4h14c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2zM9 11H7V9h2v2zm4 0h-2V9h2v2zm4 0h-2V9h2v2z"/></svg>'
     };
 
     /* ---------- 基础工具 ---------- */
@@ -3471,12 +3471,12 @@
 .ss-compose__input::placeholder{color:var(--ss-faint)}
 .ss-send{flex:none;display:grid;place-items:center;width:36px;height:36px;padding:0;border:0;border-radius:50%;background:var(--ss-primary);color:var(--ss-on-primary);cursor:pointer;
  transition:transform .15s var(--ss-spring),opacity .15s ease,filter .15s ease}
-.ss-send .ss-svg{width:18px;height:18px;margin-left:2px}
+.ss-send .ss-svg{width:18px;height:18px;margin-top:2px}
 .ss-send:hover:not(:disabled){filter:brightness(1.07)}
 .ss-send:active:not(:disabled){transform:scale(.92)}
 .ss-send:disabled{opacity:.32;cursor:default}
-.ss-send.is-busy .ss-svg{animation:ss-fly .9s var(--ss-ease) infinite}
-@keyframes ss-fly{0%{transform:translateX(0);opacity:1}50%{transform:translateX(6px);opacity:0}51%{transform:translateX(-6px);opacity:0}100%{transform:translateX(0);opacity:1}}
+.ss-send.is-busy .ss-svg{animation:ss-sending 1.1s var(--ss-ease) infinite}
+@keyframes ss-sending{50%{transform:scale(.86);opacity:.45}}
 .ss-send.is-waiting{opacity:1;cursor:progress}
 .ss-send.is-waiting .ss-svg{opacity:0}
 .ss-send.is-waiting::after{content:"";position:absolute;width:18px;height:18px;border-radius:50%;border:2px solid color-mix(in srgb,var(--ss-on-primary) 35%,transparent);

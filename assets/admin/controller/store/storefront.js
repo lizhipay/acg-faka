@@ -1064,7 +1064,11 @@
                     table.$table.on('admin:table:update.storeFront admin:table:ready.storeFront', onLifecycle);
                 }
                 if ('MutationObserver' in window) {
+                    let drawnForPhone = phone();
                     const layoutObserver = new MutationObserver(() => {
+                        //只在真的换了版式时重画：按下按钮的一瞬间被换掉，这一下就等于没点
+                        if (phone() === drawnForPhone) return;
+                        drawnForPhone = phone();
                         phoneFront.hidden = true;
                         renderHero();
                         renderShelves();

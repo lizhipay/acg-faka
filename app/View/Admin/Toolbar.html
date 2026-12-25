@@ -9,7 +9,7 @@
         #{if is_array($toolbar)}
         <nav class="md-tabs">
             #{foreach $toolbar as $bar}
-            <a href="#{$bar.url}" class="md-tab#{if getLocalRouter()==$bar.url} active#{/if}">#{$bar.name}</a>
+            <a href="#{$bar.url}" class="md-tab#{if getLocalRouter()==$bar.url} active#{/if}">#{if !empty($bar.icon)}#{$bar.icon} #{/if}#{t($bar.name)}</a>
             #{/foreach}
         </nav>
         #{/if}

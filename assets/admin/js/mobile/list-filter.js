@@ -36,6 +36,11 @@
         return wording(source).label.replace(/[(（\[【].*$/, '').trim();
     }
 
+    /** Only what is typed into has room for a hint. A choice keeps its title whole: 「时长(天)」 and 「时长(月)」 are two rules of an item */
+    function takesHint(definition) {
+        return definition.type === 'input' || definition.type === 'date';
+    }
+
     /* The form behind the list */
 
     function field(search, name) {
@@ -397,7 +402,7 @@
             var held = reading(search, definition);
             if (!held.text) return;
             if (definition.name === stateName) hidden[stateName] = true;
-            items.push({label: labelOf(definition.title), text: api.listText.line(held.text), clear: function () {
+            items.push({label: takesHint(definition) ? labelOf(definition.title) : api.listText.line(definition.title), text: api.listText.line(held.text), clear: function () {
                 if (definition.name === stateName) {
                     state.select('');
                     return;
@@ -513,7 +518,7 @@
     function dressField(item, definition, end) {
         var label = item.querySelector(':scope > .mui-sf__label');
         var held = holders.get(item);
-        var words = wording(definition.title);
+        var words = takesHint(definition) ? wording(definition.title) : {label: api.listText.line(definition.title), hint: ''};
         if (!label) return null;
         if (!held) {
             held = {control: api.ui.element('div', 'admin-mobile-field__control'), select: item.classList.contains('mui-sf--select')};

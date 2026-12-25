@@ -105,7 +105,9 @@ class Get
         $canonicalSource = [];
         foreach ($where as $key => $value) {
             if ($value !== '' && is_scalar($value)) {
-                $canonical = explode('·', urldecode((string)$key))[0];
+                $name = urldecode((string)$key);
+                //「·」之后是同名字段的编号；三段式的键（equal-sku-规格名）里它是规格名的一部分，例如「尊享·月卡」
+                $canonical = substr_count($name, '-') > 1 ? $name : explode('·', $name)[0];
                 //归一化后撞名（如 equal-owner 与 equal-owner·1，或编码别名 %C2%B7 / %25C2%25B7）是越权构造的典型手法：
                 //调用方在同一数组里先设好授权条件（如 equal-owner=自己），带后缀的同名键在后面把它覆盖成别人的归属（CWE-639）。
                 //合法请求里同一个原始键在 PHP 数组内本就唯一，不可能走到这里，直接拒绝最稳妥；授权仍应由查询构造器独立追加，别只靠这里。

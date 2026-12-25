@@ -136,7 +136,7 @@
             autoPosition: true,
             confirmText: sendMessageIcon + '<span>' + i18n('发送测试邮件') + '</span>',
             tab: [{
-                name: util.icon('fa-duotone fa-regular fa-paper-plane') + ' ' + i18n('发送测试邮件'),
+                name: util.icon('fa-duotone fa-regular fa-envelope') + ' ' + i18n('发送测试邮件'),
                 form: [{
                     title: '邮箱地址',
                     name: 'email',

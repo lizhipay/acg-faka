@@ -262,7 +262,7 @@
         },
         { field: 'create_time', title: '上传时间', formatter: function (v) { return escapeHtml(v); } },
         {
-            field: 'operation', title: '操作', type: 'button', buttons: [
+            field: 'operation', title: '操作', class: 'action-col', type: 'button', buttons: [
                 {
                     icon: 'fa-duotone fa-regular fa-download', class: 'text-success',
                     show: function (row) { return Boolean(safeDownloadUrl(row.download_url)); },

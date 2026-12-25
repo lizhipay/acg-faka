@@ -155,7 +155,7 @@
             field: 'top_domain', title: '绑定独立域名', type: "switch" , text :"ON|OFF"
         },
         {
-            field: 'operation', title: '操作', type: 'button', buttons: [
+            field: 'operation', title: '操作', class: 'action-col', type: 'button', buttons: [
                 {
                     icon: 'fa-duotone fa-regular fa-pen-to-square text-primary',
                     click: (event, value, row, index) => {

@@ -587,7 +587,7 @@
         const renderConfirm = notice => {
             state.step = 'confirm';
             const quote = state.quote;
-            const submit = button(i18n('确认提交'), 'solid', 'send', {'data-sw-busy': 'primary', 'data-sw-focus': true});
+            const submit = button(i18n('确认提交'), 'solid', 'check', {'data-sw-busy': 'primary', 'data-sw-focus': true});
             const back = button(i18n('返回修改'), 'ghost', null, {'data-sw-busy': 'secondary'});
             const error = inlineError();
             back.addEventListener('click', () => renderAmount());

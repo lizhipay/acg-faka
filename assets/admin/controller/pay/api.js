@@ -856,7 +856,7 @@
         }, {field: 'sort', title: '排序(越小越前)', show: _ => _.id != 1, sort: true, type: "input", reload: true}
         ,
         {
-            field: 'operation', title: '操作', type: 'button', buttons: [
+            field: 'operation', title: '操作', class: 'action-col', type: 'button', buttons: [
                 {
                     icon: 'fa-duotone fa-regular fa-vial-circle-check',
                     class: 'text-success',

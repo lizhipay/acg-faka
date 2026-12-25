@@ -15,6 +15,7 @@ class Search {
         this.unique = util.generateRandStr(8);
         this.opt = opt;
         this.item = {};
+        this.renamed = {};
         this.controls = {};
         this.click = click;
         this.isDestroyed = false;
@@ -57,8 +58,23 @@ class Search {
         button && this.registerButton(instance);
     }
 
+    /** Like in form.js: a rule called 「时长(天)」 cannot be part of a selector. getData() puts the real name back */
+    #fieldName(name) {
+        if (/^[\p{L}\p{N}_-]+$/u.test(name)) return name;
+        return this.renamed[name] = 'rule_' + util.generateRandStr(12);
+    }
+
+    #own(name) {
+        return this.renamed.hasOwnProperty(name) ? this.renamed[name] : name;
+    }
+
+    #read() {
+        return util.paramsToJSONObject($("." + this.unique).serialize());
+    }
+
     createSearch(item, targetName, sequence = "after") {
         item.title = i18n(item.title);
+        item.name = this.#fieldName(item.name);
         this.item[item.name] = item;
         this.opt.push(item);
         let target = $('.' + this.unique + " .e-" + targetName);
@@ -95,6 +111,9 @@ class Search {
 
 
     removeSearch(name) {
+        const own = this.#own(name);
+        delete this.renamed[name];
+        name = own;
         this.#disposeControl(name);
         $('.' + this.unique + " .e-" + name)?.remove();
         delete this.item[name];
@@ -366,7 +385,13 @@ class Search {
 
 
     getData() {
-        return util.paramsToJSONObject($("." + this.unique).serialize());
+        const data = this.#read();
+        Object.entries(this.renamed).forEach(([name, own]) => {
+            if (!data.hasOwnProperty(own)) return;
+            data[encodeURIComponent(name)] = data[own];
+            delete data[own];
+        });
+        return data;
     }
 
     /**
@@ -391,10 +416,11 @@ class Search {
      * Read all search values, or one value by its submitted field name.
      */
     value(name = null) {
-        const data = this.getData();
         if (name === null) {
-            return data;
+            return this.getData();
         }
+        name = this.#own(name);
+        const data = this.#read();
         const item = this.item[name];
         if (item?.type === 'date') {
             return {
@@ -480,7 +506,7 @@ class Search {
             return this;
         }
 
-        const name = nameOrValues;
+        const name = this.#own(nameOrValues);
         const item = this.item[name];
         if (item?.type === 'date') {
             const startName = item.name.replace('between', 'betweenStart');

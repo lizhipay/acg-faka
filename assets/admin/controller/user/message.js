@@ -637,7 +637,7 @@
             }
         },
         {
-            field: 'operation', title: '操作', type: 'button', buttons: [
+            field: 'operation', title: '操作', class: 'action-col', type: 'button', buttons: [
                 {
                     icon: 'fa-duotone fa-regular fa-eye text-primary', title: '查看',
                     click: (event, value, row) => openMessagePreview(row.id)

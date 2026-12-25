@@ -511,7 +511,7 @@
         },
         {field: 'create_time', title: '创建时间', class: 'nowrap'},
         {
-            field: 'operation', title: '操作', class: 'nowrap', type: 'button', buttons: [
+            field: 'operation', title: '操作', class: 'nowrap action-col', type: 'button', buttons: [
                 {
                     icon: 'fa-duotone fa-regular fa-wand-magic-sparkles',
                     class: 'text-success',

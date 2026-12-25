@@ -28,8 +28,10 @@
 
     function applyLayout(enabled) {
         var value = enabled ? 'mobile' : 'desktop';
-        document.documentElement.setAttribute('data-admin-layout', value);
-        if (document.body) document.body.setAttribute('data-admin-layout', value);
+        // Pages redraw when this is written, and every focus change ends up here. Only a real switch may do that
+        [document.documentElement, document.body].forEach(function (node) {
+            if (node && node.getAttribute('data-admin-layout') !== value) node.setAttribute('data-admin-layout', value);
+        });
     }
 
     function updateRecipe(extra) {

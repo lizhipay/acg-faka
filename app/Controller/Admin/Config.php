@@ -17,11 +17,11 @@ use Kernel\Exception\ViewException;
 class Config extends Manage
 {
     private array $TOOLBAR = [
-        ["name" => '🤡 基本设置', "url" => "/admin/config/index"],
-        ["name" => "👹 短信设置", "url" => "/admin/config/sms"],
-        ["name" => "👺 邮箱设置", "url" => "/admin/config/email"],
-        ["name" => "🛡️ 其他设置", "url" => "/admin/config/other"],
-        ["name" => "🔐 安全设置", "url" => "/admin/config/security"],
+        ["icon" => "🤡", "name" => "基本设置", "url" => "/admin/config/index"],
+        ["icon" => "👹", "name" => "短信设置", "url" => "/admin/config/sms"],
+        ["icon" => "👺", "name" => "邮箱设置", "url" => "/admin/config/email"],
+        ["icon" => "🛡️", "name" => "其他设置", "url" => "/admin/config/other"],
+        ["icon" => "🔐", "name" => "安全设置", "url" => "/admin/config/security"],
     ];
 
     public function __construct()

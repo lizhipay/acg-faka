@@ -125,7 +125,7 @@
         {field: 'status', title: '支付状态', dict: '_recharge_order_status'},
         {field: 'pay_time', title: '支付时间'},
         {
-            field: 'operation', title: '操作', type: 'button', buttons: [{
+            field: 'operation', title: '操作', class: 'action-col', type: 'button', buttons: [{
                 icon: 'fa-duotone fa-regular fa-circle-check',
                 class: 'text-success',
                 title: '补单',

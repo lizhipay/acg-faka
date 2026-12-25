@@ -534,6 +534,14 @@ window.RecordDrawer = window.RecordDrawer || {};
                 leaving = true;
                 api.dismissAllThen(showList);
             },
+            /** The drawer of the wide layout goes on with the record on top */
+            handOver() {
+                const id = handle.current;
+                leaving = true;
+                onLink = false;
+                document.documentElement.classList.remove('admin-mobile-record-only');
+                return id;
+            },
             leave(href) {
                 const target = new URL(href, window.location.href);
                 const id = target.searchParams.get('view');

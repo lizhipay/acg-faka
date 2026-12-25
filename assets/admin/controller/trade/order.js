@@ -509,7 +509,7 @@
             }
         }
         , {
-            field: 'secret', title: '卡密信息', type: "button", buttons: [
+            field: 'secret', title: '卡密信息', class: 'action-col action-col--3', type: "button", buttons: [
                 {
                     icon: `fa-duotone fa-regular fa-eye`,
                     class: "text-primary",
@@ -585,7 +585,7 @@
             ]
         }
         , {
-            field: 'widget', title: '控件', type: "button", buttons: [
+            field: 'widget', title: '控件', class: 'action-col action-col--2', type: "button", buttons: [
                 {
                     icon: `fa-duotone fa-regular fa-eye`,
                     class: "text-primary",
@@ -614,7 +614,7 @@
             ]
         }
         , {
-            field: 'refund', title: '退款', type: "button", buttons: [
+            field: 'refund', title: '退款', class: 'action-col', type: "button", buttons: [
                 {
                     icon: `fa-duotone fa-regular fa-money-bill-transfer`,
                     class: "text-primary",

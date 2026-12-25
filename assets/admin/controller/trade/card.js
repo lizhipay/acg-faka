@@ -449,7 +449,7 @@ ACC_JP_6M_0KLD-22MM-PP31║${i18n('地区')}:${i18n('日区')}·${i18n('时长')
             field: 'order.trade_no', title: '订单号'
         }
         , {
-            field: 'operation', title: '操作', type: 'button', buttons: [
+            field: 'operation', title: '操作', class: 'action-col', type: 'button', buttons: [
                 {
                     icon: 'fa-duotone fa-regular fa-pen-to-square',
                     class: "text-success",

@@ -218,7 +218,7 @@
             {field: 'status', title: '状态', dict: '_lang_status', class: 'nowrap', width: 110},
             {field: 'update_time', title: '更新时间', class: 'nowrap', width: 160},
             {
-                field: 'operation', title: '操作', class: 'nowrap', width: 70, type: 'button', buttons: [
+                field: 'operation', title: '操作', class: 'nowrap action-col', width: 70, type: 'button', buttons: [
                     {
                         icon: 'fa-duotone fa-regular fa-pen-to-square',
                         class: 'text-primary',

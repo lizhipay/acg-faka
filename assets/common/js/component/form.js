@@ -12,6 +12,7 @@ class Form {
         this.disposedControls = new WeakSet();
         this.layuiEvents = [];
         this.tipIndexes = new Set();
+        this.renamed = {};
         this.isDestroyed = false;
         this.shownSecrets = null;
         // Rows of a grouped list on the mobile admin (assets/admin/js/mobile/fields.js); the desktop markup is untouched
@@ -338,7 +339,9 @@ class Form {
                 let form = item.form[j];
                 let value = util.parseStringObject(data, util.replaceDotWithHyphen(form.name));
                 if (form.required === true && value === "" && !this.keepsSecret(form.name)) {
-                    this.reject(form, i, i18n('不能为空值'), `「${form.title ? util.plainText(form.title) : form.name}」${i18n('不能为空值')}`);
+                    // A field that fills its whole tab has no title of its own
+                    const label = util.plainText(form.title || item.name || '').trim();
+                    this.reject(form, i, i18n('不能为空值'), (label ? `「${label}」` : '') + i18n('不能为空值'));
                     return false;
                 }
                 if (form.regex && value) {
@@ -1190,6 +1193,12 @@ class Form {
 
         const data = util.parseNestedKeysFromJSON(obj);
 
+        Object.values(this.renamed).forEach(({name, path}) => {
+            if (!data.hasOwnProperty(name)) return;
+            const group = path.slice(0, -1).reduce((at, part) => at[part] = at[part] ?? {}, data);
+            group[path[path.length - 1]] = data[name];
+            delete data[name];
+        });
 
         delete data.btSelectAll;
         delete data.btSelectItem;
@@ -2025,9 +2034,23 @@ class Form {
         this.registerDisposable(control);
     }
 
+    /**
+     * A rule of an item can be called 「时长(天)」 or 「套餐-月付」, but a field name ends up in selectors and is split at its
+     * dashes. Such a field gets a name of its own here, getData() hands its value back under the real one.
+     */
+    #fieldName(source) {
+        const path = String(source).split('.');
+        const name = util.replaceDotWithHyphen(String(source));
+        if (path.length < 2 || path.every(part => /^[\p{L}\p{N}_]+$/u.test(part))) {
+            return name;
+        }
+        this.renamed[name] = {name: 'rule_' + util.generateRandStr(12), path: path};
+        return this.renamed[name].name;
+    }
+
     createForm(form, targetName, sequence = "after") {
         form.title && (form.title = i18n(form.title));
-        form.name = util.replaceDotWithHyphen(form.name);
+        form.name = this.#fieldName(form.name);
 
         this.data[form.name] = {
             hide: form.hide ? ' hide' : '',
@@ -2153,7 +2176,9 @@ class Form {
     }
 
     removeForm(name) {
-        let instance = $('.' + this.unique + " .block-" + name);
+        const renamed = this.renamed[name];
+        delete this.renamed[name];
+        let instance = $('.' + this.unique + " .block-" + (renamed ? renamed.name : name));
         instance.remove();
     }
 

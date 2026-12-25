@@ -119,7 +119,7 @@
             field: 'status', title: '状态', type: "switch", text: "启用|停用", mobileConfirm: false
         },
         {
-            field: 'operation', title: '操作', type: 'button', buttons: [
+            field: 'operation', title: '操作', class: 'action-col', type: 'button', buttons: [
                 {
                     icon: 'fa-duotone fa-regular fa-pen-to-square',
                     class: "text-primary",

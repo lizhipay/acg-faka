@@ -96,6 +96,10 @@
     :root[data-theme="dark"] .dash-rec__tag--plugin { background: rgba(167, 139, 250, .18); color: #c4b5fd; }
     :root[data-theme="dark"] .dash-rec__tag--theme { background: rgba(244, 114, 182, .18); color: #f9a8d4; }
     :root[data-theme] .dash-rec__tag--new { background: color-mix(in srgb, var(--dash-accent) 12%, transparent); color: var(--dash-accent); }
+    /* 两个标签放不下时只留「新上架」，把位置让给名字 */
+    @container (max-width: 380px) {
+      :root[data-theme] .dash-rec__name:has(.dash-rec__tag--new) .dash-rec__tag:not(.dash-rec__tag--new) { display: none; }
+    }
     :root[data-theme] .dash-rec__side { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; white-space: nowrap; }
     :root[data-theme] .dash-rec__price { color: var(--dash-ink); font-size: 14px; font-weight: 600; line-height: 20px; }
     :root[data-theme] .dash-rec__item--lead .dash-rec__price { color: var(--dash-accent); font-size: 15px; }

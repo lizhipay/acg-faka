@@ -545,7 +545,7 @@
             field: 'owner', title: '所属者', formatter: value => ownerCell(value)
         },
         {
-            field: 'operation', title: '操作', type: 'button', buttons: [
+            field: 'operation', title: '操作', class: 'action-col', type: 'button', buttons: [
                 {
                     icon: 'fa-duotone fa-regular fa-lock-keyhole',
                     class: "text-primary",

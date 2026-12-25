@@ -265,8 +265,13 @@
     const scrollToLatest = smooth => {
         const element = $messages.get(0);
         if (!element) return;
-        element.scrollTo({top: element.scrollHeight, behavior: smooth ? 'smooth' : 'auto'});
+        element.scrollTo({top: element.scrollHeight, behavior: smooth ? 'smooth' : 'instant'});
     };
+
+    // Pictures arrive after the text and push the newest message out of view: stay with it until the reader scrolls
+    let following = false;
+    $messages.on('wheel pointerdown keydown', () => { following = false; });
+    $messages.get(0)?.addEventListener('load', () => following && scrollToLatest(false), true);
 
     const appendMessages = (list, initial = false) => {
         const element = $messages.get(0);
@@ -296,6 +301,7 @@
         }
 
         if (initial || (added > 0 && wasNearBottom)) {
+            following = true;
             requestAnimationFrame(() => scrollToLatest(!initial));
         }
         return added;
@@ -304,6 +310,7 @@
     const prependMessages = list => {
         const element = $messages.get(0);
         if (!element) return 0;
+        following = false;
         const oldHeight = element.scrollHeight;
         const oldTop = element.scrollTop;
         const boundary = minMessageId;
@@ -903,7 +910,7 @@
         {field: 'status', title: '状态', dict: '_ticket_status'},
         {field: 'last_message_time', title: '最后动态', formatter: (_, row) => activityCell(row)},
         {
-            field: 'operation', title: '', type: 'button', buttons: [{
+            field: 'operation', title: '', class: 'action-col', type: 'button', buttons: [{
                 icon: 'fa-duotone fa-regular fa-right-long',
                 class: 'text-primary',
                 tips: '查看工单',

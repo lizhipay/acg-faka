@@ -1930,7 +1930,7 @@ html[data-theme-pref="auto"]  #md-theme-toggle .md-ico-auto { display: inline-bl
   padding-right: 3px; overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain;
   scrollbar-color: var(--md-outline) transparent; scrollbar-width: thin;
 }
-:root[data-theme] .md-ticket-context-card { overflow: hidden; }
+:root[data-theme] .md-ticket-context-card { flex: 0 0 auto; overflow: hidden; }
 :root[data-theme] .md-ticket-context-card > header {
   display: flex; align-items: center; justify-content: space-between; min-height: 43px; padding: 9px 12px;
   border-bottom: 1px solid var(--md-divider); color: var(--md-on-surface-med);
@@ -2288,6 +2288,39 @@ html[data-theme-pref="auto"]  #md-theme-toggle .md-ico-auto { display: inline-bl
   word-break: break-all;
   min-width: 200px;
   max-width: min(340px, 100%);
+}
+/* Text columns give way first when a table is full, down to one character per line. These floors stop that */
+@media (min-width: 992px) {
+  :root[data-theme] .bootstrap-table .md-commodity-cell { min-width: 210px; }
+  :root[data-theme] .bootstrap-table .md-commodity-cell--sm { min-width: 190px; }
+  :root[data-theme] .bootstrap-table .md-copyable-cell:not(.md-copyable-cell--clamp) .md-copyable-cell__value { max-width: 320px; overflow-wrap: break-word; }
+  :root[data-theme] #recharge-order-table .md-copyable-cell .md-copyable-cell__value { min-width: 74px; overflow-wrap: anywhere; }
+  :root[data-theme] #manage-table th[data-field="type"] { min-width: 78px; }
+  :root[data-theme] #pay-plugin-table th[data-field="author"] { min-width: 96px; }
+  :root[data-theme] #pay-table th[data-field="pay_config"] { min-width: 100px; }
+  :root[data-theme] #coupon-table th[data-field="note"] { min-width: 104px; }
+  :root[data-theme] :is(#manage-table, #pay-table, #recharge-order-table) th[data-field$="_time"],
+  :root[data-theme] #plugin-table th[data-field="author"] { min-width: 108px; }
+  :root[data-theme] #manage-table th[data-field="note"],
+  :root[data-theme] #price-template-table th[data-field="name"] { min-width: 116px; }
+  :root[data-theme] #cash-table th[data-field="message"] { min-width: 128px; }
+  :root[data-theme] #lang-table th:is([data-field="source"], [data-field="text"]),
+  :root[data-theme] #manage-log-table th[data-field="content"],
+  :root[data-theme] #pay-plugin-table th[data-field="info.description"] { min-width: clamp(160px, 11.2vw, 220px); }
+  :root[data-theme] #pay-plugin-table th[data-field="options"] { min-width: 242px; }
+  :root[data-theme] #plugin-table th[data-field="DESCRIPTION"] { min-width: clamp(240px, 17vw, 320px); }
+  :root[data-theme] :is(#plugin-table, #dev-plugin-table) th[data-field="description"] { min-width: 260px; }
+}
+/* What the floors take, the gaps between the columns give back, so that the buttons at the end are not pushed out of sight */
+@media (min-width: 992px) and (max-width: 1999.98px) {
+  :root[data-theme] :is(#commodity-table, #order-table, #card-table, #coupon-table, #recharge-order-table, #cash-table, #price-template-table, #pay-table, #pay-plugin-table, #plugin-table, #dev-plugin-table) :is(td:not(:first-child, :last-child), th:not(:first-child, :last-child) .th-inner) { padding-inline: 10px !important; }
+}
+/* Member levels: the two cards end where the title and every other page end */
+@media (min-width: 992px) {
+  :root[data-theme] #kt_content_container > .row:has(> .card #user-group) {
+    display: grid; grid-template-columns: minmax(0, 6fr) minmax(0, 5fr); gap: 20px; margin-inline: 0;
+  }
+  :root[data-theme] #kt_content_container > .row:has(> .card #user-group) > .card { width: auto; max-width: none; margin-inline: 0 !important; }
 }
 :root[data-theme] .md-user-cell--copyable .md-user-cell__text { max-width: 100%; }
 :root[data-theme] .md-user-cell__name-row {
@@ -3681,6 +3714,29 @@ html[data-theme-pref="auto"]  #md-theme-toggle .md-ico-auto { display: inline-bl
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
 }
+/* Orders: a row with two buttons in its first fixed column stacks them, so the column stays one button wide */
+:root[data-theme] #order-table td.action-col--3 { white-space: normal; }
+:root[data-theme] #order-table td.action-col--3 .a-badge-glass { white-space: nowrap; }
+/* The edge of the fixed columns: cells with collapsed borders paint no outer shadow, so a strip beside the first one draws it */
+:root[data-theme] #kt_body .bootstrap-table .fixed-table-body.is-overflowing:not(.is-scrolled-end, .is-actions-wide) .action-col:not(.action-col + .action-col)::before {
+  content: "";
+  position: absolute;
+  inset: 0 100% -1px auto;
+  width: 12px;
+  background: linear-gradient(to left, rgba(15, 23, 42, .085), rgba(15, 23, 42, .03) 45%, transparent);
+  pointer-events: none;
+}
+:root[data-theme="dark"] #kt_body .bootstrap-table .fixed-table-body.is-overflowing:not(.is-scrolled-end, .is-actions-wide) .action-col:not(.action-col + .action-col)::before {
+  background: linear-gradient(to left, rgba(0, 0, 0, .4), rgba(0, 0, 0, .14) 45%, transparent);
+}
+:root[data-theme] #kt_body .bootstrap-table .fixed-table-body.is-overflowing thead th.action-col::before {
+  -webkit-mask-image: linear-gradient(to bottom, transparent, #000 70%);
+  mask-image: linear-gradient(to bottom, transparent, #000 70%);
+}
+
+/* While the rows are placeholders, or there are none, the header has nothing to stay beside */
+:root[data-theme] #kt_body .bootstrap-table:is(.is-skeleton, :has(tr.no-records-found)) .action-col { position: static; box-shadow: none !important; }
+:root[data-theme] #kt_body .bootstrap-table:is(.is-skeleton, :has(tr.no-records-found)) .action-col::before { content: none !important; }
 
 /* Page changes: old and new content cross-fade quietly (pjax viewTransition, switched on in global.js; skipped under
  * reduced motion). The shell is identical in both frames, so only the content area visibly changes. */

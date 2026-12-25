@@ -1747,6 +1747,9 @@ class Table {
                 //自动搜索功能
                 let searchData = this.search?.getData();
                 if (searchData) {
+                    // A field can leave the search bar, the rules of the item picked before for example. Its condition leaves with it
+                    this.searchKeys?.forEach(key => key in searchData || delete this.queryParams[key]);
+                    this.searchKeys = Object.keys(searchData);
                     for (const dataKey in searchData) {
                         if (searchData[dataKey] !== "") {
                             this.queryParams[dataKey] = searchData[dataKey];
@@ -1771,8 +1774,11 @@ class Table {
                 this.#endSkeleton();
                 this.search?.resetButton();
                 this.response = response;
-                if (!response?.data && window.AdminMobile?.isEnabled?.()) {
-                    return {"total": 0, "rows": []};
+                if (!response?.data) {
+                    if (window.AdminMobile?.isEnabled?.()) return {"total": 0, "rows": []};
+                    // A refusal, most often an expired login: say why and leave the rows as they are
+                    message.error(response?.msg || i18n('数据加载失败'));
+                    return {"total": this.$table.bootstrapTable('getOptions').totalRows || 0, "rows": this.$table.bootstrapTable('getData')};
                 }
                 if (response?.data?.list) {
                     response.data.list.forEach(item => {
@@ -1915,7 +1921,7 @@ class Table {
                 const shown = this.append?.rows ?? [];
                 this.append = null;
                 // An answer without data is a refusal; the phone list shows its reason and offers another try
-                if (!this.response?.data && window.AdminMobile?.isEnabled?.()) {
+                if (!this.response?.data) {
                     this.#setLoadState('error', {status: 0, reason: this.response?.msg}, 'load-error');
                     return;
                 }
@@ -2247,15 +2253,43 @@ class Table {
             scroller.classList.toggle('is-overflowing', overflow);
             scroller.classList.toggle('is-scrolled-end', !overflow || Math.ceil(Math.abs(scroller.scrollLeft) + scroller.clientWidth) >= scroller.scrollWidth - 1);
         };
+        //并排固定的多个操作列（.action-col--2 / --3）要各自让开右边几列的宽度；合起来超过一半宽度就不固定
+        const measure = () => {
+            const table = this.$table.get(0);
+            const columns = [...(table.tHead?.querySelectorAll('th.action-col') ?? [])].reverse();
+            if (columns.length > 1) {
+                let right = 0;
+                columns.forEach((column, index) => {
+                    table.style.setProperty(`--md-action-right-${index + 1}`, `${right}px`);
+                    right += column.getBoundingClientRect().width;
+                });
+                scroller.classList.toggle('is-actions-wide', right > scroller.clientWidth / 2);
+            }
+            sync();
+        };
+        //用键盘移到被固定列盖住的输入框、链接时，把它让出来（鼠标点链接不算，否则按下后画面一动就点空了）
+        const reveal = ({target}) => {
+            const fixed = target.closest('tr')?.querySelector('.action-col');
+            if (!fixed || target.closest('.action-col') || !target.matches(':focus-visible') || getComputedStyle(fixed).position !== 'sticky') {
+                return;
+            }
+            const covered = target.getBoundingClientRect().right - fixed.getBoundingClientRect().left;
+            if (covered > 0) {
+                scroller.scrollLeft += covered + 8;
+            }
+        };
         scroller.addEventListener('scroll', sync, {passive: true});
-        const observer = typeof ResizeObserver === 'function' ? new ResizeObserver(sync) : null;
+        scroller.addEventListener('focusin', reveal);
+        const observer = typeof ResizeObserver === 'function' ? new ResizeObserver(measure) : null;
         if (observer) {
             observer.observe(scroller);
             observer.observe(this.$table.get(0));
         }
-        sync();
+        this.$table.on(`post-body.bs.table${this.eventNamespace}`, measure);
+        measure();
         this.stickyWatch = () => {
             scroller.removeEventListener('scroll', sync);
+            scroller.removeEventListener('focusin', reveal);
             observer?.disconnect();
         };
     }
