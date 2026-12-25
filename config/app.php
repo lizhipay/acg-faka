@@ -2,5 +2,5 @@
 declare (strict_types=1);
 
 return [
-    'version' => '3.8.9'
+    'version' => '3.9.0'
 ];
